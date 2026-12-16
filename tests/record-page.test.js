@@ -12,3 +12,5 @@ test("record page sends review to library and blocks library navigation during c
 test("quick playback has separate stable control without inline review",()=>{const h=read("record.html"),s=read("src/record-page.js");assert.match(h,/id="record-playback"[^>]*aria-disabled="true">Playback/);assert.match(h,/media-src blob:/);assert.match(s,/playback.setAllowed\(!active&&!busy&&!closed\)/);assert.match(s,/void playback.prepare\(db\)/);});
 
 test("live recording meter is independent of storage commits",()=>{const p=read("src/record-page.js"),r=read("src/pcm-recorder.js"),w=read("src/pcm-capture-worklet.js");assert.match(p,/onLevel:peak=>/);assert.match(r,/m.type==="level"/);assert.match(w,/Math.round\(sampleRate\/20\)/);assert.doesNotMatch(p,/recordingDuration\(p.manifest\);meter\(p.peak\)/);});
+
+test("recording playback UI uses current versioned dependency and renders progress",()=>{const p=read("src/record-page.js");assert.match(p,/last-playback\.js\?v=2/);assert.match(p,/onState:showPlaybackState/);assert.match(p,/saved.textContent=playbackTime\(seconds\);meter\(peak\)/);assert.match(p,/indicator.textContent="Playback"/);});

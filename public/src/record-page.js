@@ -1,8 +1,8 @@
 import {createPCMRecorder} from "./pcm-recorder.js?v=live-meter-1";
 import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js";
 import {recordingDuration} from "./recovery.js";
-import {createLastPlayback} from "./last-playback.js";
-import {playbackTime} from "./playback-meter.js";
+import {createLastPlayback} from "./last-playback.js?v=2";
+import {playbackTime} from "./playback-meter.js?v=2";
 const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),library=$("record-library");
 const segments=[...$("record-meter").children];
 segments.forEach((el,i)=>{const low=-60+i*2.5,high=low+2.5;el.dataset.zone=high<=-24?"yellow":low>=-6?"red":"green";});
