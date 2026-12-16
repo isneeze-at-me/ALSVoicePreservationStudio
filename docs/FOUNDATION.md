@@ -25,3 +25,6 @@ Status at initial commit: test fixtures and CI definition added; actual CI, brow
 
 ## Simplified interface revision
 Home now presents three large illustrated actions and a short privacy reassurance. Separate record, recordings, privacy, help and accessibility pages contain only relevant details. Device capability details are expandable. Inline decorative SVG is hidden from screen readers. Appearance preferences use localStorage with an in-memory fallback; no personal data. Deploy all six HTML files, assets and src. Verify navigation, narrow-screen layout, keyboard focus, text sizing across pages, and storage-blocked behavior. No recording functionality added. Browser testing pending.
+
+## Beginner quick-start revision
+Home cards are Getting Started, Record, and My Recordings. Getting Started links to help.html, a four-step visual guide with native More info disclosures (microphone, quiet environment, speech preparation, recording). File-saving controls belong only with existing recordings, not on home or empty library screens. Prefer Save audio file, Create backup, Restore backup and Import audio rather than terminology suggesting server transfers. Verify disclosure keyboard/screen-reader behavior, mobile reflow and all navigation. Recording remains unimplemented; browser tests pending.

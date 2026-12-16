@@ -93,3 +93,18 @@ select { max-width: 100%; }
 .page-icon { margin-top:1rem; }
 summary { cursor:pointer; min-height:48px; padding-block:.7rem; }
 @media(max-width:42rem) { .welcome { grid-template-columns:1fr; padding-top:2rem; } .hero-art svg { max-width:150px; } .action-grid { grid-template-columns:1fr; } .action-card { min-height:100px; display:grid; grid-template-columns:3rem 1fr; text-align:left; justify-items:start; padding:1rem; } .action-card svg { grid-row:span 2; } .action-card p { grid-column:2; } }
+
+/* Quick-start: four visual steps, with optional native keyboard-accessible details. */
+.quickstart { padding:1.5rem 0 3rem; }
+.back-link { display:inline-flex; align-items:center; min-height:48px; }
+.quickstart-grid { list-style:none; padding:0; margin:1.5rem 0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; align-items:start; }
+.quickstep { background:var(--surface); border:1px solid var(--line); border-radius:1rem; padding:1.25rem; }
+.step-top { display:flex; align-items:center; gap:1rem; margin-bottom:.8rem; }
+.step-number { display:grid; place-items:center; width:2rem; height:2rem; border-radius:50%; background:var(--accent); color:var(--on-accent); font-weight:750; }
+.step-top svg { width:3rem; height:3rem; color:var(--accent); }
+.quickstep h2 { font-size:1.3rem; }
+.quickstep details { border-top:1px solid var(--line); }
+.quickstep summary { color:var(--accent); font-weight:650; }
+.quickstep details p { margin:.5rem 0; }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0; }
+@media(max-width:42rem) { .quickstart-grid { grid-template-columns:1fr; } }
