@@ -1,10 +1,20 @@
+import {noisePower,buildProfile} from "./noise-reduction.js";
+import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js";
 import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS} from "./audio-quality.js?v=ambient-15";
 import {stopStream,permissionMessage} from "./microphone-selection.js";
 const $=id=>document.getElementById(id);
 const ambient=Boolean($("quality-graph"));
 const durationSeconds=ambient?AMBIENT_SECONDS:TEST_SECONDS;
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
-let active=null;
+let active=null, candidateProfile=null;
+const noiseToggle=$("noise-reduction-toggle");
+function forgetProfile(){candidateProfile=null;try{clearNoiseProfile(sessionStorage);}catch{}if(noiseToggle){noiseToggle.checked=false;noiseToggle.disabled=true;}}
+if(noiseToggle)noiseToggle.addEventListener("change",()=>{
+  let saved=false;
+  try{if(noiseToggle.checked)saved=saveNoiseProfile(sessionStorage,candidateProfile);else saved=clearNoiseProfile(sessionStorage);}catch{}
+  if(!saved){noiseToggle.checked=false;$("noise-profile-status").textContent="Could not update the local preference. Noise reduction is not confirmed; repeat the ambient test.";return;}
+  $("noise-profile-status").textContent=noiseToggle.checked?"On — gentle profile saved for this browser tab. It will be used only for optional enhanced copies when recording is implemented.":"Off — saved profile removed.";
+});
 // Align the entire test panel at the viewport top rather than scrolling to the
 // Cancel button at its bottom. Immediate scrolling also respects reduced motion.
 function showPanel(panel,focusTarget){
@@ -45,7 +55,11 @@ function finish(job,message,complete=false){
   active=null;cleanup(job);
   $("quality-active").hidden=true;
   const result=complete?(ambient?ambientResult(job.points):job.frames.length>=50?summarize(job.frames):null):null;
-  job.frames.length=0;job.points.length=0;
+  if(ambient&&result&&!result.uncertain&&job.deviceId){
+    candidateProfile=buildProfile(job.spectra,result.start,result.end,job.sampleRate,job.deviceId);
+  }
+  for(const entry of job.spectra)entry.power.fill(0);
+  job.spectra.length=0;job.frames.length=0;job.points.length=0;
   if(!result){
     $("quality-instructions").hidden=false;startButton.textContent="Record";
     status.textContent=message||"Not enough measurements. Please repeat the test.";
@@ -55,6 +69,8 @@ function finish(job,message,complete=false){
   $("quality-result").hidden=false;
   if(ambient){
     graph(result);
+    noiseToggle.disabled=!candidateProfile;
+    $("noise-profile-status").textContent=candidateProfile?"Off — a local noise profile is ready. Enable only if you want gentle enhancement.":"Off — a reliable identifiable microphone profile is not available. You can continue without enhancement.";
     $("quality-verdict").textContent=result.pass?"Good results — Ambient noise test passed.":result.uncertain?"Unable to confirm microphone signal.":"Ambient noise test did not pass.";
     $("quality-summary").textContent="Evaluated the quietest continuous 10 seconds ("+result.start.toFixed(1)+"–"+result.end.toFixed(1)+" seconds of the 15-second test). Maximum measured level: "+result.max.toFixed(1)+" dBFS. Maximum allowed: "+AMBIENT_LIMIT+" dBFS.";
     $("quality-feedback").textContent=result.pass?"Your quietest continuous 10 seconds stayed within the target. Continue to the microphone level test.":result.uncertain?"The input may be muted or suppressed. Check your microphone and repeat the test.":"Reduce avoidable background noise and try again. Never turn off necessary medical equipment.";
@@ -75,7 +91,8 @@ async function start(){
   if(active||document.visibilityState==="hidden")return;
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!Audio||!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){status.textContent="Sound checks are unavailable in this browser. Return to Step 1 or skip this test.";return;}
-  const job={frames:[],points:[],stream:null,context:null};
+  if(ambient)forgetProfile();
+  const job={frames:[],points:[],spectra:[],stream:null,context:null};
   active=job;
   $("quality-result").hidden=true;$("quality-instructions").hidden=true;$("quality-active").hidden=false;
   $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-90;
@@ -97,6 +114,10 @@ async function start(){
     await resumed;
     if(active!==job)return;
     if(job.context.state!=="running")throw Error("Audio context unavailable");
+    job.sampleRate=job.context.sampleRate;
+    const settings=track.getSettings?.()||{};
+    // Unknown routing or active browser processing makes a transferable profile unreliable.
+    job.deviceId=typeof settings.deviceId==="string"&&settings.deviceId&&!['default','communications'].includes(settings.deviceId)&&![settings.echoCancellation,settings.noiseSuppression,settings.autoGainControl].some(v=>v===true)?settings.deviceId:null;
     job.source=job.context.createMediaStreamSource(stream);
     job.analyser=job.context.createAnalyser();job.analyser.fftSize=2048;
     job.source.connect(job.analyser);job.samples=new Float32Array(job.analyser.fftSize);
@@ -110,7 +131,9 @@ async function start(){
       const elapsed=performance.now()-began;
       if(elapsed>=duration){finish(job,null,true);return;}
       job.analyser.getFloatTimeDomainData(job.samples);
-      const frame=frameStats(job.samples);job.samples.fill(0);
+      const frame=frameStats(job.samples);
+      if(ambient&&job.deviceId&&job.spectra.length<durationSeconds*24+20)job.spectra.push({time:elapsed/1000,power:noisePower(job.samples)});
+      job.samples.fill(0);
       const level=dbfs(frame.rms);
       if(job.frames.length<durationSeconds*24+20){job.frames.push(frame);job.points.push({time:elapsed/1000,level});}
       $("quality-meter").value=Math.max(-90,Math.min(0,level));
@@ -125,5 +148,5 @@ async function start(){
 startButton.addEventListener("click",()=>void start());
 repeat.addEventListener("click",()=>void start());
 stopButton.addEventListener("click",()=>{if(active)finish(active,"Test cancelled. No result saved.");});
-window.addEventListener("pagehide",()=>{if(active)finish(active,"Test stopped.");});
+window.addEventListener("pagehide",()=>{if(active)finish(active,"Test stopped.");candidateProfile=null;});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&active)finish(active,"Test paused when you left the page. Try again.");});

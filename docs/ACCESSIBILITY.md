@@ -20,3 +20,5 @@ Step 2 now has separate pages. Check focus moves to Cancel during capture and re
 Step 2 start/repeat aligns the live test panel at the top of the viewport, while focus moves to Cancel without scrolling it into view first. Completion aligns results if focus is still within the test transition. No animated scrolling. Verify on small screens and with enlarged text; users may still need to scroll to see all controls.
 
 Ambient test now lasts 15 seconds and announces duration and selected ten-second range; graph table remains accessible. Mic level test remains ten seconds.
+
+Gentle Noise Reduction is one native checkbox switch, Off by default, with visible and announced status. Disabled when profile is unavailable; never blocks continuing. Verify screen reader state announcement, large label hit area, and toggle on/off plus repeat behavior.

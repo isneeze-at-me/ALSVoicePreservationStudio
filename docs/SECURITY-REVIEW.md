@@ -20,3 +20,5 @@ Bound file sizes, duration, archive expansion and entry counts; reject traversal
 Step 2 extension: microphone samples processed solely in temporary memory, no recording/remote requests, no playback connection, no local persistence of results. Verify actual network traffic and microphone shutdown including late permission resolutions and hidden pages. DSP thresholds are heuristic and browser processing can affect them. No security policy relaxation.
 
 Sequential Step 2 retains only bounded temporary level statistics, no raw recording or outbound requests. Pending permission timeout/cancel and late stream disposal included. No CSP relaxation. Verify on live devices.
+
+Noise profile extension: opt-in session-scoped spectral statistics, sample rate and device ID are sensitive local metadata; no waveform saved. Validate bounded serialized profile, reject mismatched devices/rates, clear on opt-out and new calibration. No outbound traffic or CSP relaxation. Verify browser storage and session restoration behavior. No absolute privacy or audio quality guarantee.
