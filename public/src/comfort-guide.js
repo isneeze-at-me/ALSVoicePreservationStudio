@@ -1,5 +1,5 @@
 import {capturePreview} from "./test-playback.js?v=cleanup-2";
-import {calibrateGain,clearGain,saveGain} from "./voice-gain.js";
+import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels} from "./voice-gain.js?v=ambient-limit";
 import {noisePower,buildProfile} from "./noise-reduction.js";
 import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js?v=post-only";
 import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult,ambientZone,voiceZone} from "./audio-quality.js?v=voice-zones";
@@ -86,7 +86,8 @@ function graph(result){
   children.push(node("text",{x:12,y:16},"dBFS"));
   svg.replaceChildren(...children);
 }
-function voiceGraph(result){
+function voiceGraph(result,calibration){
+ result={...result,levels:adjustedVoiceLevels(result.levels,calibration)};
  const svg=$("voice-graph"),ns="http://www.w3.org/2000/svg";
  const node=(tag,attrs,text)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));if(text!==undefined)el.textContent=text;return el;};
  const n=result.levels.length,x=i=>62+i*548/n,y=v=>24+(-Math.max(-90,Math.min(0,v)))*2.5;
@@ -99,7 +100,7 @@ function voiceGraph(result){
  result.levels.forEach((v,i)=>{if(v===null){previous=false;return;}path+=(previous?" L":" M")+x(i+.5)+" "+y(v);previous=true;children.push(node("circle",{cx:x(i+.5),cy:y(v),r:3,class:"graph-dot"}));});
  children.push(node("path",{d:path,class:"graph-trace"}));
  const step=Math.max(1,Math.ceil(n/5));for(let i=0;i<n;i+=step)children.push(node("text",{x:x(i),y:270,"text-anchor":"middle"},i+"s"));
- children.push(node("text",{x:610,y:270,"text-anchor":"end"},n+"s"),node("text",{x:12,y:16},"dBFS"));
+ children.push(node("text",{x:610,y:270,"text-anchor":"end"},n+"s"),node("text",{x:12,y:16},"Adjusted dBFS"));
  svg.replaceChildren(...children);
 }
 function finish(job,message,complete=false){
@@ -111,8 +112,9 @@ function finish(job,message,complete=false){
   cleanup(job);
   $("quality-active").hidden=true;
   const result=complete?(ambient?ambientResult(job.points):voiceResult(job.points)):null;
-  const calibration=!ambient&&result?calibrateGain(job.points):null;
+  const calibration=!ambient&&result?calibrateGain(job.points,job.maxBoost):null;
   if(ambient&&result&&!result.uncertain&&job.deviceId){
+    try{saveAmbientGain(sessionStorage,job.deviceId,job.sampleRate,result);}catch{}
     // Calibration only. Saving a profile never enables enhancement.
     const profile=buildProfile(job.spectra,result.start,result.end,job.sampleRate,job.deviceId);
     if(profile)try{saveNoiseProfile(sessionStorage,profile);}catch{}
@@ -135,7 +137,7 @@ function finish(job,message,complete=false){
     $("quality-override").hidden=result.pass;
     repeat.classList.toggle("primary",!result.pass);
   }else{
-    voiceGraph(result);
+    voiceGraph(result,calibration);
     let saved=false;
     if(calibration.status==="good")try{saved=saveGain(sessionStorage,job.deviceId,job.sampleRate,calibration);}catch{}
     $("voice-gain-status").textContent="";
@@ -154,7 +156,7 @@ async function start(){
   status.classList.remove("sr-only");
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!Audio||!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){status.textContent="Sound checks are unavailable in this browser. Return to Step 1 or skip this test.";return;}
-  if(ambient)forgetProfile();
+  if(ambient){forgetProfile();try{clearAmbientGain(sessionStorage);}catch{}}
   try{clearGain(sessionStorage);}catch{}
   const job={frames:[],points:[],spectra:[],stream:null,context:null};
   active=job;
@@ -183,6 +185,8 @@ async function start(){
     const settings=track.getSettings?.()||{};
     // Unknown routing or active browser processing makes a transferable profile unreliable.
     job.deviceId=typeof settings.deviceId==="string"&&settings.deviceId&&!['default','communications'].includes(settings.deviceId)&&![settings.echoCancellation,settings.noiseSuppression,settings.autoGainControl].some(v=>v===true)?settings.deviceId:null;
+    job.maxBoost=0;
+    if(!ambient)try{job.maxBoost=loadAmbientGain(sessionStorage,job.deviceId,job.sampleRate);}catch{}
     job.source=job.context.createMediaStreamSource(stream);
     job.analyser=job.context.createAnalyser();job.analyser.fftSize=2048;
     job.source.connect(job.analyser);job.samples=new Float32Array(job.analyser.fftSize);

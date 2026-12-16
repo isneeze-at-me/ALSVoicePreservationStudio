@@ -4,7 +4,8 @@
  */
 export const MAX_BOOST=18, MAX_CUT=-24, TARGET=-12, PEAK_CEILING=-6;
 export const MIN_FRAMES=40;
-export function calibrateGain(points){
+export function calibrateGain(points,maxBoost=0){
+ const limit=Number.isFinite(maxBoost)?Math.max(0,Math.min(MAX_BOOST,maxBoost)):0;
  const data=points.filter(p=>Number.isFinite(p.peak)&&Number.isFinite(p.level));
  const usable=data.filter(p=>p.peak>-65&&p.level>-75);
  const peak=data.length?Math.max(...data.map(p=>p.peak)):-90;
@@ -14,7 +15,7 @@ export function calibrateGain(points){
  if(usable.length<MIN_FRAMES||new Set(usable.map(p=>Math.floor(p.time))).size<2)return {status:"uncertain",gainDb:0,peak,typical:null};
  const sorted=usable.map(p=>p.peak).sort((a,b)=>a-b);
  const typical=sorted[Math.floor((sorted.length-1)*.9)];
- const gainDb=Math.max(MAX_CUT,Math.min(MAX_BOOST,TARGET-typical,PEAK_CEILING-peak));
+ const gainDb=Math.max(MAX_CUT,Math.min(limit,TARGET-typical,PEAK_CEILING-peak));
  const adjusted=typical+gainDb;
  const status=adjusted<-24?"quiet":peak+gainDb>PEAK_CEILING+1e-6?"high":"good";
  return {status,gainDb,peak,typical,adjusted};
@@ -22,11 +23,11 @@ export function calibrateGain(points){
 const KEY="alsvoice-recording-gain-v1";
 export function clearGain(storage){try{storage.removeItem(KEY);return true;}catch{return false;}}
 export function saveGain(storage,deviceId,sampleRate,result){
- if(!deviceId||!Number.isFinite(sampleRate)||result.status!=="good"||!Number.isFinite(result.gainDb)||result.gainDb<MAX_CUT||result.gainDb>MAX_BOOST)return false;
+ if(!deviceId||!Number.isFinite(sampleRate)||result.status!=="good"||!Number.isFinite(result.gainDb)||result.gainDb<MAX_CUT||result.gainDb>MAX_BOOST||result.gainDb>loadAmbientGain(storage,deviceId,sampleRate))return false;
  try{storage.setItem(KEY,JSON.stringify({deviceId,sampleRate,gainDb:result.gainDb}));return true;}catch{return false;}
 }
 export function loadGain(storage,deviceId,sampleRate){
- try{const p=JSON.parse(storage.getItem(KEY)||"null");return deviceId&&p?.deviceId===deviceId&&p.sampleRate===sampleRate&&Number.isFinite(p.gainDb)&&p.gainDb>=MAX_CUT&&p.gainDb<=MAX_BOOST?p.gainDb:0;}catch{return 0;}
+ try{const p=JSON.parse(storage.getItem(KEY)||"null");return deviceId&&p?.deviceId===deviceId&&p.sampleRate===sampleRate&&Number.isFinite(p.gainDb)&&p.gainDb>=MAX_CUT&&p.gainDb<=MAX_BOOST&&p.gainDb<=loadAmbientGain(storage,deviceId,sampleRate)?p.gainDb:0;}catch{return 0;}
 }
 /** Fixed gain on a separate copy. No limiter or clipping concealment.
  * Return original-level copy if gain would clip any sample. */
@@ -35,4 +36,23 @@ export function applyGain(samples,gainDb){
  const gain=10**(gainDb/20);
  for(const x of samples)if(!Number.isFinite(x)||Math.abs(x*gain)>=1)return new Float32Array(samples);
  return Float32Array.from(samples,x=>x*gain);
+}
+
+// Only a reliable measured ambient interval may authorize positive gain.
+// Use the maximum measured RMS, not the mean. Round down to a tenth of a dB.
+const AMBIENT_KEY="alsvoice-ambient-gain-limit-v1";
+export function ambientGainLimit(result){
+ if(!result||result.uncertain||!result.pass||!Number.isFinite(result.max)||result.max<=-85||result.max>-35)return 0;
+ return Math.min(MAX_BOOST,Math.max(0,Math.floor((-35-result.max)*10)/10));
+}
+export function clearAmbientGain(storage){try{storage.removeItem(AMBIENT_KEY);return true;}catch{return false;}}
+export function saveAmbientGain(storage,deviceId,sampleRate,result){
+ if(!deviceId||!Number.isFinite(sampleRate)||!result||result.uncertain||!result.pass)return false;
+ try{storage.setItem(AMBIENT_KEY,JSON.stringify({deviceId,sampleRate,maxBoost:ambientGainLimit(result)}));return true;}catch{return false;}
+}
+export function loadAmbientGain(storage,deviceId,sampleRate){
+ try{const p=JSON.parse(storage.getItem(AMBIENT_KEY)||"null");return deviceId&&p?.deviceId===deviceId&&p.sampleRate===sampleRate&&Number.isFinite(p.maxBoost)&&p.maxBoost>=0&&p.maxBoost<=MAX_BOOST?p.maxBoost:0;}catch{return 0;}
+}
+export function adjustedVoiceLevels(levels,calibration){
+ return levels.map(v=>v===null?null:Math.max(-90,Math.min(0,v+(calibration?.gainDb||0))));
 }

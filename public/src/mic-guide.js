@@ -1,4 +1,4 @@
-import {clearGain} from "./voice-gain.js";
+import {clearGain,clearAmbientGain} from "./voice-gain.js?v=ambient-limit";
 import {clearNoiseProfile} from "./noise-preference.js?v=post-only";
 import { audioInputs, activeInput, stopStream, permissionMessage, visibleInputs, SYSTEM_MIC } from "./microphone-selection.js";
 
@@ -90,7 +90,7 @@ async function openMicrophone(id = null) {
   const token = ++generation;
   attempted = true; failed = false;
   // Rechecking or changing a microphone invalidates the previous calibration.
-  try { clearNoiseProfile(sessionStorage); } catch {}
+  try { clearNoiseProfile(sessionStorage);clearAmbientGain(sessionStorage);clearGain(sessionStorage); } catch {}
   busy = true; invalidate(); status.textContent = "Allow microphone access if your browser asks.";
   render();
   let candidate;
@@ -238,4 +238,4 @@ function recoveryInstructions(nav) {
 
 try{clearGain(sessionStorage);}catch{}
 
-try{clearNoiseProfile(sessionStorage);}catch{}
+try{clearNoiseProfile(sessionStorage);clearAmbientGain(sessionStorage);clearGain(sessionStorage);}catch{}
