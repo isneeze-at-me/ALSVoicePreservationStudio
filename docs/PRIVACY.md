@@ -3,7 +3,7 @@ HTTPS static server delivers code and assets only. Microphone, imported audio, p
 
 - Separate origin voice.alsresources.org without WordPress scripts or shared cookies.
 - Web Audio/AudioWorklet capture and analysis; reviewed locally bundled processing/encoding. Feature detect and disclose automatic speech processing if not controllable.
-- IndexedDB manifests and transactions; OPFS audio chunks with IndexedDB Blob fallback. Journal writes, recover interrupted chunks, distinguish capture from committed save.
+- IndexedDB manifests and bounded PCM ArrayBuffer chunks in the same atomic transaction; no OPFS dependency in schema v1. Recover committed chunks after interrupted capture and distinguish capture from committed save.
 - Request persistent storage but never promise permanence or implicit encryption. Browser clearing, malicious extensions, compromised devices/deployments remain risks.
 - Restrictive CSP, Permissions-Policy, nosniff, referrer policy, HSTS after validation; block unnecessary connections, framing and forms. Test workers and audio under actual policy.
 - Pin dependencies, review licenses, reproducible builds, no real user recordings in repo/issues/logs.
