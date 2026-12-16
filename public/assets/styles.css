@@ -244,9 +244,15 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 @media(max-width:36rem){.voice-prep{grid-template-columns:1fr;}}
 @media(forced-colors:active){.voice-target-band{fill:Highlight;fill-opacity:.15;}}
 
-/* Story suggestions are reading aids, not interactive cards or scripts. */
-.story-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem; }
-.story-card { padding:1rem;border:1px solid var(--line);border-radius:.8rem;background:var(--surface); }
-.story-card h3 { margin:.5rem 0; }
-.story-art { max-height:150px; }
-@media(max-width:36rem){.story-grid{grid-template-columns:1fr;}}
+/* Matched, decorative duotone story illustrations; text remains accessible. */
+.story-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.15rem; }
+.story-card { display:grid;align-content:start;gap:.65rem;padding:1.2rem;border:1px solid var(--line);border-radius:1rem;background:var(--surface);box-shadow:0 2px 5px rgba(0,0,0,.045); }
+.story-card h3 { margin:0; }
+.story-card p { margin:0;line-height:1.55; }
+.story-art { display:block;width:100%;height:clamp(110px,19vw,150px);background:var(--notice);color:var(--ink);border-radius:.75rem; }
+.story-halo { fill:var(--accent);opacity:.09; }
+.story-fill { fill:var(--surface); }
+.story-accent { fill:var(--accent);stroke:var(--accent); }
+.story-soft { stroke:var(--accent); }
+@media(max-width:36rem){.story-grid{grid-template-columns:1fr;}.story-art{height:130px;}}
+@media(forced-colors:active){.story-halo{fill:Canvas;opacity:1;}.story-fill{fill:Canvas;}.story-accent{fill:CanvasText;stroke:CanvasText;}.story-soft{stroke:CanvasText;}}
