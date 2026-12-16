@@ -1,6 +1,6 @@
 import {boostedPreview} from "./preview-gain.js";
 import {capturePreview} from "./test-playback.js?v=cleanup-2";
-import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent} from "./voice-gain.js?v=preview-boost";
+import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus} from "./voice-gain.js?v=range-consistency";
 import {noisePower,buildProfile} from "./noise-reduction.js";
 import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js?v=post-only";
 import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult,ambientZone,voiceZone} from "./audio-quality.js?v=voice-zones";
@@ -55,7 +55,7 @@ function preparePreview(job,calibration,result){
      calibration.gainDb=adjusted.gainDb;
      if(calibration.typical!==null){
       calibration.adjusted=calibration.typical+calibration.gainDb;
-      calibration.status=calibration.adjusted<VOICE_LOW?"quiet":calibration.peak+calibration.gainDb>VOICE_HIGH+1e-6?"high":"good";
+      calibration.status=voiceRangeStatus(calibration);
      }
      voiceGraph(result,calibration);
      try{clearGain(sessionStorage);if(calibration.status==="good")saveGain(sessionStorage,job.deviceId,job.sampleRate,calibration);}catch{}
@@ -240,7 +240,7 @@ async function start(){
       const meterLevel=ambient?level:dbfs(frame.peak);
       $("quality-meter").value=Math.max(-90,Math.min(0,meterLevel));
       if(doneButton&&job.points.length>=10)doneButton.disabled=false;
-      if(!ambient&&job.points.length%20===0){const g=calibrateGain(job.points);$("voice-gain-status").textContent=g.status==="good"?"Checking your microphone level…":g.status==="overload"?"Original signal near clipping — software cannot repair this.": "Listening for a stable level…";}
+      if(!ambient&&job.points.length%20===0){const g=calibrateGain(job.points,job.maxBoost);$("voice-gain-status").textContent=g.status==="good"?"Checking your microphone level…":g.status==="overload"?"Original signal near clipping — software cannot repair this.": "Listening for a stable level…";}
       segmentedMeter(meterLevel);
       const zone=ambient?ambientZone(level):voiceZone(meterLevel);
       $("quality-meter").dataset.zone=zone;

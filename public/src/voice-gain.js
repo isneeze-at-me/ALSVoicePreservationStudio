@@ -4,6 +4,13 @@
  */
 export const MAX_BOOST=18, MAX_CUT=-24, TARGET=-12, PEAK_CEILING=-6;
 export const MIN_FRAMES=40;
+// Judge the same one-second peak values shown in the results graph.
+ // Exclude very low-level seconds (likely pauses), not quiet speech-like peaks.
+export function voiceRangeStatus(calibration,gainDb=calibration.gainDb){
+ if(calibration.typical===null)return calibration.status;
+ if(calibration.peak+gainDb>PEAK_CEILING+1e-6)return "high";
+ return calibration.lowestActivePeak+gainDb<-24-1e-6?"quiet":"good";
+}
 export function calibrateGain(points,maxBoost=0){
  const limit=Number.isFinite(maxBoost)?Math.max(0,Math.min(MAX_BOOST,maxBoost)):0;
  const data=points.filter(p=>Number.isFinite(p.peak)&&Number.isFinite(p.level));
@@ -15,10 +22,15 @@ export function calibrateGain(points,maxBoost=0){
  if(usable.length<MIN_FRAMES||new Set(usable.map(p=>Math.floor(p.time))).size<2)return {status:"uncertain",gainDb:0,peak,typical:null};
  const sorted=usable.map(p=>p.peak).sort((a,b)=>a-b);
  const typical=sorted[Math.floor((sorted.length-1)*.9)];
- const gainDb=Math.max(MAX_CUT,Math.min(limit,TARGET-typical,PEAK_CEILING-peak));
+ const seconds=new Map();
+ for(const p of data){if(!Number.isFinite(p.time))continue;const second=Math.floor(p.time);seconds.set(second,Math.max(seconds.get(second)??-90,p.peak));}
+ const activePeaks=[...seconds.values()].filter(v=>v>-65);
+ const lowestActivePeak=Math.min(...activePeaks);
+ const desired=Math.max(TARGET-typical,-24-lowestActivePeak);
+ const gainDb=Math.max(MAX_CUT,Math.min(limit,desired,PEAK_CEILING-peak));
  const adjusted=typical+gainDb;
- const status=adjusted<-24?"quiet":peak+gainDb>PEAK_CEILING+1e-6?"high":"good";
- return {status,gainDb,peak,typical,adjusted};
+ const calibration={gainDb,peak,typical,adjusted,lowestActivePeak};
+ return {...calibration,status:voiceRangeStatus(calibration)};
 }
 const KEY="alsvoice-recording-gain-v1";
 export function clearGain(storage){try{storage.removeItem(KEY);return true;}catch{return false;}}
