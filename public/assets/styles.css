@@ -243,3 +243,10 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 .voice-target-band { fill:#22834e;fill-opacity:.13; }
 @media(max-width:36rem){.voice-prep{grid-template-columns:1fr;}}
 @media(forced-colors:active){.voice-target-band{fill:Highlight;fill-opacity:.15;}}
+
+/* Story suggestions are reading aids, not interactive cards or scripts. */
+.story-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem; }
+.story-card { padding:1rem;border:1px solid var(--line);border-radius:.8rem;background:var(--surface); }
+.story-card h3 { margin:.5rem 0; }
+.story-art { max-height:150px; }
+@media(max-width:36rem){.story-grid{grid-template-columns:1fr;}}
