@@ -8,7 +8,7 @@ import {stopStream,SYSTEM_MIC} from "./microphone-selection.js";
 import {pcmMetrics} from "./pcm-format.js";
 const waitLimit=10000;
 const failure=message=>new Error(message);
-export function createPCMRecorder({environment=globalThis,store=null,onState=()=>{},onProgress=()=>{}}={}){
+export function createPCMRecorder({environment=globalThis,store=null,onState=()=>{},onProgress=()=>{},onLevel=()=>{}}={}){
  let state="idle",session=null,context=null,stream=null,node=null,source=null,silent=null,db=store,ownsDB=false;
  let chain=Promise.resolve(),timer=null,setupTimer=null,commands=new Map(),token=0,version=0,disposed=false;
  let listeners=[],committed=null,queued=0,failed=false;
@@ -50,6 +50,7 @@ export function createPCMRecorder({environment=globalThis,store=null,onState=()=
    if(c&&c.type===m.command){clearTimeout(c.timer);commands.delete(m.token);c.resolve(m);}
    return;
   }
+  if(m.type==="level"){if(state==="recording"&&Number.isFinite(m.peak)&&m.peak>=0&&m.peak<=1){try{onLevel(m.peak);}catch{}}return;}
   if(m.type!=="chunk")return;
   if(++queued>4){interrupt("Storage could not keep up with recording.");return;}
   const current=session,port=node.port;
@@ -88,7 +89,7 @@ export function createPCMRecorder({environment=globalThis,store=null,onState=()=
    if(context.state!=="running")throw failure("Audio context could not start.");
    listen(context,"statechange",()=>{if(context&&context.state!=="running")interrupt("Audio system interrupted.");});
    if(!context.audioWorklet)throw failure("AudioWorklet is unavailable.");
-   await context.audioWorklet.addModule(new URL("./pcm-capture-worklet.js",import.meta.url).href);
+   await context.audioWorklet.addModule(new URL("./pcm-capture-worklet.js?v=live-meter-1",import.meta.url).href);
    if(!current())throw failure("Recording setup cancelled.");
    if(!db){const opened=await openRecordingStore({indexedDB:env.indexedDB,crypto:env.crypto,onVersionChange:()=>interrupt("Recording database changed.")});if(!current()){opened.close();throw failure("Recording setup cancelled.");}db=opened;ownsDB=true;}
    await db.probe();if(!current())throw failure("Recording setup cancelled.");

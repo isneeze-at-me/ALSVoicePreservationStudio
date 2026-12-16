@@ -1,10 +1,11 @@
-import {createPCMRecorder} from "./pcm-recorder.js";
+import {createPCMRecorder} from "./pcm-recorder.js?v=live-meter-1";
 import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js";
 import {recordingDuration} from "./recovery.js";
 import {createLastPlayback} from "./last-playback.js";
 import {playbackTime} from "./playback-meter.js";
 const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),library=$("record-library");
 const segments=[...$("record-meter").children];
+segments.forEach((el,i)=>{const low=-60+i*2.5,high=low+2.5;el.dataset.zone=high<=-24?"yellow":low>=-6?"red":"green";});
 const playback=createLastPlayback({audio:$("record-last-audio"),button:$("record-playback"),onError:message=>{if(!closed)status.textContent=message;},onState:showPlaybackState,onProgress:({seconds,peak})=>{if(!closed){saved.textContent=playbackTime(seconds);meter(peak);}}});
 let recorder=null,db=null,closed=false,busy=false,ready=false,previousDisplay=null;
 function showPlaybackState(playing){
@@ -31,7 +32,7 @@ function state(s,detail=""){
 }
 function meter(peak){
  const dbfs=peak>0?Math.max(-60,20*Math.log10(peak)):-60;
- segments.forEach((el,i)=>{const low=-60+i*2.5,high=low+2.5;el.dataset.zone=high<=-24?"yellow":low>=-6?"red":"green";el.classList.toggle("lit",dbfs>low);});
+ segments.forEach((el,i)=>{const low=-60+i*2.5;el.classList.toggle("lit",dbfs>low);});
  $("record-level-text").textContent=peak===0?"No signal":dbfs> -6?"Too loud":dbfs< -24?"Too quiet":"In range";
 }
 function clearSaveConfirmation(){const notice=$("record-save-confirmation");notice.hidden=true;notice.textContent="";}
@@ -55,8 +56,8 @@ function defaultTitle(){return "Recording "+new Date().toLocaleString();}
 start.addEventListener("click",async()=>{
  if(!available(start)||busy||closed)return;
  clearSaveConfirmation();busy=true;playback.clear();ready=false;enabled(start,false);saved.textContent="00:00";meter(0);
- const current=createPCMRecorder({store:db,onState:({state:s,detail})=>{if(!closed&&recorder===current)state(s,detail);},onProgress:p=>{
-  if(closed||recorder!==current)return;saved.textContent=recordingDuration(p.manifest);meter(p.peak);
+ const current=createPCMRecorder({store:db,onState:({state:s,detail})=>{if(!closed&&recorder===current)state(s,detail);},onLevel:peak=>{if(!closed&&recorder===current&&current.state==="recording")meter(peak);},onProgress:p=>{
+  if(closed||recorder!==current)return;saved.textContent=recordingDuration(p.manifest);
   $("record-quality").textContent=p.clipped?"Clipping detected in the latest saved audio.":"Original audio saved locally.";
  }});
  recorder=current;
