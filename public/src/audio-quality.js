@@ -21,7 +21,7 @@ export function summarize(frames) {
 export function advice(noise,voice) {
   const tips=[];
   if(noise) {
-    if(noise.median>-40) tips.push("Background sound is relatively strong in this microphone signal. If comfortable, reduce avoidable sound or bring the microphone closer. Keep medical equipment running.");
+    if(noise.median>AMBIENT_LIMIT) tips.push("Background sound is relatively strong in this microphone signal. If comfortable, reduce avoidable sound or bring the microphone closer. Keep medical equipment running.");
     else if(noise.median<=-85) tips.push("The noise reading is extremely low. The microphone may be muted, gated or using noise suppression. Check your speaking level to confirm it is working.");
     else tips.push("Background sound appears relatively low in this microphone signal.");
   }
@@ -43,9 +43,9 @@ export function advice(noise,voice) {
  * fifteen-second capture. Minimize the maximum observed short-window RMS,
  * then the mean linear energy of the observations. Never splice quiet seconds.
  * Use half-open intervals [start,end); evaluate at observed sample boundaries.
- * -40 dBFS is an advisory digital threshold, not calibrated room SPL.
+ * -35 dBFS is an advisory digital threshold, not calibrated room SPL.
  */
-export const AMBIENT_LIMIT=-40;
+export const AMBIENT_LIMIT=-35;
 export const TEST_SECONDS=10;
 export const AMBIENT_SECONDS=15;
 export function ambientResult(points) {
