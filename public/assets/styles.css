@@ -209,3 +209,22 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 #quality-result-title:focus { outline:3px solid var(--focus); outline-offset:4px; }
 #quality-verdict { font-weight:750; font-size:1.2rem; }
 @media(forced-colors:active){.graph-limit,.graph-trace{stroke:CanvasText;}.graph-dot{fill:CanvasText;}}
+
+/* Local instructional diagrams supplement complete visible text; no network assets. */
+.instruction-art { display:block; width:100%; height:auto; max-height:175px; color:var(--ink); background:var(--notice); border-radius:.65rem; margin-bottom:.8rem; }
+.instruction-art .art-fill { fill:var(--surface); }
+.instruction-art .art-accent { fill:var(--accent); stroke:var(--accent); }
+.instruction-art .art-dot { fill:currentColor; }
+.instruction-art .art-label { fill:currentColor; stroke:none; font:700 10px system-ui,sans-serif; }
+.instruction-art .art-dash { stroke-dasharray:3 4; stroke-width:1.4; }
+.instruction-art .art-warning { stroke:#b52c2c; stroke-width:4; }
+.instruction-art .art-accent-stroke { stroke:var(--accent); stroke-width:4; }
+.noise-grid { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+.noise-card { display:grid; grid-template-columns:minmax(0,1fr); gap:.5rem; padding:1rem; border:1px solid var(--line); border-radius:.8rem; background:var(--surface); }
+.noise-card:last-child { grid-column:1/-1; grid-template-columns:minmax(0,1fr) minmax(0,2fr); align-items:center; }
+.noise-card .instruction-art,.quiet-ready .instruction-art { margin:0; }
+.noise-card h3 { margin:0 0 .5rem; }
+.quiet-ready { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); align-items:center; gap:1rem; padding:1rem; border:1px solid var(--line); border-radius:.8rem; }
+.quiet-ready h2 { margin-bottom:.6rem; }
+@media(max-width:36rem){.noise-grid{grid-template-columns:1fr;}.noise-card,.noise-card:last-child,.quiet-ready{grid-template-columns:minmax(0,1fr);}.instruction-art{max-height:145px;}}
+@media(forced-colors:active){.instruction-art .art-warning,.instruction-art .art-accent-stroke{stroke:CanvasText;}.instruction-art .art-fill{fill:Canvas;}}
