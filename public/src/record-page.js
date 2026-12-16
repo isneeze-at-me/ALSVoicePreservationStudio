@@ -22,6 +22,8 @@ function meter(peak){
  segments.forEach((el,i)=>{const low=-60+i*2.5,high=low+2.5;el.dataset.zone=high<=-24?"yellow":low>=-6?"red":"green";el.classList.toggle("lit",dbfs>low);});
  $("record-level-text").textContent=peak===0?"No signal":dbfs> -6?"Too loud":dbfs< -24?"Too quiet":"In range";
 }
+function clearSaveConfirmation(){const notice=$("record-save-confirmation");notice.hidden=true;notice.textContent="";}
+function showSaveConfirmation(m){const notice=$("record-save-confirmation");notice.hidden=false;notice.textContent="✓ Recording saved successfully — "+m.title+" ("+recordingDuration(m)+"). Available in My Recordings.";}
 function clearReview(){generation++;exportJob?.abort();exportJob=null;preview.clear();panel.hidden=true;selected=null;parts=[];play.textContent="Play Recording";}
 async function checkStorage(){
  if(closed)return;ready=false;enabled(start,false);
@@ -40,7 +42,7 @@ async function checkStorage(){
 function defaultTitle(){return "Recording "+new Date().toLocaleString();}
 start.addEventListener("click",async()=>{
  if(!available(start)||busy||closed)return;
- clearReview();busy=true;ready=false;enabled(start,false);saved.textContent="00:00";meter(0);
+ clearSaveConfirmation();clearReview();busy=true;ready=false;enabled(start,false);saved.textContent="00:00";meter(0);
  const current=createPCMRecorder({store:db,onState:({state:s,detail})=>{if(!closed&&recorder===current)state(s,detail);},onProgress:p=>{
   if(closed||recorder!==current)return;saved.textContent=recordingDuration(p.manifest);meter(p.peak);
   $("record-quality").textContent=p.clipped?"Clipping detected in the latest saved audio.":"Original audio saved locally.";
@@ -59,10 +61,11 @@ async function transition(method,el){
 pause.addEventListener("click",()=>{if(recorder?.state==="recording")void transition("pause",pause);else if(recorder?.state==="paused")void transition("resume",pause);});
 cancel.addEventListener("click",()=>{if(available(cancel)){recorder?.dispose();status.textContent="Setup cancelled. Check recovery if an unfinished session was created.";}});
 stop.addEventListener("click",async()=>{
- if(!available(stop)||busy||closed)return;busy=true;
- try{const m=await recorder.stop();saved.textContent=recordingDuration(m);status.textContent="Recording saved on this device. Prepare a WAV copy below.";await review(m);}
- catch(e){if(!closed)status.textContent=e.message+" Saved audio is retained; check Recover Recordings or My Recordings.";}
- finally{busy=false;if(!closed){await checkStorage();state(recorder.state);}}
+ if(!available(stop)||busy||closed)return;busy=true;status.textContent="Saving recording…";
+ let finalized=null;
+ try{const m=await recorder.stop();if(closed)return;finalized=m;saved.textContent=recordingDuration(m);if(m.frames){showSaveConfirmation(m);status.textContent="Preparing WAV for playback and download…";}await review(m);}
+ catch(e){if(!closed)status.textContent=finalized?"Recording saved in My Recordings, but WAV preparation failed. "+e.message:e.message+" Check Recover Recordings for committed audio.";}
+ finally{busy=false;if(!closed){const message=status.textContent;await checkStorage();state(recorder.state);if(ready&&finalized)status.textContent=finalized.frames?(message==="Preparing WAV for playback and download…"?"Ready for another recording.":message):"No audio was captured. Start a new recording when ready.";}}
 });
 async function review(m){
  clearReview();if(!m.frames){status.textContent="No audio was captured. Start a new recording when ready.";return;}
@@ -86,5 +89,5 @@ player.addEventListener("playing",()=>{play.textContent="Stop Playback";});playe
 download.addEventListener("click",()=>{$("record-review-status").textContent="Download requested. Verify the saved file before relying on it as a backup.";});
 $("record-persist").addEventListener("click",async()=>{const result=await requestStoragePersistence();$("record-storage-status").textContent=result==="granted"?"Persistent storage granted. Still keep downloaded backups.":"Persistent storage not granted or unavailable. Keep downloaded backups.";});
 window.addEventListener("pagehide",()=>{closed=true;recorder?.dispose();clearReview();db?.close();db=null;});
-window.addEventListener("pageshow",e=>{if(e.persisted){closed=false;busy=false;recorder=null;state("idle");void checkStorage();}});
+window.addEventListener("pageshow",e=>{if(e.persisted){clearSaveConfirmation();closed=false;busy=false;recorder=null;state("idle");void checkStorage();}});
 state("idle");void checkStorage();

@@ -4,3 +4,5 @@ test("recording requires explicit action and starts disabled until storage check
 test("completed audio remains accessible after navigation",()=>{assert.match(read("recordings.html"),/src\/library-page.js/);assert.match(read("src/library-page.js"),/await db.list\(\)/);assert.match(read("src/library-page.js"),/buildOriginalWav/);});
 
 test("Pause and Resume share one stable button; redundant home link removed",()=>{const h=read("record.html"),s=read("src/record-page.js");assert.match(h,/id="record-pause"/);assert.doesNotMatch(h,/id="record-resume"|>Back to home</);assert.match(s,/pause.textContent=.*"Resume":"Pause"/);assert.match(s,/transition\("pause",pause\)/);assert.match(s,/transition\("resume",pause\)/);});
+
+test("save confirmation follows committed stop and remains separate from storage readiness",()=>{const h=read("record.html"),s=read("src/record-page.js");assert.match(h,/id="record-save-confirmation"[^>]*role="status"[^>]*hidden/);assert.match(s,/const m=await recorder.stop\(\);[^\n]*if\(m.frames\)\{showSaveConfirmation\(m\)/);assert.match(s,/clearSaveConfirmation\(\);clearReview\(\)/);});
