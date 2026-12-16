@@ -31,3 +31,5 @@ Home cards are Getting Started, Record, and My Recordings. Getting Started links
 
 ## Six-step guided introduction
 The Getting Started overview lists six illustrated steps without disclosures. I'm ready to start opens guide-step-1.html. Six static guide pages provide concise instruction, progress and Previous/Next navigation, with a link to the overview. Step 4 and 5 link to the existing device/setup page and explicitly disclose that microphone testing and recording are pending. Step 6 explains saving copies and backup without exposing nonfunctional export controls. No guide progress is stored; navigation never requests microphone access or starts recording. Deploy guide-step-1.html through guide-step-6.html along with the other public HTML files. Verify every link, ordered progression, keyboard focus, progress announcements, text zoom and mobile layout. Browser testing remains pending.
+
+The overview's start action spans the full guide width with an 88 CSS px minimum height and larger text; verify keyboard focus, zoom and mobile reflow.

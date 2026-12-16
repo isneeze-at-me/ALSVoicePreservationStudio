@@ -121,3 +121,6 @@ summary { cursor:pointer; min-height:48px; padding-block:.7rem; }
 .guide-tips li { margin-block:.7rem; }
 .guide-nav { display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:1.5rem; }
 @media(max-width:42rem) { .guide-content { grid-template-columns:1fr; gap:1rem; } .guide-illustration { padding:1rem; } .guide-illustration svg { max-width:5rem; } }
+
+/* The primary quick-start action spans the guide width for easy eye-gaze and touch selection. */
+.quickstart-start { display:flex; width:100%; min-height:88px; padding:1.25rem 1rem; font-size:1.35rem; text-align:center; }
