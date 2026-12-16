@@ -1,0 +1,4 @@
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../public/"+p,import.meta.url),"utf8");
+test("recording requires explicit action and starts disabled until storage check",()=>{const h=read("record.html"),s=read("src/record-page.js");assert.match(h,/id="record-start"[^>]*aria-disabled="true"/);assert.match(s,/await db.probe\(\)/);assert.match(s,/start.addEventListener\("click"/);assert.match(h,/id="record-status" role="status"/);assert.match(h,/media-src blob:/);});
+test("completed audio remains accessible after navigation",()=>{assert.match(read("recordings.html"),/src\/library-page.js/);assert.match(read("src/library-page.js"),/await db.list\(\)/);assert.match(read("src/library-page.js"),/buildOriginalWav/);});

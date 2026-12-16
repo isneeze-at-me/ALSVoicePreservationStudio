@@ -327,3 +327,23 @@ html[data-contrast="high"] .diagnostic-state[data-state="pass"],html[data-contra
 #recovery-player { border:1px solid var(--line);border-radius:.75rem;padding:1rem;margin-top:1rem; }
 #recovery-player[hidden],#recovery-parts[hidden],#recover-recording[hidden],#recovery-download[hidden] { display:none!important; }
 #recovery-part { width:100%;margin:.5rem 0; }
+
+.recording-page { max-width:56rem;margin-inline:auto; }
+#record-name { display:block;width:100%;min-height:54px;font:inherit;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:.5rem;padding:.75rem;margin:.4rem 0 1rem; }
+.record-console,.record-review { background:var(--surface);border:1px solid var(--line);border-radius:1rem;padding:clamp(1rem,3vw,2rem);margin:1rem 0; }
+.record-state { font-size:1.4rem;font-weight:750;text-align:center; }
+.record-state[data-state="recording"] { color:#b52c2c; }
+.record-time { font-size:clamp(2.5rem,8vw,4rem);font-variant-numeric:tabular-nums;line-height:1.1;text-align:center;font-weight:750;margin:.5rem 0; }
+.record-console > .muted,.record-console > #record-level-text { text-align:center; }
+.record-meter { display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:clamp(1px,.25vw,4px);margin:1rem 0 .5rem; }
+.record-meter span { aspect-ratio:1;background:var(--notice);border:1px solid var(--line);border-radius:2px; }
+.record-meter .lit[data-zone="yellow"] { background:#e3b308; }.record-meter .lit[data-zone="green"] { background:#22834e; }.record-meter .lit[data-zone="red"] { background:#d32f2f; }
+.record-controls { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:1rem 0; }
+.record-controls button { min-height:88px;font-size:1.2rem; }
+.record-console button[aria-disabled="true"] { opacity:.55;cursor:default; }
+#record-cancel { width:100%; }
+#record-status { margin-top:1rem; }
+#record-review[hidden],#record-parts[hidden],#record-recovery[hidden],#record-download[hidden],#library-review[hidden],#library-parts[hidden],#library-download[hidden] { display:none!important; }
+#record-part,#library-part { width:100%;margin:.5rem 0; }
+html[data-contrast="high"] .record-state[data-state="recording"] { color:var(--ink); }
+@media(max-width:26rem){.record-controls{gap:.5rem;}.record-controls button{font-size:1rem;padding:.5rem;}}
