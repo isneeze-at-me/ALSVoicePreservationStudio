@@ -77,7 +77,7 @@ export function voiceFailureAdvice(status){
  switch(status){
  case "quiet":return "Move the microphone closer to your mouth and repeat the ambient noise and voice tests. Speak naturally.";
  case "high":case "overload":return "Move the microphone farther away from your mouth and repeat the ambient noise and voice tests.";
- case "uncertain":return "Check that your microphone is working. Repeat the voice test when comfortable.";
+ case "uncertain":return "Check that your microphone is working. Repeat the ambient noise and voice tests when comfortable.";
  default:return "";
  }
 }

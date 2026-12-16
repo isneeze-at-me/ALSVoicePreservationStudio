@@ -1,6 +1,6 @@
 import {boostedPreview} from "./preview-gain.js";
 import {capturePreview} from "./test-playback.js?v=cleanup-2";
-import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus,voiceFailureAdvice} from "./voice-gain.js?v=placement-advice";
+import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus,voiceFailureAdvice} from "./voice-gain.js?v=required-retest";
 import {noisePower,buildProfile} from "./noise-reduction.js";
 import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js?v=post-only";
 import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult,ambientZone,voiceZone} from "./audio-quality.js?v=voice-zones";
@@ -19,6 +19,7 @@ function segmentedMeter(level){
  });
 }
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
+let restartRequired=false;
 let active=null, previewJob=null, previewUrl=null, previewTimeout=null, previewGeneration=0, decodingContext=null;
 const playButton=$("quality-play"), player=$("quality-audio"), playbackStatus=$("playback-status");
 function clearPreview(){
@@ -33,7 +34,15 @@ function clearPreview(){
 function showVoiceFailureAdvice(calibration){
  const advice=$("voice-failure-advice"),message=voiceFailureAdvice(calibration.status);
  advice.textContent=message;advice.hidden=!message;
- $("voice-retest-ambient").hidden=!["quiet","high","overload"].includes(calibration.status);
+ const failed=calibration.status!=="good";
+ restartRequired=failed;
+ $("voice-retest-ambient").hidden=!failed;
+ $("quality-next").hidden=failed;
+ repeat.hidden=failed;
+ $("voice-skip").hidden=failed;
+ if(failed){
+  try{clearAmbientGain(sessionStorage);clearGain(sessionStorage);clearNoiseProfile(sessionStorage);}catch{}
+ }
 }
 function preparePreview(job,calibration,result){
  const capture=job.preview;job.preview=null;
@@ -174,6 +183,7 @@ function finish(job,message,complete=false){
     repeat.classList.toggle("primary",!result.pass);
   }else{
     voiceGraph(result,calibration);
+    $("voice-max-boost").textContent="Maximum mic volume boost: "+boostPercent(job.maxBoost)+"%";
     let saved=false;
     if(calibration.status==="good")try{saved=saveGain(sessionStorage,job.deviceId,job.sampleRate,calibration);}catch{}
     $("voice-gain-status").textContent="";
@@ -189,8 +199,9 @@ function finish(job,message,complete=false){
 }
 async function start(){
   if(active||document.visibilityState==="hidden")return;
+  if(!ambient&&restartRequired){location.assign("guide-step-4-ambient.html");return;}
   clearPreview();
-  if(!ambient){$("voice-volume-boost").hidden=true;$("voice-volume-boost").textContent="";}
+  if(!ambient){$("voice-volume-boost").hidden=true;$("voice-volume-boost").textContent="";$("voice-max-boost").textContent="";}
   status.classList.remove("sr-only");
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!Audio||!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){status.textContent="Sound checks are unavailable in this browser. Return to Step 1 or skip this test.";return;}
