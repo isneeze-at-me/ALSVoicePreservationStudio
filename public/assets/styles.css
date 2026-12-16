@@ -252,3 +252,16 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 .story-soft { stroke:var(--accent); }
 @media(max-width:36rem){.story-grid{grid-template-columns:1fr;}.story-art{height:130px;}}
 @media(forced-colors:active){.story-halo{fill:Canvas;opacity:1;}.story-fill{fill:Canvas;}.story-accent{fill:CanvasText;stroke:CanvasText;}.story-soft{stroke:CanvasText;}}
+
+/* Ambient level: discrete blocks, fixed threshold colors, muted inactive blocks. */
+.ambient-segments { display:grid;grid-template-columns:repeat(18,minmax(0,1fr));gap:clamp(2px,.6vw,6px); }
+.ambient-segments span { aspect-ratio:1;max-height:34px;border-radius:2px;background:var(--notice);border:1px solid var(--line); }
+.ambient-segments span.lit[data-zone="green"],.ambient-point.green { background:#22834e;fill:#22834e; }
+.ambient-segments span.lit[data-zone="yellow"],.ambient-point.yellow { background:#b58200;fill:#b58200; }
+.ambient-segments span.lit[data-zone="red"],.ambient-point.red { background:#bd3030;fill:#bd3030; }
+.ambient-scale { display:flex;justify-content:space-between;font-size:.85rem;font-variant-numeric:tabular-nums; }
+#ambient-segments ~ .quality-zones span { border-bottom:0;display:flex;align-items:center;gap:.45rem; }
+#ambient-segments ~ .quality-zones span::before { content:"";width:.8rem;height:.8rem;flex:none;background:#22834e;border-radius:1px; }
+#ambient-segments ~ .quality-zones span:nth-child(2)::before { background:#b58200; }
+#ambient-segments ~ .quality-zones span:nth-child(3)::before { background:#bd3030; }
+@media(forced-colors:active){.ambient-segments span.lit{background:Highlight;}.ambient-point{fill:CanvasText;}}

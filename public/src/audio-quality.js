@@ -100,3 +100,6 @@ export function voiceResult(points){
  const verdict=clipped||peak>=VOICE_CLIP?"overload":audible.length<5?"uncertain":typical<VOICE_LOW?"quiet":peak>VOICE_HIGH?"high":"good";
  return {levels,peak,typical,clipped,verdict};
 }
+
+// Visual zones are independent of the inclusive -35 dBFS passing criterion.
+export function ambientZone(level){return level<-40?"green":level<=AMBIENT_LIMIT?"yellow":"red";}

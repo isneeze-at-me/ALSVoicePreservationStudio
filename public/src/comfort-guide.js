@@ -1,12 +1,14 @@
 import {calibrateGain,clearGain,saveGain} from "./voice-gain.js";
 import {noisePower,buildProfile} from "./noise-reduction.js";
 import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js?v=post-only";
-import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult} from "./audio-quality.js?v=ambient-35";
+import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult,ambientZone} from "./audio-quality.js?v=ambient-zones";
 import {stopStream,permissionMessage} from "./microphone-selection.js";
 const $=id=>document.getElementById(id);
 const ambient=Boolean($("quality-graph"));
 const durationSeconds=ambient?AMBIENT_SECONDS:VOICE_SECONDS;
 const doneButton=$("quality-done");
+const segments=ambient?Array.from($("ambient-segments").children):[];
+function ambientMeter(level){segments.forEach((el,i)=>{const upper=-90+(i+1)*5;el.dataset.zone=ambientZone(upper-.001);if(upper-5>=AMBIENT_LIMIT)el.dataset.zone="red";el.classList.toggle("lit",level>upper-5);});}
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
 let active=null;
 function forgetProfile(){try{clearNoiseProfile(sessionStorage);}catch{}}
@@ -37,8 +39,7 @@ function graph(result){
   }
   children.push(node("line",{x1:62,x2:610,y1:y(AMBIENT_LIMIT),y2:y(AMBIENT_LIMIT),class:"graph-limit"}));
   children.push(node("text",{x:605,y:y(AMBIENT_LIMIT)-9,"text-anchor":"end",class:"graph-limit-label"},"Maximum allowed: "+AMBIENT_LIMIT+" dBFS"));
-  children.push(node("polyline",{points:result.levels.map((v,i)=>x(i+.5)+","+y(v)).join(" "),class:"graph-trace"}));
-  result.levels.forEach((v,i)=>children.push(node("circle",{cx:x(i+.5),cy:y(v),r:3,class:"graph-dot"})));
+  result.levels.forEach((v,i)=>children.push(node("rect",{x:x(i+.5)-5,y:y(v)-5,width:10,height:10,rx:1,class:"ambient-point "+ambientZone(v)})));
   for(let i=0;i<=10;i+=2)children.push(node("text",{x:Math.min(x(i),610),y:270,"text-anchor":"middle"},i+"s"));
   children.push(node("text",{x:12,y:16},"dBFS"));
   svg.replaceChildren(...children);
@@ -124,7 +125,7 @@ async function start(){
   const job={frames:[],points:[],spectra:[],stream:null,context:null};
   active=job;
   $("quality-result").hidden=true;$("quality-instructions").hidden=true;$("quality-active").hidden=false;
-  $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-90;
+  $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-90;if(ambient)ambientMeter(-90);
   $("quality-live").textContent="Waiting for microphone access.";status.textContent="Allow microphone access if asked. Cancel at any time.";
   if(doneButton){doneButton.disabled=true;$("voice-gain-status").textContent="Listening for enough natural speech to calibrate.";$("voice-gain-result").textContent="";}
   showPanel($("quality-active"),stopButton);
@@ -170,7 +171,8 @@ async function start(){
       $("quality-meter").value=Math.max(-90,Math.min(0,meterLevel));
       if(doneButton&&job.points.length>=10)doneButton.disabled=false;
       if(!ambient&&job.points.length%20===0){const g=calibrateGain(job.points);$("voice-gain-status").textContent=g.status==="good"?"Calculated recording gain: "+(g.gainDb>=0?"+":"")+g.gainDb.toFixed(1)+" dB — refining as you speak.":g.status==="overload"?"Original signal near clipping — software cannot repair this.": "Listening for a stable level…";}
-      const zone=ambient?(level<=AMBIENT_LIMIT?"green":level<=-30?"yellow":"red"):(meterLevel>=VOICE_CLIP?"red":meterLevel<VOICE_LOW||meterLevel>VOICE_HIGH?"yellow":"green");
+      if(ambient)ambientMeter(meterLevel);
+      const zone=ambient?ambientZone(level):(meterLevel>=VOICE_CLIP?"red":meterLevel<VOICE_LOW||meterLevel>VOICE_HIGH?"yellow":"green");
       $("quality-meter").dataset.zone=zone;
       $("quality-live").textContent=meterLevel.toFixed(1)+" dBFS — "+(ambient?(zone==="green"?"Quiet":zone==="yellow"?"Elevated":"Loud"):(zone==="red"?"Overload risk":zone==="yellow"?(meterLevel<VOICE_LOW?"Quiet signal":"Limited headroom"):"Useful signal"));
       $("quality-countdown").textContent=Math.ceil((duration-elapsed)/1000)+" seconds remaining";
