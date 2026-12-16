@@ -3,8 +3,8 @@ import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,wavFilename,WAV_MAX_DATA} from "./wav-export.js";
 import {playbackEnvelope,playbackPeak,playbackTime} from "./playback-meter.js?v=2";
 import {savedRecordings,libraryTotals,sortedRecordings,formatBytes} from "./library-model.js";
-const $=id=>document.getElementById(id),status=$("library-status"),list=$("library-list"),audio=$("library-audio"),edit=$("library-edit"),del=$("library-delete");
-let db=null,closed=false,items=[],editing=null,deleting=null,busy=false,origin=null,loadVersion=0;
+const $=id=>document.getElementById(id),status=$("library-status"),list=$("library-list"),audio=$("library-audio");
+let db=null,closed=false,items=[],busy=false,deletePanel=null,deleteButton=null,loadVersion=0;
 let active=null,playJob=null,playVersion=0,playUrl=null,timer=null,playing=false,started=false,envelope=null,partPlan=[],partIndex=0,offset=0;
 let downloadJob=null,downloadVersion=0,downloadUrl=null,downloadLink=null,formatPanel=null,formatButton=null;
 const button=(label,action)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",action);return b;};
@@ -17,7 +17,8 @@ function releaseAudio(){clearInterval(timer);timer=null;started=false;audio.paus
 function stopPlayback(){playVersion++;playJob?.abort();playJob=null;playing=false;releaseAudio();if(active){active.play.textContent="Playback";active.row.hidden=true;meterLevel(active,0);}active=null;partPlan=[];partIndex=0;offset=0;}
 function clearDownload(){downloadVersion++;downloadJob?.abort();downloadJob=null;if(downloadLink){downloadLink.removeAttribute("download");downloadLink.setAttribute("href","#");downloadLink.textContent=downloadLink.dataset.label||"Download";}if(downloadUrl)URL.revokeObjectURL(downloadUrl);downloadUrl=null;downloadLink=null;}
 function closeDownloadOptions(){clearDownload();if(formatPanel)formatPanel.hidden=true;if(formatButton)formatButton.setAttribute("aria-expanded","false");formatPanel=formatButton=null;}
-function closePanels(){stopPlayback();closeDownloadOptions();edit.hidden=true;del.hidden=true;editing=null;deleting=null;}
+function closeDelete(){if(deletePanel)deletePanel.hidden=true;if(deleteButton)deleteButton.setAttribute("aria-expanded","false");deletePanel=deleteButton=null;}
+function closePanels(){stopPlayback();closeDownloadOptions();closeDelete();}
 function createCardPlayback(m,play){
  const row=document.createElement("div"),meterBox=document.createElement("div"),time=document.createElement("span");
  row.className="library-playback-row";row.hidden=true;
@@ -38,6 +39,7 @@ async function loadPart(version){
 }
 async function togglePlayback(card){
  if(busy||closed||!db)return;
+ closeDelete();
  if(active===card){
   if(playing){stopPlayback();return;}
   if(playUrl){playing=true;card.play.textContent="Stop Playback";const v=playVersion;try{await audio.play();if(v!==playVersion)return;started=true;timer=setInterval(tick,50);tick();}catch{if(v===playVersion){stopPlayback();status.textContent="Playback could not start.";}}return;}
@@ -72,7 +74,6 @@ async function readyDownload(m,link,range,index,v,signal){
  downloadUrl=URL.createObjectURL(wav.blob);link.href=downloadUrl;link.download=wavFilename(m.title,m.id,index);link.textContent=index?"Save Part "+index:(link.dataset.label||"Original WAV");status.textContent="WAV ready. If the download does not begin, select the button again.";
  link.click();
 }
-function restoreFocus(){if(origin?.isConnected)origin.focus();else $("library-sort").focus();origin=null;}
 function render(){
  const totals=libraryTotals(items);$("library-total-count").textContent=totals.count;$("library-total-time").textContent=playbackTime(totals.seconds);$("library-approved-time").textContent=playbackTime(totals.approvedSeconds);$("library-total-size").textContent=formatBytes(totals.bytes);
  list.replaceChildren();const rows=sortedRecordings(items,$("library-sort").value,$("library-filter").value);
@@ -89,12 +90,17 @@ function render(){
   const mp3=button("Post-processed MP3",()=>{});mp3.disabled=true;mp3.setAttribute("aria-describedby","mp3-note-"+m.id);
   const note=document.createElement("p");note.id="mp3-note-"+m.id;note.className="muted";note.textContent="MP3 will be available after post-processing is implemented.";
   formats.append(wav,mp3,note,partBox);
-  const download=button("Download",()=>{if(busy||closed||!m.frames)return;const wasOpen=formatPanel===formats&&!formats.hidden;closeDownloadOptions();if(wasOpen)return;partBox.replaceChildren();partBox.hidden=true;formatPanel=formats;formatButton=download;formats.hidden=false;download.setAttribute("aria-expanded","true");});
+  const download=button("Download",()=>{if(busy||closed||!m.frames)return;const wasOpen=formatPanel===formats&&!formats.hidden;closeDelete();closeDownloadOptions();if(wasOpen)return;partBox.replaceChildren();partBox.hidden=true;formatPanel=formats;formatButton=download;formats.hidden=false;download.setAttribute("aria-expanded","true");});
   download.disabled=!m.frames;download.setAttribute("aria-expanded","false");download.setAttribute("aria-controls",formats.id);
-  const editAudio=button("Edit",()=>{if(busy||closed)return;closePanels();window.location.assign("post-processing.html?id="+encodeURIComponent(m.id));});editAudio.disabled=!m.frames;
-  const rename=button("Rename",e=>{if(busy)return;closePanels();origin=e.currentTarget;editing=m;$("library-name").value=m.title;edit.hidden=false;$("library-edit-title").focus();});
-  const remove=button("Delete",e=>{if(busy)return;closePanels();origin=e.currentTarget;deleting=m;$("library-delete-message").textContent='Delete "'+m.title+'"?';del.hidden=false;$("library-delete-title").focus();});
-  actions.append(play,download,editAudio,rename,remove);card.append(h,p,tag,actions,player.row,formats);list.append(card);
+  const editAudio=button("Edit",()=>{if(busy||closed)return;closePanels();window.location.assign("post-processing.html?id="+encodeURIComponent(m.id));});
+  const confirmRow=document.createElement("div");confirmRow.className="library-download-options library-inline-delete";confirmRow.id="delete-options-"+m.id;confirmRow.hidden=true;
+  const warning=document.createElement("p");warning.textContent="Permanently delete this recording? This cannot be undone.";
+  const keep=button("Cancel",()=>{closeDelete();remove.focus();});
+  const confirm=button("Confirm Delete",()=>{if(busy||closed||deletePanel!==confirmRow||confirmRow.hidden)return;void mutate(async()=>{await db.deleteRecording(m.id);return "Recording permanently deleted.";});});
+  confirmRow.append(warning,keep,confirm);
+  const remove=button("Delete",()=>{if(busy||closed)return;const wasOpen=deletePanel===confirmRow&&!confirmRow.hidden;closeDelete();closeDownloadOptions();if(wasOpen)return;stopPlayback();deletePanel=confirmRow;deleteButton=remove;confirmRow.hidden=false;remove.setAttribute("aria-expanded","true");});
+  remove.setAttribute("aria-controls",confirmRow.id);remove.setAttribute("aria-expanded","false");
+  actions.append(play,download,editAudio,remove);card.append(h,p,tag,actions,player.row,formats,confirmRow);list.append(card);
  }
  status.textContent=rows.length?rows.length+" of "+totals.count+" recordings · "+totals.approvedCount+" approved.":totals.count?"No recordings match this filter.":"No saved recordings yet.";
 }
@@ -109,9 +115,5 @@ async function mutate(action){
  catch(e){if(!closed)status.textContent=e.message||"Change not saved.";}
  finally{busy=false;}
 }
-$("library-save-name").addEventListener("click",()=>{const m=editing,name=$("library-name").value.trim();if(!m)return;if(!name){status.textContent="Enter a recording name.";return;}void mutate(async()=>{await db.updateRecording(m.id,{title:name});return "Recording renamed.";});});
-$("library-cancel-name").addEventListener("click",()=>{edit.hidden=true;editing=null;restoreFocus();});
-$("library-cancel-delete").addEventListener("click",()=>{del.hidden=true;deleting=null;restoreFocus();});
-$("library-confirm-delete").addEventListener("click",()=>{const m=deleting;if(!m)return;void mutate(async()=>{await db.deleteRecording(m.id);return "Recording permanently deleted.";});});
 for(const id of ["library-sort","library-filter"])$(id).addEventListener("change",()=>{if(!busy){closePanels();render();}});
 window.addEventListener("pagehide",()=>{closed=true;loadVersion++;closePanels();db?.close();db=null;});window.addEventListener("pageshow",e=>{if(e.persisted){closed=false;busy=false;void load();}});void load();
