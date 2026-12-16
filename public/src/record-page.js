@@ -2,10 +2,21 @@ import {createPCMRecorder} from "./pcm-recorder.js";
 import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js";
 import {recordingDuration} from "./recovery.js";
 import {createLastPlayback} from "./last-playback.js";
+import {playbackTime} from "./playback-meter.js";
 const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),library=$("record-library");
 const segments=[...$("record-meter").children];
-const playback=createLastPlayback({audio:$("record-last-audio"),button:$("record-playback"),onError:message=>{if(!closed)status.textContent=message;}});
-let recorder=null,db=null,closed=false,busy=false,ready=false;
+const playback=createLastPlayback({audio:$("record-last-audio"),button:$("record-playback"),onError:message=>{if(!closed)status.textContent=message;},onState:showPlaybackState,onProgress:({seconds,peak})=>{if(!closed){saved.textContent=playbackTime(seconds);meter(peak);}}});
+let recorder=null,db=null,closed=false,busy=false,ready=false,previousDisplay=null;
+function showPlaybackState(playing){
+ if(closed)return;
+ const indicator=$("record-state"),label=$("record-duration-label");
+ if(playing){
+  previousDisplay={state:indicator.textContent,mode:indicator.dataset.state,time:saved.textContent,message:status.textContent};
+  indicator.textContent="Playback";indicator.dataset.state="playback";saved.textContent="00:00";saved.setAttribute("aria-label","Elapsed playback time");label.textContent="Playback time";status.textContent="Playing last saved recording.";meter(0);enabled(start,false);
+ }else if(previousDisplay){
+  const old=previousDisplay;previousDisplay=null;indicator.textContent=old.state;indicator.dataset.state=old.mode;saved.textContent=old.time;saved.setAttribute("aria-label","Saved recording duration");label.textContent="Saved recording duration";status.textContent=old.message;meter(0);enabled(start,ready&&!busy);
+ }
+}
 const enabled=(el,on)=>el.setAttribute("aria-disabled",String(!on));
 const available=el=>el.getAttribute("aria-disabled")!=="true";
 function state(s,detail=""){
@@ -70,5 +81,5 @@ stop.addEventListener("click",async()=>{
 });
 $("record-persist").addEventListener("click",async()=>{const result=await requestStoragePersistence();$("record-storage-status").textContent=result==="granted"?"Persistent storage granted. Still keep downloaded backups.":"Persistent storage not granted or unavailable. Keep downloaded backups.";});
 window.addEventListener("pagehide",()=>{closed=true;playback.clear();recorder?.dispose();db?.close();db=null;});
-window.addEventListener("pageshow",e=>{if(e.persisted){clearSaveConfirmation();closed=false;busy=false;recorder=null;state("idle");void checkStorage();}});
+window.addEventListener("pageshow",e=>{if(e.persisted){previousDisplay=null;saved.textContent="00:00";saved.setAttribute("aria-label","Saved recording duration");$("record-duration-label").textContent="Saved recording duration";clearSaveConfirmation();closed=false;busy=false;recorder=null;state("idle");void checkStorage();}});
 state("idle");void checkStorage();
