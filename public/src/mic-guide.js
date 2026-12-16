@@ -8,13 +8,17 @@ const list = document.querySelector("#mic-list");
 const refresh = document.querySelector("#mic-refresh");
 const allow = document.querySelector("#mic-allow");
 const next = document.querySelector("#mic-next");
+const recovery = document.querySelector("#mic-recovery");
+const recoverySteps = document.querySelector("#mic-recovery-steps");
+let attempted = false;
+let failed = false;
 const selectionKey = "alsvoice-selected-mic-v1";
 let stream = null, selected = null, devices = [], generation = 0, busy = false, leaving = false;
 let permission = null, pendingRefresh = false;
 const trackNow = () => stream?.getAudioTracks()[0];
 function ready() {
   const track = trackNow();
-  return Boolean(selected && track?.readyState === "live" && !track.muted && document.visibilityState !== "hidden" && permission?.state !== "denied");
+  return Boolean(selected && track?.readyState === "live" && !track.muted && document.visibilityState !== "hidden");
 }
 function invalidate() {
   next.disabled = true;
@@ -46,6 +50,9 @@ function render() {
   allow.hidden = ready();
   allow.disabled = busy;
   refresh.disabled = busy;
+  refresh.hidden = !ready();
+  allow.textContent = busy ? "Checking microphone…" : attempted ? "Try Again" : "Enable Microphone";
+  recovery.hidden = !failed || busy || ready();
   if (focusedId) Array.from(list.children).find(b=>b.dataset.deviceId===focusedId && !b.disabled)?.focus();
 }
 async function enumerate() {
@@ -62,6 +69,7 @@ function syncTrack(track) {
 async function openMicrophone(id = null) {
   if (busy || leaving) return;
   const token = ++generation;
+  attempted = true; failed = false;
   busy = true; invalidate(); status.textContent = "Allow microphone access if your browser asks.";
   render();
   let candidate;
@@ -73,7 +81,7 @@ async function openMicrophone(id = null) {
     const track = candidate.getAudioTracks()[0];
     if (!track || track.readyState !== "live") throw new Error("No live track");
     const found = await enumerate();
-    if (leaving || token !== generation) return;
+    if (leaving || token !== generation || document.visibilityState === "hidden") return;
     const settings = track.getSettings?.() || {};
     const match = activeInput(found,settings,track.label);
     if (exact && settings.deviceId && settings.deviceId !== id && id !== "default" && id !== "communications") {
@@ -88,7 +96,9 @@ async function openMicrophone(id = null) {
     status.textContent = ready() ? "Microphone ready." : "Microphone temporarily unavailable.";
   } catch(error) {
     if (leaving || token !== generation) return;
-    status.textContent = permissionMessage(error);
+    failed = true;
+    status.textContent = error?.name === "NotAllowedError" ? "We need permission to use your microphone." : permissionMessage(error);
+    recoverySteps.replaceChildren(...recoveryInstructions(navigator).map(text => { const li = document.createElement("li"); li.textContent = text; return li; }));
     devices = audioInputs(await enumerate());
   } finally {
     stopStream(candidate);
@@ -128,10 +138,10 @@ allow.addEventListener("click",()=>openMicrophone(selected));
 refresh.addEventListener("click",()=>ready() ? refreshList() : openMicrophone());
 window.addEventListener("pagehide",release);
 window.addEventListener("pageshow",event=>{
-  if(event.persisted && media?.getUserMedia) { leaving=false; busy=false; openMicrophone(); }
+  if(event.persisted && media?.getUserMedia) { leaving=false; busy=false; invalidate(); status.textContent="Select Enable Microphone to continue."; render(); }
 });
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="hidden") { if(busy) { generation++; busy=false; } invalidate(); status.textContent="Microphone access paused. Allow access again when ready."; render(); }
+  if(document.visibilityState==="hidden" && !busy) { invalidate(); status.textContent="Microphone access paused. Enable it again when ready."; render(); }
   else if(!leaving) { render(); void refreshList(); }
 });
 if (!media?.getUserMedia || !window.isSecureContext) {
@@ -145,13 +155,32 @@ if (!media?.getUserMedia || !window.isSecureContext) {
     navigator.permissions?.query({name:"microphone"}).then(result=>{
       permission=result;
       result.addEventListener("change",()=>{
-        if(result.state==="denied") { invalidate(); status.textContent="Microphone permission was removed. Allow access and try again."; }
+        if(result.state==="denied" && !busy && stream) { invalidate(); status.textContent="Microphone permission was removed. Try again."; }
         render();
       });
-      if(result.state==="denied" && !busy) { invalidate(); render(); }
+
     }).catch(()=>{});
   } catch {}
-  // Entering the step requests permission. A dedicated button supports browsers
-  // requiring a gesture and lets users retry after denial or OS interruption.
-  openMicrophone();
+  // Never request permission on page load. A deliberate user activation is required.
+  render();
+}
+
+// Platform hints are used locally only to tailor recovery advice, never for tracking.
+function recoveryInstructions(nav) {
+  const ua = nav.userAgent || "";
+  if (/iPhone|iPad|iPod/i.test(ua) || (/Mac/i.test(nav.platform || "") && nav.maxTouchPoints > 1)) return [
+    "Open this website directly in Safari, rather than inside another app.",
+    "Open Safari's page menu near the address bar and look for Website Settings or microphone permissions.",
+    "Allow microphone access for this website, then return here and select Try Again."
+  ];
+  if (/Android/i.test(ua)) return [
+    "Open this website directly in your browser.",
+    "Check the browser's site permissions and your phone's app permissions for Microphone.",
+    "Allow access, then select Try Again."
+  ];
+  return [
+    "Check the microphone permission in your browser's address bar or site settings.",
+    "If needed, allow your browser to use the microphone in your computer's privacy settings.",
+    "Return here and select Try Again."
+  ];
 }

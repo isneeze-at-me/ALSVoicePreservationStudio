@@ -148,3 +148,10 @@ button:disabled:hover { outline:none; }
   .mic-device[aria-pressed="true"] { border:3px solid Highlight; }
   .mic-selected { border:1px solid ButtonText; }
 }
+
+/* Keep permission recovery hidden until needed and use large explicit activation. */
+#mic-refresh[hidden], #mic-recovery[hidden] { display:none; }
+#mic-allow { min-height:88px; font-size:1.2rem; }
+#mic-recovery { margin:0; }
+#mic-recovery ol { padding-inline-start:1.4rem; margin-bottom:0; }
+#mic-recovery li { margin-block:.6rem; }
