@@ -1,7 +1,8 @@
-import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS} from "./audio-quality.js";
+import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS} from "./audio-quality.js?v=ambient-15";
 import {stopStream,permissionMessage} from "./microphone-selection.js";
 const $=id=>document.getElementById(id);
 const ambient=Boolean($("quality-graph"));
+const durationSeconds=ambient?AMBIENT_SECONDS:TEST_SECONDS;
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
 let active=null;
 // Align the entire test panel at the viewport top rather than scrolling to the
@@ -55,11 +56,11 @@ function finish(job,message,complete=false){
   if(ambient){
     graph(result);
     $("quality-verdict").textContent=result.pass?"Good results — Ambient noise test passed.":result.uncertain?"Unable to confirm microphone signal.":"Ambient noise test did not pass.";
-    $("quality-summary").textContent="Maximum measured level: "+result.max.toFixed(1)+" dBFS. Maximum allowed: "+AMBIENT_LIMIT+" dBFS.";
-    $("quality-feedback").textContent=result.pass?"Your measured background levels stayed within the target. Continue to the microphone level test.":result.uncertain?"The input may be muted or suppressed. Check your microphone and repeat the test.":"Reduce avoidable background noise and try again. Never turn off necessary medical equipment.";
+    $("quality-summary").textContent="Evaluated the quietest continuous 10 seconds ("+result.start.toFixed(1)+"–"+result.end.toFixed(1)+" seconds of the 15-second test). Maximum measured level: "+result.max.toFixed(1)+" dBFS. Maximum allowed: "+AMBIENT_LIMIT+" dBFS.";
+    $("quality-feedback").textContent=result.pass?"Your quietest continuous 10 seconds stayed within the target. Continue to the microphone level test.":result.uncertain?"The input may be muted or suppressed. Check your microphone and repeat the test.":"Reduce avoidable background noise and try again. Never turn off necessary medical equipment.";
     $("quality-next").hidden=!result.pass;
     $("quality-override").hidden=result.pass;
-    $("quality-details").textContent="Maximum of sampled short-window RMS levels in each second. Brief sounds between samples may be missed.";
+    $("quality-details").textContent="The graph shows only the selected continuous 10 seconds, with time measured from the beginning of that interval. The interval with the lowest maximum measured level is selected; ties use average linear signal energy. Brief sounds between samples may be missed.";
     repeat.classList.toggle("primary",!result.pass);
   }else{
     $("quality-verdict").textContent=result.clipped||result.peak>=-1?"Possible overload.":result.peak<-30?"Quiet captured signal.":"Good headroom in the measured signal.";
@@ -100,9 +101,9 @@ async function start(){
     job.analyser=job.context.createAnalyser();job.analyser.fftSize=2048;
     job.source.connect(job.analyser);job.samples=new Float32Array(job.analyser.fftSize);
     clearTimeout(job.setupLimit);
-    const began=performance.now(), duration=TEST_SECONDS*1000;
-    $("quality-countdown").textContent=TEST_SECONDS+" seconds remaining";
-    status.textContent=ambient?"Recording background sound levels for 10 seconds. Breathe normally.":"Checking your voice for 10 seconds. Speak naturally.";
+    const began=performance.now(), duration=durationSeconds*1000;
+    $("quality-countdown").textContent=durationSeconds+" seconds remaining";
+    status.textContent=ambient?"Recording background sound levels for 15 seconds. Breathe normally.":"Checking your voice for 10 seconds. Speak naturally.";
     const tick=()=>{
       if(active!==job)return;
       if(document.visibilityState==="hidden"||track.muted||track.readyState!=="live"||job.context.state!=="running"){finish(job,"Check interrupted. Try again.");return;}
@@ -111,7 +112,7 @@ async function start(){
       job.analyser.getFloatTimeDomainData(job.samples);
       const frame=frameStats(job.samples);job.samples.fill(0);
       const level=dbfs(frame.rms);
-      if(job.frames.length<260){job.frames.push(frame);job.points.push({time:elapsed/1000,level});}
+      if(job.frames.length<durationSeconds*24+20){job.frames.push(frame);job.points.push({time:elapsed/1000,level});}
       $("quality-meter").value=Math.max(-90,Math.min(0,level));
       const zone=ambient?(level<=AMBIENT_LIMIT?"green":level<=-30?"yellow":"red"):(dbfs(frame.peak)>=-1?"red":level<-30?"yellow":"green");
       $("quality-meter").dataset.zone=zone;

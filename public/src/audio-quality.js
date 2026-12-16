@@ -39,18 +39,42 @@ export function advice(noise,voice) {
   return tips;
 }
 
-/** Ambient criterion: maximum observed short-window RMS, not instantaneous sample peak.
- * A complete 10-second test must contain adequate samples across all ten seconds.
- * -40 dBFS is an adjustable engineering starting point, not a universal standard.
+/** Ambient criterion: select a contiguous ten-second interval from a complete
+ * fifteen-second capture. Minimize the maximum observed short-window RMS,
+ * then the mean linear energy of the observations. Never splice quiet seconds.
+ * Use half-open intervals [start,end); evaluate at observed sample boundaries.
+ * -40 dBFS is an advisory digital threshold, not calibrated room SPL.
  */
 export const AMBIENT_LIMIT=-40;
 export const TEST_SECONDS=10;
+export const AMBIENT_SECONDS=15;
 export function ambientResult(points) {
-  const bins=Array.from({length:TEST_SECONDS},()=>[]);
-  for(const p of points) if(Number.isFinite(p.time)&&Number.isFinite(p.level)&&p.time>=0&&p.time<TEST_SECONDS) bins[Math.floor(p.time)].push(p.level);
-  if(bins.some(b=>b.length<5))return null;
-  const levels=bins.map(b=>Math.max(...b));
-  const max=Math.max(...levels);
-  const uncertain=max<=-85;
-  return {levels,max,uncertain,pass:!uncertain&&max<=AMBIENT_LIMIT};
+  const data=points.filter(p=>Number.isFinite(p.time)&&Number.isFinite(p.level)&&p.time>=0&&p.time<AMBIENT_SECONDS).sort((a,b)=>a.time-b.time);
+  const covered=(samples,start,length)=> {
+    const counts=Array(length).fill(0);
+    for(const p of samples) {const i=Math.floor(p.time-start);if(i>=0&&i<length)counts[i]++;}
+    return counts.every(n=>n>=5);
+  };
+  if(!covered(data,0,AMBIENT_SECONDS))return null;
+  const last=AMBIENT_SECONDS-TEST_SECONDS;
+  // A window's membership changes at an observation entering or leaving it.
+  // Include both sides of each boundary, with a tiny epsilon for half-open intervals.
+  const candidates=new Set([0,last]);
+  for(const p of data)for(const edge of [p.time,p.time-TEST_SECONDS])for(const offset of [-0.000001,0,0.000001])if(edge+offset>=0&&edge+offset<=last)candidates.add(edge+offset);
+  let best=null;
+  for(const start of [...candidates].sort((a,b)=>a-b)){
+    const window=data.filter(p=>p.time>=start&&p.time<start+TEST_SECONDS);
+    if(!covered(window,start,TEST_SECONDS))continue;
+    const max=Math.max(...window.map(p=>p.level));
+    const energy=window.reduce((sum,p)=>sum+10**(p.level/10),0)/window.length;
+    // Prefer a measurable signal over a seemingly muted interval.
+    const uncertain=max<=-85;
+    if(!best||Number(uncertain)<Number(best.uncertain)||
+      (uncertain===best.uncertain&&(max<best.max||(max===best.max&&energy<best.energy)))){
+      const levels=Array(TEST_SECONDS).fill(-90);
+      for(const p of window){const i=Math.floor(p.time-start);if(i>=0&&i<TEST_SECONDS)levels[i]=Math.max(levels[i],p.level);}
+      best={start,end:start+TEST_SECONDS,levels,max,energy,uncertain,pass:!uncertain&&max<=AMBIENT_LIMIT};
+    }
+  }
+  return best;
 }
