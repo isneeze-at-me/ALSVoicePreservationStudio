@@ -1,5 +1,6 @@
+import {boostedPreview} from "./preview-gain.js";
 import {capturePreview} from "./test-playback.js?v=cleanup-2";
-import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels} from "./voice-gain.js?v=ambient-limit";
+import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent} from "./voice-gain.js?v=preview-boost";
 import {noisePower,buildProfile} from "./noise-reduction.js";
 import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js?v=post-only";
 import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult,ambientZone,voiceZone} from "./audio-quality.js?v=voice-zones";
@@ -18,30 +19,59 @@ function segmentedMeter(level){
  });
 }
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
-let active=null, previewJob=null, previewUrl=null, previewTimeout=null, previewGeneration=0;
+let active=null, previewJob=null, previewUrl=null, previewTimeout=null, previewGeneration=0, decodingContext=null;
 const playButton=$("quality-play"), player=$("quality-audio"), playbackStatus=$("playback-status");
 function clearPreview(){
  previewGeneration++;
+ if(decodingContext){void decodingContext.close().catch(()=>{});decodingContext=null;}
  clearTimeout(previewTimeout);previewTimeout=null;
  const capture=previewJob;previewJob=null;capture?.discard();
  player.pause();player.removeAttribute("src");player.load();
  if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;
  playButton.disabled=true;playButton.textContent="Play Test Recording";playbackStatus.textContent="";
 }
-function preparePreview(job){
+function preparePreview(job,calibration,result){
  const capture=job.preview;job.preview=null;
  if(!capture){playbackStatus.textContent="Playback is unavailable in this browser.";return;}
  previewJob=capture;
  playbackStatus.textContent="Preparing playback…";
  const generation=previewGeneration;
  previewTimeout=setTimeout(()=>capture.discard(),5000);
- void capture.finish().then(blob=>{
+ void capture.finish().then(async blob=>{
   if(previewGeneration!==generation||previewJob!==capture)return;
   clearTimeout(previewTimeout);previewTimeout=null;
   previewJob=null;
   if(!blob||document.visibilityState==="hidden"){playbackStatus.textContent="Test audio is unavailable.";return;}
-  try{previewUrl=URL.createObjectURL(blob);player.src=previewUrl;playButton.disabled=false;playbackStatus.textContent="";}
-  catch{clearPreview();playbackStatus.textContent="Test audio is unavailable.";}
+  const current=()=>previewGeneration===generation&&document.visibilityState!=="hidden";
+  let context=null;
+  try{
+   if(!ambient&&calibration&&calibration.gainDb!==0){
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    context=new Audio();decodingContext=context;
+    const adjusted=await boostedPreview(blob,calibration.gainDb,context,current);
+    if(!current()||!adjusted)return;
+    blob=adjusted.blob;
+    if(adjusted.gainDb!==calibration.gainDb){
+     calibration.gainDb=adjusted.gainDb;
+     if(calibration.typical!==null){
+      calibration.adjusted=calibration.typical+calibration.gainDb;
+      calibration.status=calibration.adjusted<VOICE_LOW?"quiet":calibration.peak+calibration.gainDb>VOICE_HIGH+1e-6?"high":"good";
+     }
+     voiceGraph(result,calibration);
+     try{clearGain(sessionStorage);if(calibration.status==="good")saveGain(sessionStorage,job.deviceId,job.sampleRate,calibration);}catch{}
+     const passed=calibration.status==="good";
+     $("quality-verdict").textContent=passed?"Pass":"Fail";$("quality-verdict").dataset.result=passed?"pass":"fail";
+     repeat.classList.toggle("primary",!passed);
+     status.textContent=$("quality-verdict").textContent;
+    }
+    const percent=boostPercent(calibration.gainDb);
+    $("voice-volume-boost").textContent=percent?"Mic volume boost: "+percent+"%":"";
+    $("voice-volume-boost").hidden=!percent;
+   }
+   if(!current())return;
+   previewUrl=URL.createObjectURL(blob);player.src=previewUrl;playButton.disabled=false;playbackStatus.textContent="";
+  }catch{if(current()){clearPreview();playbackStatus.textContent="Unable to prepare test playback.";}}
+  finally{if(context){if(decodingContext===context)decodingContext=null;if(context.state!=="closed")void context.close().catch(()=>{});}}
  });
 }
 playButton.addEventListener("click",()=>{
@@ -107,12 +137,12 @@ function finish(job,message,complete=false){
   if(active!==job)return;
   const focused=document.activeElement;
   active=null;
-  // Stop the preview encoder before stopping microphone tracks.
-  if(complete)preparePreview(job);else {job.preview?.discard();job.preview=null;}
-  cleanup(job);
-  $("quality-active").hidden=true;
   const result=complete?(ambient?ambientResult(job.points):voiceResult(job.points)):null;
   const calibration=!ambient&&result?calibrateGain(job.points,job.maxBoost):null;
+  // Stop the encoder before releasing microphone tracks.
+  if(result)preparePreview(job,calibration,result);else {job.preview?.discard();job.preview=null;}
+  cleanup(job);
+  $("quality-active").hidden=true;
   if(ambient&&result&&!result.uncertain&&job.deviceId){
     try{saveAmbientGain(sessionStorage,job.deviceId,job.sampleRate,result);}catch{}
     // Calibration only. Saving a profile never enables enhancement.
@@ -153,6 +183,7 @@ function finish(job,message,complete=false){
 async function start(){
   if(active||document.visibilityState==="hidden")return;
   clearPreview();
+  if(!ambient){$("voice-volume-boost").hidden=true;$("voice-volume-boost").textContent="";}
   status.classList.remove("sr-only");
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!Audio||!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){status.textContent="Sound checks are unavailable in this browser. Return to Step 1 or skip this test.";return;}
@@ -209,7 +240,7 @@ async function start(){
       const meterLevel=ambient?level:dbfs(frame.peak);
       $("quality-meter").value=Math.max(-90,Math.min(0,meterLevel));
       if(doneButton&&job.points.length>=10)doneButton.disabled=false;
-      if(!ambient&&job.points.length%20===0){const g=calibrateGain(job.points);$("voice-gain-status").textContent=g.status==="good"?"Calculated recording gain: "+(g.gainDb>=0?"+":"")+g.gainDb.toFixed(1)+" dB — refining as you speak.":g.status==="overload"?"Original signal near clipping — software cannot repair this.": "Listening for a stable level…";}
+      if(!ambient&&job.points.length%20===0){const g=calibrateGain(job.points);$("voice-gain-status").textContent=g.status==="good"?"Checking your microphone level…":g.status==="overload"?"Original signal near clipping — software cannot repair this.": "Listening for a stable level…";}
       segmentedMeter(meterLevel);
       const zone=ambient?ambientZone(level):voiceZone(meterLevel);
       $("quality-meter").dataset.zone=zone;
