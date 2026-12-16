@@ -13,3 +13,5 @@ Status: planning; not yet implemented or security tested. Proposed deployment: v
 - [Roadmap](docs/ROADMAP.md)
 
 Development: Test branch, reviewed changes to main. Proposed MIT license pending maintainer approval. Preserve original recordings, prioritize accessibility and recovery, and guarantee unrestricted standard-format exports as a design requirement.
+## Local preview and hosting
+Serve only the `public/` directory: `python -m http.server 8000 --bind 127.0.0.1 --directory public`. For static hosting, deploy the contents of `public/` (including `.htaccess` on supported hosts). Run `npm test` from the repository root. See [foundation instructions](docs/FOUNDATION.md).

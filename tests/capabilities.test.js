@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inspectCapabilities } from "../src/capabilities.js";
+import { inspectCapabilities } from "../public/src/capabilities.js";
 
 test("absent browser APIs are reported without throwing", () => {
   const rows = inspectCapabilities({});

@@ -2,7 +2,7 @@
 Version 0.0.1 development preview. No recording, persistence, import, processing or backup engine exists. The UI explicitly identifies these features as planned.
 
 ## Run locally
-From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` (Python 3), then open http://localhost:8000/ in a browser. Stop the server with Ctrl+C. Do not expose this development server publicly. No dependency installation or build is required. Node.js 20+ is required only for tests: run `npm test`. CI targets Node 22.
+From the repository root, run `python -m http.server 8000 --bind 127.0.0.1 --directory public` (Python 3), then open http://localhost:8000/ in a browser. Stop the server with Ctrl+C. Do not expose this development server publicly. No dependency installation or build is required. Node.js 20+ is required only for tests: run `npm test`. CI targets Node 22.
 
 ## Structure
 - index.html: semantic content and stable anchor navigation; works as an informational page without scripts.
@@ -16,7 +16,7 @@ From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` (Pyt
 HTML/CSS/JS served from one origin. No external assets, cookies, network API calls, audio capture, or project storage. Appearance state is memory-only. GitHub link is an explicit external navigation. The page CSP blocks connections; production headers also restrict framing. Future worker/audio/export features require carefully reviewed CSP changes. Hosting logs are outside this page's control.
 
 ## Deployment
-Use a dedicated HTTPS origin. Upload only index.html, assets/, src/ and the reviewed .htaccess to the public document root, not the repository, tests or .git. Confirm HTTPS redirects, header behavior, no directory listing, no inherited tracking or WordPress scripts, and verify deployed assets match the reviewed commit. HSTS is deferred until HTTPS validation. If hosting rejects Options or Header directives, resolve with hosting configuration rather than silently dropping protections.
+Use a dedicated HTTPS origin. Deploy only the contents of public/ to the public document root, not the repository, tests or .git. Confirm HTTPS redirects, header behavior, no directory listing, no inherited tracking or WordPress scripts, and verify deployed assets match the reviewed commit. HSTS is deferred until HTTPS validation. If hosting rejects Options or Header directives, resolve with hosting configuration rather than silently dropping protections.
 
 ## Review and verification
 Run npm test; inspect network panel after initial load and during checks/settings. No permission prompt or outgoing application requests should occur. Test keyboard navigation, visible focus, skip link, screen reader labels/status announcements, 200% zoom, 320 CSS px reflow, portrait/landscape, high contrast, text sizes and eye-gaze interaction. Verify on supported desktop and mobile browsers. Check that no real recording functionality is implied. Map checks to COMP-01/03, A11Y-01/02/04, PRIV-01/02 and ENG-01–09; full requirements remain unverified.
@@ -48,3 +48,6 @@ Capture is the authoritative permission check; enumerateDevices and Permissions 
 
 ## Microphone selection visual refinement
 Use full-width native device buttons with 88 CSS px minimum height, 1rem spacing, filled accent background for the selected device, and a separate contrasting Selected label. Long names wrap within their own grid column; on narrow screens the badge stacks below. Preserve aria-pressed, focus indicators, high contrast and existing permission logic. Remove accidental literal backslash-n from Step 1 HTML. Version the Step 1 stylesheet URL to avoid stale browser cache during development. Verify with long labels, 320px viewport, zoom and high contrast. Physical browser verification pending.
+
+## Static deployment boundary
+All runtime HTML, CSS, JavaScript and .htaccess now reside in public/. Relative URLs remain unchanged. Hostinger PHP/HTML Git deployment: repository ALSVoicePreservationStudio, branch Test, source directory public/ (select the public folder), destination public_html for voice.alsresources.org. Verify existing destination files are not left behind, HTTPS, actual response headers, no exposed development files, and microphone access. Enable automatic deployment only after confirming the first deployment. Local server must use --directory public; npm test remains at repository root. Test imports updated. No hosting or hardware tests performed by this commit.
