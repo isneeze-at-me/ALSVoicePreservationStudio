@@ -83,7 +83,7 @@ export function ambientResult(points) {
  * so natural pauses do not dominate. All thresholds are advisory.
  * A single transient alone is not enough to establish a useful signal.
  */
-export const VOICE_SECONDS=20;
+export const VOICE_SECONDS=40;
 export const VOICE_LOW=-24;
 export const VOICE_HIGH=-6;
 export const VOICE_CLIP=-1;

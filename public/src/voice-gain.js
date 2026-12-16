@@ -1,0 +1,38 @@
+/** Fixed digital recording gain calibration, not hardware gain or AGC.
+ * Avoid amplifying pauses, do not conceal raw clipping. Gain is a proposed
+ * fixed multiplier for the future recorder, not a change to OS settings.
+ */
+export const MAX_BOOST=18, MAX_CUT=-24, TARGET=-12, PEAK_CEILING=-6;
+export const MIN_FRAMES=40;
+export function calibrateGain(points){
+ const data=points.filter(p=>Number.isFinite(p.peak)&&Number.isFinite(p.level));
+ const usable=data.filter(p=>p.peak>-65&&p.level>-75);
+ const peak=data.length?Math.max(...data.map(p=>p.peak)):-90;
+ if(data.some(p=>p.clipped)||peak>=-1)return {status:"overload",gainDb:0,peak,typical:null};
+ // At least two seconds of sampled activity, distributed across two seconds,
+ // to avoid calibrating to one click or isolated burst.
+ if(usable.length<MIN_FRAMES||new Set(usable.map(p=>Math.floor(p.time))).size<2)return {status:"uncertain",gainDb:0,peak,typical:null};
+ const sorted=usable.map(p=>p.peak).sort((a,b)=>a-b);
+ const typical=sorted[Math.floor((sorted.length-1)*.9)];
+ const gainDb=Math.max(MAX_CUT,Math.min(MAX_BOOST,TARGET-typical,PEAK_CEILING-peak));
+ const adjusted=typical+gainDb;
+ const status=adjusted<-24?"quiet":peak+gainDb>PEAK_CEILING+1e-6?"high":"good";
+ return {status,gainDb,peak,typical,adjusted};
+}
+const KEY="alsvoice-recording-gain-v1";
+export function clearGain(storage){try{storage.removeItem(KEY);return true;}catch{return false;}}
+export function saveGain(storage,deviceId,sampleRate,result){
+ if(!deviceId||!Number.isFinite(sampleRate)||result.status!=="good"||!Number.isFinite(result.gainDb)||result.gainDb<MAX_CUT||result.gainDb>MAX_BOOST)return false;
+ try{storage.setItem(KEY,JSON.stringify({deviceId,sampleRate,gainDb:result.gainDb}));return true;}catch{return false;}
+}
+export function loadGain(storage,deviceId,sampleRate){
+ try{const p=JSON.parse(storage.getItem(KEY)||"null");return deviceId&&p?.deviceId===deviceId&&p.sampleRate===sampleRate&&Number.isFinite(p.gainDb)&&p.gainDb>=MAX_CUT&&p.gainDb<=MAX_BOOST?p.gainDb:0;}catch{return 0;}
+}
+/** Fixed gain on a separate copy. No limiter or clipping concealment.
+ * Return original-level copy if gain would clip any sample. */
+export function applyGain(samples,gainDb){
+ if(!Number.isFinite(gainDb)||gainDb<MAX_CUT||gainDb>MAX_BOOST)return new Float32Array(samples);
+ const gain=10**(gainDb/20);
+ for(const x of samples)if(!Number.isFinite(x)||Math.abs(x*gain)>=1)return new Float32Array(samples);
+ return Float32Array.from(samples,x=>x*gain);
+}

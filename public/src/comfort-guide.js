@@ -1,6 +1,7 @@
+import {calibrateGain,clearGain,saveGain} from "./voice-gain.js";
 import {noisePower,buildProfile} from "./noise-reduction.js";
 import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js";
-import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult} from "./audio-quality.js?v=voice-1";
+import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult} from "./audio-quality.js?v=voice-2";
 import {stopStream,permissionMessage} from "./microphone-selection.js";
 const $=id=>document.getElementById(id);
 const ambient=Boolean($("quality-graph"));
@@ -74,6 +75,7 @@ function finish(job,message,complete=false){
   active=null;cleanup(job);
   $("quality-active").hidden=true;
   const result=complete?(ambient?ambientResult(job.points):voiceResult(job.points)):null;
+  const calibration=!ambient&&result?calibrateGain(job.points):null;
   if(ambient&&result&&!result.uncertain&&job.deviceId){
     candidateProfile=buildProfile(job.spectra,result.start,result.end,job.sampleRate,job.deviceId);
   }
@@ -99,19 +101,23 @@ function finish(job,message,complete=false){
     repeat.classList.toggle("primary",!result.pass);
   }else{
     voiceGraph(result);
+    let saved=false;
+    if(calibration.status==="good")try{saved=saveGain(sessionStorage,job.deviceId,job.sampleRate,calibration);}catch{}
+    $("voice-gain-result").textContent=calibration.status==="good"?(saved?"Automatic recording gain calibrated: ":"Calculated recording gain (not saved; microphone identity or storage unavailable): ")+(calibration.gainDb>=0?"+":"")+calibration.gainDb.toFixed(1)+" dB. Estimated upper voice peak after gain: "+calibration.adjusted.toFixed(1)+" dBFS.":"Automatic gain could not establish a suitable level.";
+    $("voice-gain-status").textContent="";
     const messages={
-      overload:["Possible clipping or overload.","Reduce microphone input gain if possible, or move the microphone slightly farther away. Keep speaking naturally."],
+      overload:["Possible clipping or overload.","The original microphone signal is near clipping. Software cannot undo input overload. Ask someone to lower the device input gain, or move the microphone farther away if gain cannot be reduced. Repeat the ambient test after changing input gain or placement."],
       uncertain:["Not enough clear signal to assess the level.","Check that the microphone is working, then repeat with a few comfortable words if you wish."],
-      quiet:["The captured signal is quiet.","If comfortable, move the microphone closer or ask someone to increase input gain. Do not speak louder or strain."],
-      high:["The signal has limited headroom.","If possible, reduce microphone gain slightly to leave room for louder syllables."],
-      good:["Good results — microphone level looks suitable.","Your sampled peaks have useful headroom. Keep the same microphone placement."]
+      quiet:["The captured signal is quiet.","Automatic recording gain reached its useful limit or would leave too little headroom. If possible, ask someone to raise device input gain; move the microphone closer only if needed. Repeat the ambient test after changes. Do not speak louder or strain."],
+      high:["The signal has limited headroom.","Automatic gain could not leave sufficient headroom. Ask someone to reduce device input gain, or move the microphone farther away if needed."],
+      good:["Good results — microphone level looks suitable.","Automatic fixed recording gain can bring the measured signal into range. Keep the same microphone placement."]
     };
-    const [verdict,tip]=messages[result.verdict];
+    const [verdict,tip]=messages[calibration.status];
     $("quality-verdict").textContent=verdict;
     $("quality-summary").textContent="Maximum sampled peak: "+result.peak.toFixed(1)+" dBFS."+(result.typical===null?"":" Upper typical non-silent peak: "+result.typical.toFixed(1)+" dBFS.");
     $("quality-tips").replaceChildren(...[tip,"You can continue regardless of the result. Your natural voice is what matters."].map(t=>{const li=document.createElement("li");li.textContent=t;return li;}));
-    $("quality-details").textContent="Sampled peak target: -24 to -6 dBFS; near-clipping warning at -1 dBFS. Near-full-scale samples observed: "+(result.clipped?"yes":"no")+". The typical peak excludes very low-level frames, not verified silence or background noise.";
-    repeat.classList.toggle("primary",result.verdict!=="good");
+    $("quality-details").textContent="Sampled peak target: -24 to -6 dBFS; near-clipping warning at -1 dBFS. Near-full-scale samples observed: "+(result.clipped?"yes":"no")+". The graph shows raw input peaks; the gain estimate is digital, not operating-system input volume. The typical peak excludes very low-level frames, not verified silence or background noise.";
+    repeat.classList.toggle("primary",calibration.status!=="good"||!saved);
   }
   status.textContent=$("quality-verdict").textContent+" "+$("quality-summary").textContent;
   if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===doneButton||focused===document.body))showPanel($("quality-result"),$("quality-result-title"));
@@ -121,12 +127,13 @@ async function start(){
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!Audio||!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){status.textContent="Sound checks are unavailable in this browser. Return to Step 1 or skip this test.";return;}
   if(ambient)forgetProfile();
+  try{clearGain(sessionStorage);}catch{}
   const job={frames:[],points:[],spectra:[],stream:null,context:null};
   active=job;
   $("quality-result").hidden=true;$("quality-instructions").hidden=true;$("quality-active").hidden=false;
   $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-90;
   $("quality-live").textContent="Waiting for microphone access.";status.textContent="Allow microphone access if asked. Cancel at any time.";
-  if(doneButton)doneButton.disabled=true;
+  if(doneButton){doneButton.disabled=true;$("voice-gain-status").textContent="Listening for enough natural speech to calibrate.";$("voice-gain-result").textContent="";}
   showPanel($("quality-active"),stopButton);
   job.setupLimit=setTimeout(()=>finish(job,"Microphone setup timed out. Try again."),30000);
   try{
@@ -154,7 +161,7 @@ async function start(){
     clearTimeout(job.setupLimit);
     const began=performance.now(), duration=durationSeconds*1000;
     $("quality-countdown").textContent=durationSeconds+" seconds remaining";
-    status.textContent=ambient?"Recording background sound levels for 15 seconds. Breathe normally.":"Checking your voice for up to 20 seconds. Speak naturally, and select Finish Test when ready.";
+    status.textContent=ambient?"Recording background sound levels for 15 seconds. Breathe normally.":"Checking your voice for up to 40 seconds. Speak naturally, and select Finish Test when ready.";
     const tick=()=>{
       if(active!==job)return;
       if(document.visibilityState==="hidden"||track.muted||track.readyState!=="live"||job.context.state!=="running"){finish(job,"Check interrupted. Try again.");return;}
@@ -169,6 +176,7 @@ async function start(){
       const meterLevel=ambient?level:dbfs(frame.peak);
       $("quality-meter").value=Math.max(-90,Math.min(0,meterLevel));
       if(doneButton&&job.points.length>=10)doneButton.disabled=false;
+      if(!ambient&&job.points.length%20===0){const g=calibrateGain(job.points);$("voice-gain-status").textContent=g.status==="good"?"Calculated recording gain: "+(g.gainDb>=0?"+":"")+g.gainDb.toFixed(1)+" dB — refining as you speak.":g.status==="overload"?"Original signal near clipping — software cannot repair this.": "Listening for a stable level…";}
       const zone=ambient?(level<=AMBIENT_LIMIT?"green":level<=-30?"yellow":"red"):(meterLevel>=VOICE_CLIP?"red":meterLevel<VOICE_LOW||meterLevel>VOICE_HIGH?"yellow":"green");
       $("quality-meter").dataset.zone=zone;
       $("quality-live").textContent=meterLevel.toFixed(1)+" dBFS — "+(ambient?(zone==="green"?"Quiet":zone==="yellow"?"Elevated":"Loud"):(zone==="red"?"Overload risk":zone==="yellow"?(meterLevel<VOICE_LOW?"Quiet signal":"Limited headroom"):"Useful signal"));

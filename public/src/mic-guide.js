@@ -1,3 +1,4 @@
+import {clearGain} from "./voice-gain.js";
 import {clearNoiseProfile} from "./noise-preference.js";
 import { audioInputs, activeInput, stopStream, permissionMessage, visibleInputs, SYSTEM_MIC } from "./microphone-selection.js";
 
@@ -234,3 +235,5 @@ function recoveryInstructions(nav) {
     "Return here and select Try Again."
   ];
 }
+
+try{clearGain(sessionStorage);}catch{}

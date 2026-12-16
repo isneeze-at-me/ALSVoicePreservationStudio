@@ -24,3 +24,5 @@ Ambient test now lasts 15 seconds and announces duration and selected ten-second
 Gentle Noise Reduction is one native checkbox switch, Off by default, with visible and announced status. Disabled when profile is unavailable; never blocks continuing. Verify screen reader state announcement, large label hit area, and toggle on/off plus repeat behavior.
 
 Voice level test reading prompt remains visible while recording; up to 20 seconds with early Finish Test, Cancel and skip. No mandatory phrase, pace or score. Result graph has equivalent table and text, focus returns to results after Finish. Verify on physical devices.
+
+Voice check now allows 40 seconds, early finish and automatic digital gain estimation. No instruction to speak louder; physical adjustments are fallback only. Live gain estimate is visually updated without repeated announcements; final gain result visible. Verify screen reader and eye-gaze operation.
