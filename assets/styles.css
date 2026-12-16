@@ -124,3 +124,14 @@ summary { cursor:pointer; min-height:48px; padding-block:.7rem; }
 
 /* The primary quick-start action spans the guide width for easy eye-gaze and touch selection. */
 .quickstart-start { display:flex; width:100%; min-height:88px; padding:1.25rem 1rem; font-size:1.35rem; text-align:center; }
+
+/* Device-specific microphone choices: large native controls and responsive radio cards. */
+.mic-setup > label { display:block; font-weight:650; }
+.mic-setup select { width:100%; margin:.35rem 0 1rem; }
+.mic-choice { border:0; padding:0; margin:0 0 1.25rem; min-width:0; }
+.mic-choice legend { font-weight:650; margin-bottom:.5rem; }
+.mic-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; }
+.mic-options label { display:flex; align-items:center; gap:.6rem; padding:.85rem; border:1px solid var(--line); border-radius:.5rem; min-height:64px; cursor:pointer; }
+.mic-options label:has(input:checked) { border:2px solid var(--accent); background:var(--notice); }
+.mic-options input { flex-shrink:0; width:1.25rem; height:1.25rem; accent-color:var(--accent); }
+@media(max-width:42rem) { .mic-options { grid-template-columns:1fr; } }
