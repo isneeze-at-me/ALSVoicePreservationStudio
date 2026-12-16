@@ -78,3 +78,25 @@ export function ambientResult(points) {
   }
   return best;
 }
+
+/** Voice check: use upper-percentile frame peaks instead of average volume
+ * so natural pauses do not dominate. All thresholds are advisory.
+ * A single transient alone is not enough to establish a useful signal.
+ */
+export const VOICE_SECONDS=20;
+export const VOICE_LOW=-24;
+export const VOICE_HIGH=-6;
+export const VOICE_CLIP=-1;
+export function voiceResult(points){
+ const data=points.filter(p=>Number.isFinite(p.time)&&p.time>=0&&p.time<VOICE_SECONDS&&Number.isFinite(p.peak)&&Number.isFinite(p.level));
+ if(data.length<10)return null;
+ const levels=Array.from({length:Math.max(1,Math.ceil(Math.max(...data.map(p=>p.time))+.000001))},()=>null);
+ for(const p of data){const i=Math.floor(p.time);levels[i]=levels[i]===null?p.peak:Math.max(levels[i],p.peak);}
+ const peak=Math.max(...data.map(p=>p.peak));
+ const audible=data.filter(p=>p.peak>-65&&p.level>-75);
+ const sorted=audible.map(p=>p.peak).sort((a,b)=>a-b);
+ const typical=sorted.length?sorted[Math.floor((sorted.length-1)*.9)]:null;
+ const clipped=data.some(p=>p.clipped);
+ const verdict=clipped||peak>=VOICE_CLIP?"overload":audible.length<5?"uncertain":typical<VOICE_LOW?"quiet":peak>VOICE_HIGH?"high":"good";
+ return {levels,peak,typical,clipped,verdict};
+}

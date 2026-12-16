@@ -236,3 +236,10 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 .noise-toggle { display:flex;align-items:center;gap:1rem;min-height:76px;padding:1rem;border:2px solid var(--line);border-radius:.7rem;cursor:pointer;font-weight:700; }
 .noise-toggle input { width:2rem;height:2rem;flex:none;accent-color:var(--accent); }
 .noise-toggle:focus-within { outline:3px solid var(--focus);outline-offset:3px; }
+
+/* Voice prompt remains visible throughout capture; no required reading pace. */
+.voice-prep { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:1rem;align-items:center; }
+.voice-prompt { font-size:clamp(1.15rem,3vw,1.55rem);line-height:1.55;font-weight:650;padding:1rem;background:var(--notice);border-radius:.75rem; }
+.voice-target-band { fill:#22834e;fill-opacity:.13; }
+@media(max-width:36rem){.voice-prep{grid-template-columns:1fr;}}
+@media(forced-colors:active){.voice-target-band{fill:Highlight;fill-opacity:.15;}}

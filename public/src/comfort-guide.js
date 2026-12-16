@@ -1,10 +1,11 @@
 import {noisePower,buildProfile} from "./noise-reduction.js";
 import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js";
-import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS} from "./audio-quality.js?v=ambient-15";
+import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult} from "./audio-quality.js?v=voice-1";
 import {stopStream,permissionMessage} from "./microphone-selection.js";
 const $=id=>document.getElementById(id);
 const ambient=Boolean($("quality-graph"));
-const durationSeconds=ambient?AMBIENT_SECONDS:TEST_SECONDS;
+const durationSeconds=ambient?AMBIENT_SECONDS:VOICE_SECONDS;
+const doneButton=$("quality-done");
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
 let active=null, candidateProfile=null;
 const noiseToggle=$("noise-reduction-toggle");
@@ -49,12 +50,30 @@ function graph(result){
   svg.replaceChildren(...children);
   $("quality-table-body").replaceChildren(...result.levels.map((v,i)=>{const tr=document.createElement("tr"),a=document.createElement("th"),b=document.createElement("td");a.scope="row";a.textContent=String(i+1);b.textContent=v.toFixed(1);tr.append(a,b);return tr;}));
 }
+function voiceGraph(result){
+ const svg=$("voice-graph"),ns="http://www.w3.org/2000/svg";
+ const node=(tag,attrs,text)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));if(text!==undefined)el.textContent=text;return el;};
+ const n=result.levels.length,x=i=>62+i*548/n,y=v=>24+(-Math.max(-90,Math.min(0,v)))*2.5;
+ const children=[node("rect",{x:62,y:y(VOICE_HIGH),width:548,height:y(VOICE_LOW)-y(VOICE_HIGH),class:"voice-target-band"})];
+ for(const v of [0,-20,-40,-60,-80,-90]){
+  children.push(node("line",{x1:62,x2:610,y1:y(v),y2:y(v),class:"graph-grid"}),node("text",{x:52,y:y(v)+5,"text-anchor":"end"},v));
+ }
+ children.push(node("line",{x1:62,x2:610,y1:y(VOICE_CLIP),y2:y(VOICE_CLIP),class:"graph-limit"}),node("text",{x:605,y:14,"text-anchor":"end",class:"graph-limit-label"},"Near clipping: -1 dBFS"));
+ children.push(node("text",{x:605,y:y(VOICE_LOW)-5,"text-anchor":"end"},"Suggested peak range: -24 to -6"));
+ let path="",previous=false;
+ result.levels.forEach((v,i)=>{if(v===null){previous=false;return;}path+=(previous?" L":" M")+x(i+.5)+" "+y(v);previous=true;children.push(node("circle",{cx:x(i+.5),cy:y(v),r:3,class:"graph-dot"}));});
+ children.push(node("path",{d:path,class:"graph-trace"}));
+ const step=Math.max(1,Math.ceil(n/5));for(let i=0;i<n;i+=step)children.push(node("text",{x:x(i),y:270,"text-anchor":"middle"},i+"s"));
+ children.push(node("text",{x:610,y:270,"text-anchor":"end"},n+"s"),node("text",{x:12,y:16},"dBFS"));
+ svg.replaceChildren(...children);
+ $("voice-table-body").replaceChildren(...result.levels.map((v,i)=>{const tr=document.createElement("tr"),a=document.createElement("th"),b=document.createElement("td");a.scope="row";a.textContent=String(i+1);b.textContent=v===null?"Not measured":v.toFixed(1);tr.append(a,b);return tr;}));
+}
 function finish(job,message,complete=false){
   if(active!==job)return;
   const focused=document.activeElement;
   active=null;cleanup(job);
   $("quality-active").hidden=true;
-  const result=complete?(ambient?ambientResult(job.points):job.frames.length>=50?summarize(job.frames):null):null;
+  const result=complete?(ambient?ambientResult(job.points):voiceResult(job.points)):null;
   if(ambient&&result&&!result.uncertain&&job.deviceId){
     candidateProfile=buildProfile(job.spectra,result.start,result.end,job.sampleRate,job.deviceId);
   }
@@ -63,7 +82,7 @@ function finish(job,message,complete=false){
   if(!result){
     $("quality-instructions").hidden=false;startButton.textContent="Record";
     status.textContent=message||"Not enough measurements. Please repeat the test.";
-    if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===document.body))startButton.focus();
+    if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===doneButton||focused===document.body))startButton.focus();
     return;
   }
   $("quality-result").hidden=false;
@@ -79,13 +98,23 @@ function finish(job,message,complete=false){
     $("quality-details").textContent="The graph shows only the selected continuous 10 seconds, with time measured from the beginning of that interval. The interval with the lowest maximum measured level is selected; ties use average linear signal energy. Brief sounds between samples may be missed.";
     repeat.classList.toggle("primary",!result.pass);
   }else{
-    $("quality-verdict").textContent=result.clipped||result.peak>=-1?"Possible overload.":result.peak<-30?"Quiet captured signal.":"Good headroom in the measured signal.";
-    $("quality-summary").textContent="Sample peak: "+result.peak.toFixed(1)+" dBFS. Upper speaking level: "+result.upper.toFixed(1)+" dBFS.";
-    $("quality-tips").replaceChildren(...advice(null,result).map(t=>{const li=document.createElement("li");li.textContent=t;return li;}));
-    $("quality-details").textContent="Near-full-scale samples observed: "+(result.clipped?"yes":"no")+".";
+    voiceGraph(result);
+    const messages={
+      overload:["Possible clipping or overload.","Reduce microphone input gain if possible, or move the microphone slightly farther away. Keep speaking naturally."],
+      uncertain:["Not enough clear signal to assess the level.","Check that the microphone is working, then repeat with a few comfortable words if you wish."],
+      quiet:["The captured signal is quiet.","If comfortable, move the microphone closer or ask someone to increase input gain. Do not speak louder or strain."],
+      high:["The signal has limited headroom.","If possible, reduce microphone gain slightly to leave room for louder syllables."],
+      good:["Good results — microphone level looks suitable.","Your sampled peaks have useful headroom. Keep the same microphone placement."]
+    };
+    const [verdict,tip]=messages[result.verdict];
+    $("quality-verdict").textContent=verdict;
+    $("quality-summary").textContent="Maximum sampled peak: "+result.peak.toFixed(1)+" dBFS."+(result.typical===null?"":" Upper typical non-silent peak: "+result.typical.toFixed(1)+" dBFS.");
+    $("quality-tips").replaceChildren(...[tip,"You can continue regardless of the result. Your natural voice is what matters."].map(t=>{const li=document.createElement("li");li.textContent=t;return li;}));
+    $("quality-details").textContent="Sampled peak target: -24 to -6 dBFS; near-clipping warning at -1 dBFS. Near-full-scale samples observed: "+(result.clipped?"yes":"no")+". The typical peak excludes very low-level frames, not verified silence or background noise.";
+    repeat.classList.toggle("primary",result.verdict!=="good");
   }
   status.textContent=$("quality-verdict").textContent+" "+$("quality-summary").textContent;
-  if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===document.body))showPanel($("quality-result"),$("quality-result-title"));
+  if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===doneButton||focused===document.body))showPanel($("quality-result"),$("quality-result-title"));
 }
 async function start(){
   if(active||document.visibilityState==="hidden")return;
@@ -97,6 +126,7 @@ async function start(){
   $("quality-result").hidden=true;$("quality-instructions").hidden=true;$("quality-active").hidden=false;
   $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-90;
   $("quality-live").textContent="Waiting for microphone access.";status.textContent="Allow microphone access if asked. Cancel at any time.";
+  if(doneButton)doneButton.disabled=true;
   showPanel($("quality-active"),stopButton);
   job.setupLimit=setTimeout(()=>finish(job,"Microphone setup timed out. Try again."),30000);
   try{
@@ -124,7 +154,7 @@ async function start(){
     clearTimeout(job.setupLimit);
     const began=performance.now(), duration=durationSeconds*1000;
     $("quality-countdown").textContent=durationSeconds+" seconds remaining";
-    status.textContent=ambient?"Recording background sound levels for 15 seconds. Breathe normally.":"Checking your voice for 10 seconds. Speak naturally.";
+    status.textContent=ambient?"Recording background sound levels for 15 seconds. Breathe normally.":"Checking your voice for up to 20 seconds. Speak naturally, and select Finish Test when ready.";
     const tick=()=>{
       if(active!==job)return;
       if(document.visibilityState==="hidden"||track.muted||track.readyState!=="live"||job.context.state!=="running"){finish(job,"Check interrupted. Try again.");return;}
@@ -135,16 +165,19 @@ async function start(){
       if(ambient&&job.deviceId&&job.spectra.length<durationSeconds*24+20)job.spectra.push({time:elapsed/1000,power:noisePower(job.samples)});
       job.samples.fill(0);
       const level=dbfs(frame.rms);
-      if(job.frames.length<durationSeconds*24+20){job.frames.push(frame);job.points.push({time:elapsed/1000,level});}
-      $("quality-meter").value=Math.max(-90,Math.min(0,level));
-      const zone=ambient?(level<=AMBIENT_LIMIT?"green":level<=-30?"yellow":"red"):(dbfs(frame.peak)>=-1?"red":level<-30?"yellow":"green");
+      if(job.frames.length<durationSeconds*24+20){job.frames.push(frame);job.points.push({time:elapsed/1000,level,peak:dbfs(frame.peak),clipped:frame.clipped>0});}
+      const meterLevel=ambient?level:dbfs(frame.peak);
+      $("quality-meter").value=Math.max(-90,Math.min(0,meterLevel));
+      if(doneButton&&job.points.length>=10)doneButton.disabled=false;
+      const zone=ambient?(level<=AMBIENT_LIMIT?"green":level<=-30?"yellow":"red"):(meterLevel>=VOICE_CLIP?"red":meterLevel<VOICE_LOW||meterLevel>VOICE_HIGH?"yellow":"green");
       $("quality-meter").dataset.zone=zone;
-      $("quality-live").textContent=level.toFixed(1)+" dBFS — "+(ambient?(zone==="green"?"Quiet":zone==="yellow"?"Elevated":"Loud"):(zone==="red"?"Overload risk":zone==="yellow"?"Quiet signal":"Useful signal"));
+      $("quality-live").textContent=meterLevel.toFixed(1)+" dBFS — "+(ambient?(zone==="green"?"Quiet":zone==="yellow"?"Elevated":"Loud"):(zone==="red"?"Overload risk":zone==="yellow"?(meterLevel<VOICE_LOW?"Quiet signal":"Limited headroom"):"Useful signal"));
       $("quality-countdown").textContent=Math.ceil((duration-elapsed)/1000)+" seconds remaining";
     };
     tick();job.timer=setInterval(tick,50);job.limit=setTimeout(()=>finish(job,null,true),duration);
   }catch(error){if(active===job)finish(job,permissionMessage(error)+" Return to Step 1 for microphone permissions, or skip this check.");}
 }
+if(doneButton)doneButton.addEventListener("click",()=>{if(active&&!doneButton.disabled)finish(active,null,true);});
 startButton.addEventListener("click",()=>void start());
 repeat.addEventListener("click",()=>void start());
 stopButton.addEventListener("click",()=>{if(active)finish(active,"Test cancelled. No result saved.");});

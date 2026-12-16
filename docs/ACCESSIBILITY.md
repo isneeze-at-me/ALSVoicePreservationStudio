@@ -22,3 +22,5 @@ Step 2 start/repeat aligns the live test panel at the top of the viewport, while
 Ambient test now lasts 15 seconds and announces duration and selected ten-second range; graph table remains accessible. Mic level test remains ten seconds.
 
 Gentle Noise Reduction is one native checkbox switch, Off by default, with visible and announced status. Disabled when profile is unavailable; never blocks continuing. Verify screen reader state announcement, large label hit area, and toggle on/off plus repeat behavior.
+
+Voice level test reading prompt remains visible while recording; up to 20 seconds with early Finish Test, Cancel and skip. No mandatory phrase, pace or score. Result graph has equivalent table and text, focus returns to results after Finish. Verify on physical devices.
