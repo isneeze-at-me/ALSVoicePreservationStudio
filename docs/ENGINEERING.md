@@ -19,3 +19,6 @@ Review correctness, failure paths, data durability, mobile limitations, accessib
 
 ## Documentation lifecycle
 Each feature PR includes changed requirements, architecture/decision notes as applicable, interface and format documentation, reproducible tests and user-facing behavior. Keep documentation in the repository; use standard Markdown and open formats. Include known gaps instead of placeholders disguised as completed work. The release checklist must confirm public reviewability and applicable tests before merging production changes.
+
+## Accessibility release gate
+Target WCAG 2.2 AA; do not claim conformance until evaluated. All features must work without a mouse or sight, use semantic controls with stable names, roles and states, logical focus order, visible focus, text alternatives and concise live status messages. Do not announce audio meter frames or every timer tick. Recording, pause, stop, save, playback, errors and recovery must be operable with a screen reader and eye gaze. No forced time limits or audio-only instructions. See ACCESSIBILITY.md for the manual matrix and automated source checks. Screen reader regression testing is required before release.

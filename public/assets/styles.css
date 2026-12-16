@@ -155,3 +155,10 @@ button:disabled:hover { outline:none; }
 #mic-recovery { margin:0; }
 #mic-recovery ol { padding-inline-start:1.4rem; margin-bottom:0; }
 #mic-recovery li { margin-block:.6rem; }
+
+/* Accessibility: hidden controls stay out of the accessibility tree; busy buttons retain focus. */
+[hidden] { display:none !important; }
+button[aria-disabled="true"] { opacity:.65; cursor:not-allowed; }
+button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visible, summary:focus-visible, #mic-recovery-title:focus { outline:3px solid var(--focus); outline-offset:4px; }
+#mic-recovery-title { scroll-margin:1rem; }
+@media(max-width:26rem) { .guide-nav { grid-template-columns:minmax(0,1fr); } }

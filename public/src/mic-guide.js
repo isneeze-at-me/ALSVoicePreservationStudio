@@ -26,34 +26,49 @@ function invalidate() {
   const old = stream; stream = null; stopStream(old);
   try { sessionStorage.removeItem(selectionKey); } catch { /* Private browsing may block storage. */ }
 }
+// Reuse device buttons so screen reader virtual cursors and keyboard focus survive refresh.
+const deviceButtons = new Map();
 function render() {
-  const focusedId = document.activeElement?.dataset?.deviceId;
-  list.replaceChildren(...devices.map((device,index) => {
-    const button = document.createElement("button");
-    button.type = "button"; button.className = "mic-device";
-    button.dataset.deviceId = device.deviceId; button.disabled = busy;
-    const chosen = selected === device.deviceId && ready();
-    button.setAttribute("aria-pressed",String(chosen));
-    // Separate the device name from the selection badge so long names wrap cleanly.
-    const name = document.createElement("span");
-    name.className = "mic-name";
-    name.textContent = device.label || "Microphone " + (index+1);
-    button.append(name);
-    if (chosen) {
-      const tag = document.createElement("span");
-      tag.className = "mic-selected"; tag.textContent = "✓ Selected"; button.append(tag);
+  const focused = document.activeElement;
+  const available = new Set(devices.map(d=>d.deviceId));
+  for (const [id, button] of deviceButtons) {
+    if (!available.has(id)) { button.remove(); deviceButtons.delete(id); }
+  }
+  devices.forEach((device,index)=>{
+    let button = deviceButtons.get(device.deviceId);
+    if (!button) {
+      button=document.createElement("button");
+      button.type="button"; button.className="mic-device";
+      button.dataset.deviceId=device.deviceId;
+      const name=document.createElement("span"); name.className="mic-name";
+      const tag=document.createElement("span"); tag.className="mic-selected";
+      tag.textContent="✓ Selected"; tag.setAttribute("aria-hidden","true");
+      button.append(name,tag);
+      button.addEventListener("click",()=>openMicrophone(device.deviceId));
+      deviceButtons.set(device.deviceId,button);
     }
-    button.addEventListener("click",()=>openMicrophone(device.deviceId));
-    return button;
-  }));
-  next.disabled = busy || !ready();
-  allow.hidden = ready();
-  allow.disabled = busy;
-  refresh.disabled = busy;
-  refresh.hidden = !ready();
-  allow.textContent = busy ? "Checking microphone…" : attempted ? "Try Again" : "Enable Microphone";
-  recovery.hidden = !failed || busy || ready();
-  if (focusedId) Array.from(list.children).find(b=>b.dataset.deviceId===focusedId && !b.disabled)?.focus();
+    const name=device.label || "Microphone "+(index+1);
+    if(button.firstChild.textContent!==name) button.firstChild.textContent=name;
+    const chosen=selected===device.deviceId && ready();
+    button.setAttribute("aria-pressed",String(chosen));
+    button.setAttribute("aria-disabled",String(busy));
+    button.lastChild.hidden=!chosen;
+    if(list.children[index]!==button) list.insertBefore(button,list.children[index] || null);
+  });
+  list.hidden=!devices.length;
+  next.disabled=busy || !ready();
+  allow.hidden=ready();
+  allow.setAttribute("aria-disabled",String(busy));
+  refresh.setAttribute("aria-disabled",String(busy));
+  refresh.hidden=!ready();
+  allow.textContent=busy ? "Checking microphone…" : attempted ? "Try Again" : "Enable Microphone";
+  recovery.hidden=!failed || busy || ready();
+  // A hidden or removed focused control must not strand keyboard users at the page start.
+  if(document.visibilityState!=="hidden" && !leaving && !busy &&
+    ((focused===allow && allow.hidden) || (focused===refresh && refresh.hidden) ||
+     (focused===next && next.disabled) || (focused?.dataset?.deviceId && !focused.isConnected))) {
+    (ready() ? deviceButtons.get(selected) || next : allow).focus();
+  }
 }
 async function enumerate() {
   // Enumeration may be blocked, incomplete, or absent despite working capture.
@@ -68,6 +83,7 @@ function syncTrack(track) {
 }
 async function openMicrophone(id = null) {
   if (busy || leaving) return;
+  const origin = document.activeElement;
   const token = ++generation;
   attempted = true; failed = false;
   busy = true; invalidate(); status.textContent = "Allow microphone access if your browser asks.";
@@ -93,7 +109,7 @@ async function openMicrophone(id = null) {
     if (!devices.some(d=>d.deviceId===selected)) devices.unshift({kind:"audioinput",deviceId:selected,label:track.label || "Selected microphone"});
     stream = candidate; candidate = null;
     for (const event of ["ended","mute","unmute"]) track.addEventListener(event,()=>syncTrack(track));
-    status.textContent = ready() ? "Microphone ready." : "Microphone temporarily unavailable.";
+    status.textContent = ready() ? (devices.find(d=>d.deviceId===selected)?.label || "Microphone") + " selected. Next is available." : "Microphone temporarily unavailable.";
   } catch(error) {
     if (leaving || token !== generation) return;
     failed = true;
@@ -104,6 +120,8 @@ async function openMicrophone(id = null) {
     stopStream(candidate);
     if (!leaving && token===generation) {
       busy=false; render();
+      // Move to recovery only for an explicit failed attempt, never on background refresh.
+      if(failed && document.visibilityState!=="hidden" && (document.activeElement===origin || document.activeElement===document.body || document.activeElement===allow)) document.querySelector("#mic-recovery-title").focus();
       if (pendingRefresh) { pendingRefresh=false; void refreshList(); }
     }
   }
@@ -111,6 +129,7 @@ async function openMicrophone(id = null) {
 async function refreshList() {
   if (leaving) return;
   if (busy) { pendingRefresh=true; return; }
+  if(!attempted) return;
   const token = generation;
   const found = await enumerate();
   if (leaving || busy || token!==generation) return;
@@ -135,7 +154,7 @@ next.addEventListener("click",()=>{
   release(); location.href="guide-step-2.html";
 });
 allow.addEventListener("click",()=>openMicrophone(selected));
-refresh.addEventListener("click",()=>ready() ? refreshList() : openMicrophone());
+refresh.addEventListener("click",()=>{ if(!busy && ready()) void refreshList(); });
 window.addEventListener("pagehide",release);
 window.addEventListener("pageshow",event=>{
   if(event.persisted && media?.getUserMedia) { leaving=false; busy=false; invalidate(); status.textContent="Select Enable Microphone to continue."; render(); }
