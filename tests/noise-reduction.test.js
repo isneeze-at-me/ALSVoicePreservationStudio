@@ -1,0 +1,15 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {FFT_SIZE,MIN_GAIN,noisePower,buildProfile,validProfile,gentleGain,enhanceMono} from "../public/src/noise-reduction.js";
+import {saveNoiseProfile,loadNoiseProfile,clearNoiseProfile} from "../public/src/noise-preference.js";
+const rate=48000,id="mic-test";
+const tone=Float32Array.from({length:FFT_SIZE},(_,i)=>.03*Math.sin(2*Math.PI*32*i/FFT_SIZE));
+const power=noisePower(tone);
+const frames=Array.from({length:200},(_,i)=>({time:i/20,power}));
+const profile=buildProfile(frames,0,10,rate,id);
+const rms=a=>Math.sqrt(a.reduce((s,x)=>s+x*x,0)/a.length);
+test("profile uses selected time interval and validates finite bounded values",()=>{assert.ok(validProfile(profile));assert.equal(buildProfile(frames,9.9,10,rate,id),null);assert.equal(validProfile({...profile,power:[Infinity]}),false);});
+test("gain is capped and defaults to unity without background",()=>{assert.equal(gentleGain(1,0),1);assert.equal(gentleGain(1,100),MIN_GAIN);assert.ok(gentleGain(100,1)>.99);});
+test("off and mismatched input bypass without modifying original",()=>{const original=tone.slice();for(const options of [{},{enabled:true,profile,sampleRate:44100,deviceId:id},{enabled:true,profile,sampleRate:rate,deviceId:"other"}]){const out=enhanceMono(tone,options);assert.deepEqual(out,original);assert.notEqual(out,tone);}assert.deepEqual(tone,original);});
+test("gentle filtering attenuates matching steady noise without altering source",()=>{const input=Float32Array.from({length:FFT_SIZE*8},(_,i)=>tone[i%FFT_SIZE]);const original=input.slice();const output=enhanceMono(input,{enabled:true,profile,sampleRate:rate,deviceId:id});assert.equal(output.length,input.length);assert.deepEqual(input,original);const ratio=rms(output)/rms(input);assert.ok(ratio<.95&&ratio>.49,ratio);});
+test("session calibration stored on save and cleared on retest",()=>{const data=new Map();const storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};assert.equal(loadNoiseProfile(storage),null);assert.ok(saveNoiseProfile(storage,profile));assert.deepEqual(loadNoiseProfile(storage),profile);assert.ok(clearNoiseProfile(storage));assert.equal(loadNoiseProfile(storage),null);});

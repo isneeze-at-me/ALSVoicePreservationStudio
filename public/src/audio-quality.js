@@ -21,7 +21,7 @@ export function summarize(frames) {
 export function advice(noise,voice) {
   const tips=[];
   if(noise) {
-    if(noise.median>-40) tips.push("Background sound is relatively strong in this microphone signal. If comfortable, reduce avoidable sound or bring the microphone closer. Keep medical equipment running.");
+    if(noise.median>AMBIENT_LIMIT) tips.push("Background sound is relatively strong in this microphone signal. If comfortable, reduce avoidable sound or bring the microphone closer. Keep medical equipment running.");
     else if(noise.median<=-85) tips.push("The noise reading is extremely low. The microphone may be muted, gated or using noise suppression. Check your speaking level to confirm it is working.");
     else tips.push("Background sound appears relatively low in this microphone signal.");
   }
@@ -43,9 +43,9 @@ export function advice(noise,voice) {
  * fifteen-second capture. Minimize the maximum observed short-window RMS,
  * then the mean linear energy of the observations. Never splice quiet seconds.
  * Use half-open intervals [start,end); evaluate at observed sample boundaries.
- * -40 dBFS is an advisory digital threshold, not calibrated room SPL.
+ * -35 dBFS is an advisory digital threshold, not calibrated room SPL.
  */
-export const AMBIENT_LIMIT=-40;
+export const AMBIENT_LIMIT=-35;
 export const TEST_SECONDS=10;
 export const AMBIENT_SECONDS=15;
 export function ambientResult(points) {
@@ -78,3 +78,31 @@ export function ambientResult(points) {
   }
   return best;
 }
+
+/** Voice check: use upper-percentile frame peaks instead of average volume
+ * so natural pauses do not dominate. All thresholds are advisory.
+ * A single transient alone is not enough to establish a useful signal.
+ */
+export const VOICE_SECONDS=40;
+export const VOICE_LOW=-24;
+export const VOICE_HIGH=-6;
+export const VOICE_CLIP=-1;
+export function voiceResult(points){
+ const data=points.filter(p=>Number.isFinite(p.time)&&p.time>=0&&p.time<VOICE_SECONDS&&Number.isFinite(p.peak)&&Number.isFinite(p.level));
+ if(data.length<10)return null;
+ const levels=Array.from({length:Math.max(1,Math.ceil(Math.max(...data.map(p=>p.time))+.000001))},()=>null);
+ for(const p of data){const i=Math.floor(p.time);levels[i]=levels[i]===null?p.peak:Math.max(levels[i],p.peak);}
+ const peak=Math.max(...data.map(p=>p.peak));
+ const audible=data.filter(p=>p.peak>-65&&p.level>-75);
+ const sorted=audible.map(p=>p.peak).sort((a,b)=>a-b);
+ const typical=sorted.length?sorted[Math.floor((sorted.length-1)*.9)]:null;
+ const clipped=data.some(p=>p.clipped);
+ const verdict=clipped||peak>=VOICE_CLIP?"overload":audible.length<5?"uncertain":typical<VOICE_LOW?"quiet":peak>VOICE_HIGH?"high":"good";
+ return {levels,peak,typical,clipped,verdict};
+}
+
+// Visual zones are independent of the inclusive -35 dBFS passing criterion.
+export function ambientZone(level){return level<-40?"green":level<-30?"yellow":"red";}
+
+// Voice meter uses the existing advisory peak target; clipping is a separate warning.
+export function voiceZone(level){return level<VOICE_LOW?"yellow":level<=VOICE_HIGH?"green":"red";}

@@ -1,10 +1,115 @@
-import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS} from "./audio-quality.js?v=ambient-15";
+import {boostedPreview} from "./preview-gain.js";
+import {capturePreview} from "./test-playback.js?v=cleanup-2";
+import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus,voiceFailureAdvice} from "./voice-gain.js?v=pause-tolerance";
+import {noisePower,buildProfile} from "./noise-reduction.js";
+import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js?v=post-only";
+import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult,ambientZone,voiceZone} from "./audio-quality.js?v=voice-zones";
 import {stopStream,permissionMessage} from "./microphone-selection.js";
 const $=id=>document.getElementById(id);
 const ambient=Boolean($("quality-graph"));
-const durationSeconds=ambient?AMBIENT_SECONDS:TEST_SECONDS;
+const durationSeconds=ambient?AMBIENT_SECONDS:VOICE_SECONDS;
+const doneButton=$("quality-done");
+const segments=Array.from($(ambient?"ambient-segments":"voice-segments").children);
+function segmentedMeter(level){
+ const classify=ambient?ambientZone:voiceZone;
+ segments.forEach((el,i)=>{
+   const lower=-60+i*5,upper=lower+5;
+   el.dataset.zone=classify(Math.min(upper-.001,Math.max(lower,level)));
+   el.classList.toggle("lit",level>lower);
+ });
+}
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
-let active=null;
+let restartRequired=false;
+let active=null, previewJob=null, previewUrl=null, previewTimeout=null, previewGeneration=0, decodingContext=null;
+const playButton=$("quality-play"), player=$("quality-audio"), playbackStatus=$("playback-status");
+function clearPreview(){
+ previewGeneration++;
+ if(decodingContext){void decodingContext.close().catch(()=>{});decodingContext=null;}
+ clearTimeout(previewTimeout);previewTimeout=null;
+ const capture=previewJob;previewJob=null;capture?.discard();
+ player.pause();player.removeAttribute("src");player.load();
+ if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;
+ playButton.disabled=true;playButton.textContent="Play Test Recording";playbackStatus.textContent="";
+}
+function showAmbientFailureAdvice(result){
+ const card=$("ambient-failure-card");
+ card.hidden=result.pass;
+ card.dataset.direction=result.uncertain?"check":"noise";
+ $("ambient-failure-title").textContent=result.uncertain?"Check your microphone":"Reduce background noise";
+ $("ambient-failure-advice").textContent=result.pass?"":result.uncertain?
+ "Check that your microphone is connected and not muted. Then repeat the test.":
+ "Listen to the test recording to identify background noise. Turn down the TV or music, pause nearby conversations, and close windows or doors if needed. Keep necessary medical equipment running. Then repeat the test.";
+}
+function showVoiceFailureAdvice(calibration){
+ const advice=$("voice-failure-advice"),message=voiceFailureAdvice(calibration.status);
+ advice.textContent=message;advice.hidden=!message;
+ $("voice-failure-card").hidden=!message;
+ $("voice-failure-card").dataset.direction=calibration.status==="quiet"?"closer":["high","overload"].includes(calibration.status)?"farther":"check";
+ const failed=calibration.status!=="good";
+ restartRequired=failed;
+ $("voice-retest-ambient").hidden=!failed;
+ $("quality-next").hidden=failed;
+ repeat.hidden=failed;
+ $("voice-skip").hidden=failed;
+ if(failed){
+  try{clearAmbientGain(sessionStorage);clearGain(sessionStorage);clearNoiseProfile(sessionStorage);}catch{}
+ }
+}
+function preparePreview(job,calibration,result){
+ const capture=job.preview;job.preview=null;
+ if(!capture){playbackStatus.textContent="Playback is unavailable in this browser.";return;}
+ previewJob=capture;
+ playbackStatus.textContent="Preparing playback…";
+ const generation=previewGeneration;
+ previewTimeout=setTimeout(()=>capture.discard(),5000);
+ void capture.finish().then(async blob=>{
+  if(previewGeneration!==generation||previewJob!==capture)return;
+  clearTimeout(previewTimeout);previewTimeout=null;
+  previewJob=null;
+  if(!blob||document.visibilityState==="hidden"){playbackStatus.textContent="Test audio is unavailable.";return;}
+  const current=()=>previewGeneration===generation&&document.visibilityState!=="hidden";
+  let context=null;
+  try{
+   if(!ambient&&calibration&&calibration.gainDb!==0){
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    context=new Audio();decodingContext=context;
+    const adjusted=await boostedPreview(blob,calibration.gainDb,context,current);
+    if(!current()||!adjusted)return;
+    blob=adjusted.blob;
+    if(adjusted.gainDb!==calibration.gainDb){
+     calibration.gainDb=adjusted.gainDb;
+     if(calibration.typical!==null){
+      calibration.adjusted=calibration.typical+calibration.gainDb;
+      calibration.status=voiceRangeStatus(calibration);
+     }
+     voiceGraph(result,calibration);
+     try{clearGain(sessionStorage);if(calibration.status==="good")saveGain(sessionStorage,job.deviceId,job.sampleRate,calibration);}catch{}
+     const passed=calibration.status==="good";
+     $("quality-verdict").textContent=passed?"Pass":"Fail";$("quality-verdict").dataset.result=passed?"pass":"fail";
+     showVoiceFailureAdvice(calibration);
+     repeat.classList.toggle("primary",!passed);
+     status.textContent=$("quality-verdict").textContent+(!ambient&& !$("voice-failure-advice").hidden?" "+$("voice-failure-advice").textContent:"");
+    }
+    const percent=boostPercent(calibration.gainDb);
+    $("voice-volume-boost").textContent=calibration.gainDb>0?"Mic volume boost: "+percent+"%":"";
+    $("voice-volume-boost").hidden=calibration.gainDb<=0;
+    $("voice-max-boost").hidden=calibration.gainDb<=0;
+   }
+   if(!current())return;
+   previewUrl=URL.createObjectURL(blob);player.src=previewUrl;playButton.disabled=false;playbackStatus.textContent="";
+  }catch{if(current()){clearPreview();playbackStatus.textContent="Unable to prepare test playback.";}}
+  finally{if(context){if(decodingContext===context)decodingContext=null;if(context.state!=="closed")void context.close().catch(()=>{});}}
+ });
+}
+playButton.addEventListener("click",()=>{
+ if(!previewUrl)return;
+ if(!player.paused){player.pause();player.currentTime=0;return;}
+ void player.play().catch(()=>{playbackStatus.textContent="Unable to play the test recording.";});
+});
+player.addEventListener("play",()=>{playButton.textContent="Stop Playback";});
+for(const event of ["pause","ended"])player.addEventListener(event,()=>{playButton.textContent="Play Test Recording";});
+player.addEventListener("error",()=>{if(previewUrl){playButton.disabled=true;playbackStatus.textContent="Unable to play the test recording.";}});
+function forgetProfile(){try{clearNoiseProfile(sessionStorage);}catch{}}
 // Align the entire test panel at the viewport top rather than scrolling to the
 // Cancel button at its bottom. Immediate scrolling also respects reduced motion.
 function showPanel(panel,focusTarget){
@@ -24,9 +129,9 @@ function cleanup(job){
 function graph(result){
   const svg=$("quality-graph"), ns="http://www.w3.org/2000/svg";
   const node=(tag,attrs,text)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));if(text!==undefined)el.textContent=text;return el;};
-  const x=i=>62+i*55, y=v=>24+(0-Math.max(-90,Math.min(0,v)))*2.5;
+  const x=i=>62+i*55, y=v=>24+(0-Math.max(-60,Math.min(0,v)))*3.75;
   const children=[];
-  for(const v of [0,-20,-40,-60,-80,-90]){
+  for(const v of [0,-10,-20,-30,-40,-50,-60]){
     children.push(node("line",{x1:62,x2:610,y1:y(v),y2:y(v),class:"graph-grid"}));
     children.push(node("text",{x:52,y:y(v)+5,"text-anchor":"end"},v));
   }
@@ -37,49 +142,92 @@ function graph(result){
   for(let i=0;i<=10;i+=2)children.push(node("text",{x:Math.min(x(i),610),y:270,"text-anchor":"middle"},i+"s"));
   children.push(node("text",{x:12,y:16},"dBFS"));
   svg.replaceChildren(...children);
-  $("quality-table-body").replaceChildren(...result.levels.map((v,i)=>{const tr=document.createElement("tr"),a=document.createElement("th"),b=document.createElement("td");a.scope="row";a.textContent=String(i+1);b.textContent=v.toFixed(1);tr.append(a,b);return tr;}));
+}
+function voiceGraph(result,calibration){
+ result={...result,levels:adjustedVoiceLevels(result.levels,calibration)};
+ const svg=$("voice-graph"),ns="http://www.w3.org/2000/svg";
+ const node=(tag,attrs,text)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));if(text!==undefined)el.textContent=text;return el;};
+ const n=result.levels.length,x=i=>62+i*548/n,y=v=>24+(-Math.max(-60,Math.min(0,v)))*3.75;
+ const children=[node("rect",{x:62,y:y(VOICE_HIGH),width:548,height:y(VOICE_LOW)-y(VOICE_HIGH),class:"voice-target-band"})];
+ for(const v of [0,-10,-20,-30,-40,-50,-60]){
+  children.push(node("line",{x1:62,x2:610,y1:y(v),y2:y(v),class:"graph-grid"}),node("text",{x:52,y:y(v)+5,"text-anchor":"end"},v));
+ }
+ children.push(node("text",{x:605,y:y(VOICE_LOW)-5,"text-anchor":"end"},"Suggested peak range: -24 to -6"));
+ let path="",previous=false;
+ result.levels.forEach((v,i)=>{if(v===null){previous=false;return;}path+=(previous?" L":" M")+x(i+.5)+" "+y(v);previous=true;children.push(node("circle",{cx:x(i+.5),cy:y(v),r:3,class:"graph-dot"}));});
+ children.push(node("path",{d:path,class:"graph-trace"}));
+ const step=Math.max(1,Math.ceil(n/5));for(let i=0;i<n;i+=step)children.push(node("text",{x:x(i),y:270,"text-anchor":"middle"},i+"s"));
+ children.push(node("text",{x:610,y:270,"text-anchor":"end"},n+"s"),node("text",{x:12,y:16},"Adjusted dBFS"));
+ svg.replaceChildren(...children);
 }
 function finish(job,message,complete=false){
   if(active!==job)return;
   const focused=document.activeElement;
-  active=null;cleanup(job);
+  active=null;
+  const result=complete?(ambient?ambientResult(job.points):voiceResult(job.points)):null;
+  const calibration=!ambient&&result?calibrateGain(job.points,job.maxBoost):null;
+  // Stop the encoder before releasing microphone tracks.
+  if(result)preparePreview(job,calibration,result);else {job.preview?.discard();job.preview=null;}
+  cleanup(job);
   $("quality-active").hidden=true;
-  const result=complete?(ambient?ambientResult(job.points):job.frames.length>=50?summarize(job.frames):null):null;
-  job.frames.length=0;job.points.length=0;
+  if(ambient&&result&&!result.uncertain&&job.deviceId){
+    try{saveAmbientGain(sessionStorage,job.deviceId,job.sampleRate,result);}catch{}
+    // Calibration only. Saving a profile never enables enhancement.
+    const profile=buildProfile(job.spectra,result.start,result.end,job.sampleRate,job.deviceId);
+    if(profile)try{saveNoiseProfile(sessionStorage,profile);}catch{}
+  }
+  for(const entry of job.spectra)entry.power.fill(0);
+  job.spectra.length=0;job.frames.length=0;job.points.length=0;
   if(!result){
+    clearPreview();
     $("quality-instructions").hidden=false;startButton.textContent="Record";
     status.textContent=message||"Not enough measurements. Please repeat the test.";
-    if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===document.body))startButton.focus();
+    if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===doneButton||focused===document.body))startButton.focus();
     return;
   }
   $("quality-result").hidden=false;
   if(ambient){
     graph(result);
-    $("quality-verdict").textContent=result.pass?"Good results — Ambient noise test passed.":result.uncertain?"Unable to confirm microphone signal.":"Ambient noise test did not pass.";
-    $("quality-summary").textContent="Evaluated the quietest continuous 10 seconds ("+result.start.toFixed(1)+"–"+result.end.toFixed(1)+" seconds of the 15-second test). Maximum measured level: "+result.max.toFixed(1)+" dBFS. Maximum allowed: "+AMBIENT_LIMIT+" dBFS.";
-    $("quality-feedback").textContent=result.pass?"Your quietest continuous 10 seconds stayed within the target. Continue to the microphone level test.":result.uncertain?"The input may be muted or suppressed. Check your microphone and repeat the test.":"Reduce avoidable background noise and try again. Never turn off necessary medical equipment.";
+    showAmbientFailureAdvice(result);
+    $("quality-verdict").textContent=result.pass?"Pass":"Fail";
+    $("quality-verdict").dataset.result=result.pass?"pass":"fail";
     $("quality-next").hidden=!result.pass;
     $("quality-override").hidden=result.pass;
-    $("quality-details").textContent="The graph shows only the selected continuous 10 seconds, with time measured from the beginning of that interval. The interval with the lowest maximum measured level is selected; ties use average linear signal energy. Brief sounds between samples may be missed.";
     repeat.classList.toggle("primary",!result.pass);
   }else{
-    $("quality-verdict").textContent=result.clipped||result.peak>=-1?"Possible overload.":result.peak<-30?"Quiet captured signal.":"Good headroom in the measured signal.";
-    $("quality-summary").textContent="Sample peak: "+result.peak.toFixed(1)+" dBFS. Upper speaking level: "+result.upper.toFixed(1)+" dBFS.";
-    $("quality-tips").replaceChildren(...advice(null,result).map(t=>{const li=document.createElement("li");li.textContent=t;return li;}));
-    $("quality-details").textContent="Near-full-scale samples observed: "+(result.clipped?"yes":"no")+".";
+    voiceGraph(result,calibration);
+    $("voice-max-boost").textContent="Maximum mic volume boost: "+boostPercent(job.maxBoost)+"%";
+    $("voice-max-boost").hidden=true;
+    let saved=false;
+    if(calibration.status==="good")try{saved=saveGain(sessionStorage,job.deviceId,job.sampleRate,calibration);}catch{}
+    $("voice-gain-status").textContent="";
+    const passed=calibration.status==="good";
+    $("quality-verdict").textContent=passed?"Pass":"Fail";
+    $("quality-verdict").dataset.result=passed?"pass":"fail";
+    showVoiceFailureAdvice(calibration);
+    repeat.classList.toggle("primary",calibration.status!=="good"||!saved);
   }
-  status.textContent=$("quality-verdict").textContent+" "+$("quality-summary").textContent;
-  if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===document.body))showPanel($("quality-result"),$("quality-result-title"));
+  const failureAdvice=ambient?$("ambient-failure-card"):$("voice-failure-card");
+  status.textContent=$("quality-verdict").textContent+(failureAdvice.hidden?"":" "+$(ambient?"ambient-failure-advice":"voice-failure-advice").textContent);
+  status.classList.add("sr-only");
+  if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===doneButton||focused===document.body))showPanel($("quality-result"),$("quality-result-title"));
 }
 async function start(){
   if(active||document.visibilityState==="hidden")return;
+  if(!ambient&&restartRequired){location.assign("guide-step-4-ambient.html");return;}
+  clearPreview();
+  if(!ambient){$("voice-volume-boost").hidden=true;$("voice-volume-boost").textContent="";$("voice-max-boost").textContent="";$("voice-max-boost").hidden=true;}
+  status.classList.remove("sr-only");
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!Audio||!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){status.textContent="Sound checks are unavailable in this browser. Return to Step 1 or skip this test.";return;}
-  const job={frames:[],points:[],stream:null,context:null};
+  if(ambient){forgetProfile();try{clearAmbientGain(sessionStorage);}catch{}}
+  try{clearGain(sessionStorage);}catch{}
+  const job={frames:[],points:[],spectra:[],stream:null,context:null};
   active=job;
   $("quality-result").hidden=true;$("quality-instructions").hidden=true;$("quality-active").hidden=false;
-  $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-90;
+  $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-60;segmentedMeter(-60);
   $("quality-live").textContent="Waiting for microphone access.";status.textContent="Allow microphone access if asked. Cancel at any time.";
+  if(doneButton){doneButton.disabled=true;$("voice-gain-status").textContent="Listening for enough natural speech to calibrate.";}
   showPanel($("quality-active"),stopButton);
   job.setupLimit=setTimeout(()=>finish(job,"Microphone setup timed out. Try again."),30000);
   try{
@@ -97,33 +245,61 @@ async function start(){
     await resumed;
     if(active!==job)return;
     if(job.context.state!=="running")throw Error("Audio context unavailable");
+    job.sampleRate=job.context.sampleRate;
+    const settings=track.getSettings?.()||{};
+    // Unknown routing or active browser processing makes a transferable profile unreliable.
+    job.deviceId=typeof settings.deviceId==="string"&&settings.deviceId&&!['default','communications'].includes(settings.deviceId)&&![settings.echoCancellation,settings.noiseSuppression,settings.autoGainControl].some(v=>v===true)?settings.deviceId:null;
+    job.maxBoost=0;
+    if(!ambient)try{job.maxBoost=loadAmbientGain(sessionStorage,job.deviceId,job.sampleRate);}catch{}
     job.source=job.context.createMediaStreamSource(stream);
     job.analyser=job.context.createAnalyser();job.analyser.fftSize=2048;
     job.source.connect(job.analyser);job.samples=new Float32Array(job.analyser.fftSize);
     clearTimeout(job.setupLimit);
+    job.preview=capturePreview(stream);
     const began=performance.now(), duration=durationSeconds*1000;
     $("quality-countdown").textContent=durationSeconds+" seconds remaining";
-    status.textContent=ambient?"Recording background sound levels for 15 seconds. Breathe normally.":"Checking your voice for 10 seconds. Speak naturally.";
+    status.textContent=ambient?"Recording background sound levels for 15 seconds. Breathe normally.":"Checking your voice for up to 40 seconds. Speak naturally, and select Finish Test when ready.";
     const tick=()=>{
       if(active!==job)return;
       if(document.visibilityState==="hidden"||track.muted||track.readyState!=="live"||job.context.state!=="running"){finish(job,"Check interrupted. Try again.");return;}
       const elapsed=performance.now()-began;
       if(elapsed>=duration){finish(job,null,true);return;}
       job.analyser.getFloatTimeDomainData(job.samples);
-      const frame=frameStats(job.samples);job.samples.fill(0);
+      const frame=frameStats(job.samples);
+      if(ambient&&job.deviceId&&job.spectra.length<durationSeconds*24+20)job.spectra.push({time:elapsed/1000,power:noisePower(job.samples)});
+      job.samples.fill(0);
       const level=dbfs(frame.rms);
-      if(job.frames.length<durationSeconds*24+20){job.frames.push(frame);job.points.push({time:elapsed/1000,level});}
-      $("quality-meter").value=Math.max(-90,Math.min(0,level));
-      const zone=ambient?(level<=AMBIENT_LIMIT?"green":level<=-30?"yellow":"red"):(dbfs(frame.peak)>=-1?"red":level<-30?"yellow":"green");
+      if(job.frames.length<durationSeconds*24+20){job.frames.push(frame);job.points.push({time:elapsed/1000,level,peak:dbfs(frame.peak),clipped:frame.clipped>0});}
+      const meterLevel=ambient?level:dbfs(frame.peak);
+      $("quality-meter").value=Math.max(-60,Math.min(0,meterLevel));
+      if(doneButton&&job.points.length>=10)doneButton.disabled=false;
+      if(!ambient&&job.points.length%20===0){const g=calibrateGain(job.points,job.maxBoost);$("voice-gain-status").textContent=g.status==="good"?"Checking your microphone level…":g.status==="overload"?"Original signal near clipping — software cannot repair this.": "Listening for a stable level…";}
+      segmentedMeter(meterLevel);
+      const zone=ambient?ambientZone(level):voiceZone(meterLevel);
       $("quality-meter").dataset.zone=zone;
-      $("quality-live").textContent=level.toFixed(1)+" dBFS — "+(ambient?(zone==="green"?"Quiet":zone==="yellow"?"Elevated":"Loud"):(zone==="red"?"Overload risk":zone==="yellow"?"Quiet signal":"Useful signal"));
+      $("quality-live").textContent=meterLevel.toFixed(1)+" dBFS — "+(ambient?(zone==="green"?"Quiet":zone==="yellow"?"Elevated":"Loud"):(zone==="red"?(meterLevel>=VOICE_CLIP?"Near clipping":"Too loud"):zone==="yellow"?"Too quiet":"In range"));
       $("quality-countdown").textContent=Math.ceil((duration-elapsed)/1000)+" seconds remaining";
     };
     tick();job.timer=setInterval(tick,50);job.limit=setTimeout(()=>finish(job,null,true),duration);
   }catch(error){if(active===job)finish(job,permissionMessage(error)+" Return to Step 1 for microphone permissions, or skip this check.");}
 }
+if(doneButton)doneButton.addEventListener("click",()=>{if(active&&!doneButton.disabled)finish(active,null,true);});
 startButton.addEventListener("click",()=>void start());
 repeat.addEventListener("click",()=>void start());
 stopButton.addEventListener("click",()=>{if(active)finish(active,"Test cancelled. No result saved.");});
-window.addEventListener("pagehide",()=>{if(active)finish(active,"Test stopped.");});
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&active)finish(active,"Test paused when you left the page. Try again.");});
+// Navigation cleanup runs synchronously before following a same-tab link,
+ // and also handles browser navigation, BFCache, reload and tab hiding.
+function leaveTest(message){
+ if(active)finish(active,message);
+ clearPreview();
+ if(!$("quality-result").hidden)playbackStatus.textContent="Test audio discarded. Repeat to listen again.";
+}
+document.addEventListener("click",event=>{
+ const link=event.target.closest?.("a[href]");
+ if(!link||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||link.hasAttribute("download")||(link.target&&link.target!=="_self"))return;
+ const destination=new URL(link.href,location.href);
+ if(destination.origin!==location.origin||destination.pathname!==location.pathname||destination.search!==location.search)leaveTest("Test stopped.");
+});
+window.addEventListener("pagehide",()=>leaveTest("Test stopped."));
+window.addEventListener("pageshow",event=>{if(event.persisted)leaveTest("Test stopped.");});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")leaveTest("Test paused when you left the page. Try again.");});

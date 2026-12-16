@@ -231,3 +231,76 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 
 /* Test transitions align the live data/results, not the bottom action button. */
 #quality-active,#quality-result { scroll-margin-block-start: 1rem; }
+
+
+/* Voice prompt remains visible throughout capture; no required reading pace. */
+.voice-prep { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:1rem;align-items:center; }
+.voice-prompt { font-size:clamp(1.15rem,3vw,1.55rem);line-height:1.55;font-weight:650;padding:1rem;background:var(--notice);border-radius:.75rem; }
+.voice-target-band { fill:#22834e;fill-opacity:.13; }
+@media(max-width:36rem){.voice-prep{grid-template-columns:1fr;}}
+@media(forced-colors:active){.voice-target-band{fill:Highlight;fill-opacity:.15;}}
+
+/* Matched, decorative duotone story illustrations; text remains accessible. */
+.story-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.15rem; }
+.story-card { display:grid;align-content:start;gap:.65rem;padding:1.2rem;border:1px solid var(--line);border-radius:1rem;background:var(--surface);box-shadow:0 2px 5px rgba(0,0,0,.045); }
+.story-card h3 { margin:0; }
+.story-card p { margin:0;line-height:1.55; }
+.story-art { display:block;width:100%;height:clamp(110px,19vw,150px);background:var(--notice);color:var(--ink);border-radius:.75rem; }
+.story-halo { fill:var(--accent);opacity:.09; }
+.story-fill { fill:var(--surface); }
+.story-accent { fill:var(--accent);stroke:var(--accent); }
+.story-soft { stroke:var(--accent); }
+@media(max-width:36rem){.story-grid{grid-template-columns:1fr;}.story-art{height:130px;}}
+@media(forced-colors:active){.story-halo{fill:Canvas;opacity:1;}.story-fill{fill:Canvas;}.story-accent{fill:CanvasText;stroke:CanvasText;}.story-soft{stroke:CanvasText;}}
+
+/* Ambient level: discrete blocks, fixed threshold colors, muted inactive blocks. */
+.ambient-segments { display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(2px,.6vw,6px); }
+.ambient-segments span { aspect-ratio:1;max-height:34px;border-radius:2px;background:var(--notice);border:1px solid var(--line); }
+.ambient-segments span.lit[data-zone="green"],.ambient-point.green { background:#22834e;fill:#22834e; }
+.ambient-segments span.lit[data-zone="yellow"],.ambient-point.yellow { background:#b58200;fill:#b58200; }
+.ambient-segments span.lit[data-zone="red"],.ambient-point.red { background:#bd3030;fill:#bd3030; }
+.ambient-scale { display:flex;justify-content:space-between;font-size:.85rem;font-variant-numeric:tabular-nums; }
+#ambient-segments ~ .quality-zones span { border-bottom:0;display:flex;align-items:center;gap:.45rem; }
+#ambient-segments ~ .quality-zones span::before { content:"";width:.8rem;height:.8rem;flex:none;background:#22834e;border-radius:1px; }
+#ambient-segments ~ .quality-zones span:nth-child(2)::before { background:#b58200; }
+#ambient-segments ~ .quality-zones span:nth-child(3)::before { background:#bd3030; }
+@media(forced-colors:active){.ambient-segments span.lit{background:Highlight;}.ambient-point{fill:CanvasText;}}
+
+/* Use the same distinct yellow and red for active ambient blocks and legend. */
+.ambient-segments span.lit[data-zone="yellow"],#ambient-segments ~ .quality-zones span:nth-child(2)::before { background:#e3b308; }
+.ambient-segments span.lit[data-zone="red"],#ambient-segments ~ .quality-zones span:nth-child(3)::before { background:#d32f2f; }
+
+/* Voice check matches ambient square meter, with its own ordered legend. */
+#voice-segments ~ .quality-zones span { border-bottom:0;display:flex;align-items:center;gap:.45rem; }
+#voice-segments ~ .quality-zones span::before { content:"";width:.8rem;height:.8rem;flex:none;border-radius:1px;background:#e3b308; }
+#voice-segments ~ .quality-zones span:nth-child(2)::before { background:#22834e; }
+#voice-segments ~ .quality-zones span:nth-child(3)::before { background:#d32f2f; }
+@media(forced-colors:active){#voice-segments ~ .quality-zones span::before,#ambient-segments ~ .quality-zones span::before{background:CanvasText;}.ambient-segments span.lit[data-zone]{background:Highlight;}}
+
+/* The native meter is only a backing value, never a second visual bar. Both
+   tests use the identical grid and actual square cells, not stretched tracks. */
+#quality-meter[hidden] { display:none !important; }
+#ambient-segments.ambient-segments,#voice-segments.ambient-segments { display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(2px,.6vw,6px);align-items:start; }
+#ambient-segments > span,#voice-segments > span { display:block;box-sizing:border-box;width:100%;height:auto;aspect-ratio:1;max-width:34px;max-height:34px;min-width:0;justify-self:center; }
+
+/* Results show one clear verdict and the graph, with normal navigation. */
+.quality-verdict { font-size:1.65rem;font-weight:750;margin:.25rem 0; }
+.quality-verdict[data-result="pass"] { color:#22834e; }
+.quality-verdict[data-result="fail"] { color:#bd3030; }
+@media(forced-colors:active){.quality-verdict[data-result]{color:CanvasText;}}
+
+/* Highlighted, illustrated microphone placement guidance. */
+.voice-failure-card { display:flex;align-items:center;gap:1rem;padding:1rem;margin:1rem 0;border:2px solid var(--accent);border-radius:1rem;background:var(--notice);color:var(--ink); }
+.voice-failure-card[hidden] { display:none !important; }
+.voice-failure-card h3 { margin:0 0 .35rem; }
+.voice-failure-card p { margin:0;line-height:1.55; }
+.voice-failure-card .failure-art { display:none;flex:0 0 150px;width:150px;height:auto; }
+.voice-failure-card[data-direction="closer"] .failure-closer,.voice-failure-card[data-direction="farther"] .failure-farther,.voice-failure-card[data-direction="check"] .failure-check { display:block; }
+@media(max-width:32rem){.voice-failure-card{flex-direction:column;align-items:flex-start;}.voice-failure-card .failure-art{flex:auto;width:140px;}}
+@media(forced-colors:active){.voice-failure-card{border-color:CanvasText;background:Canvas;color:CanvasText;}}
+
+/* Verdict is part of the result heading, not a separate row. */
+#quality-result-title #quality-verdict { display:inline; font-size:inherit; font-weight:inherit; margin:0 0 0 .35em; white-space:nowrap; }
+
+/* Ambient failures reuse the voice guidance card and illustration sizing. */
+.voice-failure-card[data-direction="noise"] .failure-noise { display:block; }

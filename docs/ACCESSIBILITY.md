@@ -20,3 +20,13 @@ Step 2 now has separate pages. Check focus moves to Cancel during capture and re
 Step 2 start/repeat aligns the live test panel at the top of the viewport, while focus moves to Cancel without scrolling it into view first. Completion aligns results if focus is still within the test transition. No animated scrolling. Verify on small screens and with enlarged text; users may still need to scroll to see all controls.
 
 Ambient test now lasts 15 seconds and announces duration and selected ten-second range; graph table remains accessible. Mic level test remains ten seconds.
+
+Gentle Noise Reduction is one native checkbox switch, Off by default, with visible and announced status. Disabled when profile is unavailable; never blocks continuing. Verify screen reader state announcement, large label hit area, and toggle on/off plus repeat behavior.
+
+Voice level test reading prompt remains visible while recording; up to 20 seconds with early Finish Test, Cancel and skip. No mandatory phrase, pace or score. Result graph has equivalent table and text, focus returns to results after Finish. Verify on physical devices.
+
+Voice check now allows 40 seconds, early finish and automatic digital gain estimation. No instruction to speak louder; physical adjustments are fallback only. Live gain estimate is visually updated without repeated announcements; final gain result visible. Verify screen reader and eye-gaze operation.
+
+The ambient results noise reduction switch and associated status are removed. Setup remains focused on test results; future post-production will provide the sole optional enhancement control.
+
+Both test results offer large native Play Test Recording / Stop Playback buttons; no auto playback. Status indicates unavailable audio. No detailed measurement data restored. Physical device testing pending.
