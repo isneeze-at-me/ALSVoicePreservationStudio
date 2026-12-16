@@ -12,3 +12,5 @@ Target WCAG 2.2 AA (https://www.w3.org/TR/WCAG22/). This is a source-level revie
 - Future recording: spoken state transitions and accessible playback, errors and recovery; avoid continuous meter announcements. Do not add features that require sight.
 
 Automated source assertions are regression guards, not actual screen reader testing. Record browser/OS/AT versions and outcomes before production release.
+
+Step 2 manual checks: activate each check, hear start and completion or failure, stop early, repeat, skip, deny permission, background and return, disconnect. Visual meter excluded from accessibility tree to avoid continual announcements; equivalent textual results and suggestions are available. Check focus on Stop, completion and repeat, and ensure no forced speaking or timing requirement. Verify screen readers do not audibly contaminate measurements; users can repeat or skip.
