@@ -1,5 +1,5 @@
 import {clearGain} from "./voice-gain.js";
-import {clearNoiseProfile} from "./noise-preference.js?v=post-only;
+import {clearNoiseProfile} from "./noise-preference.js?v=post-only";
 import { audioInputs, activeInput, stopStream, permissionMessage, visibleInputs, SYSTEM_MIC } from "./microphone-selection.js";
 
 // Only acquire access during this guide step; never consume audio samples.

@@ -1,6 +1,6 @@
 import {calibrateGain,clearGain,saveGain} from "./voice-gain.js";
 import {noisePower,buildProfile} from "./noise-reduction.js";
-import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js?v=post-only;
+import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js?v=post-only";
 import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult} from "./audio-quality.js?v=ambient-35";
 import {stopStream,permissionMessage} from "./microphone-selection.js";
 const $=id=>document.getElementById(id);
