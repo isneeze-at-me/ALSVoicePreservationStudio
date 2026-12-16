@@ -103,3 +103,6 @@ export function voiceResult(points){
 
 // Visual zones are independent of the inclusive -35 dBFS passing criterion.
 export function ambientZone(level){return level<-40?"green":level<-30?"yellow":"red";}
+
+// Voice meter uses the existing advisory peak target; clipping is a separate warning.
+export function voiceZone(level){return level<VOICE_LOW?"yellow":level<=VOICE_HIGH?"green":"red";}

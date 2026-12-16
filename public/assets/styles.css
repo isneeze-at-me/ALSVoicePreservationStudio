@@ -269,3 +269,10 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 /* Use the same distinct yellow and red for active ambient blocks and legend. */
 .ambient-segments span.lit[data-zone="yellow"],#ambient-segments ~ .quality-zones span:nth-child(2)::before { background:#e3b308; }
 .ambient-segments span.lit[data-zone="red"],#ambient-segments ~ .quality-zones span:nth-child(3)::before { background:#d32f2f; }
+
+/* Voice check matches ambient square meter, with its own ordered legend. */
+#voice-segments ~ .quality-zones span { border-bottom:0;display:flex;align-items:center;gap:.45rem; }
+#voice-segments ~ .quality-zones span::before { content:"";width:.8rem;height:.8rem;flex:none;border-radius:1px;background:#e3b308; }
+#voice-segments ~ .quality-zones span:nth-child(2)::before { background:#22834e; }
+#voice-segments ~ .quality-zones span:nth-child(3)::before { background:#d32f2f; }
+@media(forced-colors:active){#voice-segments ~ .quality-zones span::before,#ambient-segments ~ .quality-zones span::before{background:CanvasText;}.ambient-segments span.lit[data-zone]{background:Highlight;}}
