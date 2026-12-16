@@ -254,7 +254,7 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 @media(forced-colors:active){.story-halo{fill:Canvas;opacity:1;}.story-fill{fill:Canvas;}.story-accent{fill:CanvasText;stroke:CanvasText;}.story-soft{stroke:CanvasText;}}
 
 /* Ambient level: discrete blocks, fixed threshold colors, muted inactive blocks. */
-.ambient-segments { display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(2px,.6vw,6px); }
+.ambient-segments { display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:clamp(2px,.6vw,6px); }
 .ambient-segments span { aspect-ratio:1;max-height:34px;border-radius:2px;background:var(--notice);border:1px solid var(--line); }
 .ambient-segments span.lit[data-zone="green"],.ambient-point.green { background:#22834e;fill:#22834e; }
 .ambient-segments span.lit[data-zone="yellow"],.ambient-point.yellow { background:#b58200;fill:#b58200; }
@@ -280,7 +280,7 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 /* The native meter is only a backing value, never a second visual bar. Both
    tests use the identical grid and actual square cells, not stretched tracks. */
 #quality-meter[hidden] { display:none !important; }
-#ambient-segments.ambient-segments,#voice-segments.ambient-segments { display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(2px,.6vw,6px);align-items:start; }
+#ambient-segments.ambient-segments,#voice-segments.ambient-segments { display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:clamp(2px,.6vw,6px);align-items:start; }
 #ambient-segments > span,#voice-segments > span { display:block;box-sizing:border-box;width:100%;height:auto;aspect-ratio:1;max-width:34px;max-height:34px;min-width:0;justify-self:center; }
 
 /* Results show one clear verdict and the graph, with normal navigation. */
@@ -304,3 +304,7 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 
 /* Ambient failures reuse the voice guidance card and illustration sizing. */
 .voice-failure-card[data-direction="noise"] .failure-noise { display:block; }
+
+/* Denser square meters: fill the available width, with small consistent gaps. */
+#ambient-segments.ambient-segments,#voice-segments.ambient-segments { gap:clamp(1px,.25vw,4px); }
+#ambient-segments > span,#voice-segments > span { max-width:none;max-height:none; }

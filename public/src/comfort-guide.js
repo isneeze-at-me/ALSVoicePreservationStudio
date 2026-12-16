@@ -13,7 +13,7 @@ const segments=Array.from($(ambient?"ambient-segments":"voice-segments").childre
 function segmentedMeter(level){
  const classify=ambient?ambientZone:voiceZone;
  segments.forEach((el,i)=>{
-   const lower=-60+i*5,upper=lower+5;
+   const lower=-60+i*2.5,upper=lower+2.5;
    el.dataset.zone=classify(Math.min(upper-.001,Math.max(lower,level)));
    el.classList.toggle("lit",level>lower);
  });
