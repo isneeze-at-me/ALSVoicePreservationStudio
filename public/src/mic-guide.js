@@ -176,13 +176,31 @@ function recoveryInstructions(nav) {
     "Return to this website in Safari, select Try Again, and choose Allow when prompted."
   ];
   if (/Android/i.test(ua)) return [
-    "Open this website directly in your browser.",
-    "Check the browser's site permissions and your phone's app permissions for Microphone.",
-    "Allow access, then select Try Again."
+    "Open your phone or tablet's Settings app.",
+    "Select Apps, choose your browser (such as Chrome), then select Permissions.",
+    "Select Microphone and choose Allow only while using the app, if available.",
+    "If your device has a Microphone access privacy switch, make sure it is on.",
+    "Return to your browser. In Chrome, open the menu → Settings → Site settings → Microphone. Allow this website if it is blocked. Other browsers have similar site permissions.",
+    "Return here and select Try Again."
+  ];
+  if (/Windows|Win32|Win64/i.test(ua+" "+(nav.platform || ""))) return [
+    "Open Start, then Settings.",
+    "On Windows 11, select Privacy & security → Microphone. On Windows 10, select Privacy → Microphone.",
+    "Turn on microphone access and allow apps to use your microphone.",
+    "Also enable microphone access for desktop apps, including your browser.",
+    "Return to your browser and check this website's microphone permission near the address bar. Allow access if it is blocked.",
+    "Select Try Again."
+  ];
+  if (/Mac/i.test(ua+" "+(nav.platform || ""))) return [
+    "Open the Apple menu and select System Settings.",
+    "Select Privacy & Security → Microphone. On older Macs, use System Preferences → Security & Privacy → Privacy → Microphone.",
+    "Allow the browser you are using if it appears in the list. Reopen the browser if macOS asks.",
+    "In Safari, open Safari → Settings (or Preferences) → Websites → Microphone and set this website to Ask or Allow. In other browsers, check this website's permissions near the address bar.",
+    "Return here and select Try Again."
   ];
   return [
     "Check the microphone permission in your browser's address bar or site settings.",
-    "If needed, allow your browser to use the microphone in your computer's privacy settings.",
+    "If needed, allow your browser to use the microphone in your device's privacy settings.",
     "Return here and select Try Again."
   ];
 }
