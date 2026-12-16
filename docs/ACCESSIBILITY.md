@@ -14,3 +14,5 @@ Target WCAG 2.2 AA (https://www.w3.org/TR/WCAG22/). This is a source-level revie
 Automated source assertions are regression guards, not actual screen reader testing. Record browser/OS/AT versions and outcomes before production release.
 
 Step 2 manual checks: activate each check, hear start and completion or failure, stop early, repeat, skip, deny permission, background and return, disconnect. Visual meter excluded from accessibility tree to avoid continual announcements; equivalent textual results and suggestions are available. Check focus on Stop, completion and repeat, and ensure no forced speaking or timing requirement. Verify screen readers do not audibly contaminate measurements; users can repeat or skip.
+
+Step 2 now has separate pages. Check focus moves to Cancel during capture and results heading on completion, with textual pass/fail and numeric maximum announced once. Graph has equivalent per-second table; meter/countdown are visual only to prevent repetitive screen reader announcements. Skip and unavoidable-noise continuation remain available. Test on actual AT and mobile browsers.

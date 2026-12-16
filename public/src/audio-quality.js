@@ -38,3 +38,19 @@ export function advice(noise,voice) {
   }
   return tips;
 }
+
+/** Ambient criterion: maximum observed short-window RMS, not instantaneous sample peak.
+ * A complete 10-second test must contain adequate samples across all ten seconds.
+ * -40 dBFS is an adjustable engineering starting point, not a universal standard.
+ */
+export const AMBIENT_LIMIT=-40;
+export const TEST_SECONDS=10;
+export function ambientResult(points) {
+  const bins=Array.from({length:TEST_SECONDS},()=>[]);
+  for(const p of points) if(Number.isFinite(p.time)&&Number.isFinite(p.level)&&p.time>=0&&p.time<TEST_SECONDS) bins[Math.floor(p.time)].push(p.level);
+  if(bins.some(b=>b.length<5))return null;
+  const levels=bins.map(b=>Math.max(...b));
+  const max=Math.max(...levels);
+  const uncertain=max<=-85;
+  return {levels,max,uncertain,pass:!uncertain&&max<=AMBIENT_LIMIT};
+}
