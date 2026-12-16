@@ -1,4 +1,4 @@
-import {capturePreview} from "./test-playback.js";
+import {capturePreview} from "./test-playback.js?v=cleanup-2";
 import {calibrateGain,clearGain,saveGain} from "./voice-gain.js";
 import {noisePower,buildProfile} from "./noise-reduction.js";
 import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js?v=post-only";
@@ -18,23 +18,26 @@ function segmentedMeter(level){
  });
 }
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
-let active=null, previewJob=null, previewUrl=null;
+let active=null, previewJob=null, previewUrl=null, previewTimeout=null, previewGeneration=0;
 const playButton=$("quality-play"), player=$("quality-audio"), playbackStatus=$("playback-status");
 function clearPreview(){
- previewJob?.discard();previewJob=null;
+ previewGeneration++;
+ clearTimeout(previewTimeout);previewTimeout=null;
+ const capture=previewJob;previewJob=null;capture?.discard();
  player.pause();player.removeAttribute("src");player.load();
  if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;
  playButton.disabled=true;playButton.textContent="Play Test Recording";playbackStatus.textContent="";
 }
 function preparePreview(job){
- const capture=job.preview;
+ const capture=job.preview;job.preview=null;
  if(!capture){playbackStatus.textContent="Playback is unavailable in this browser.";return;}
  previewJob=capture;
  playbackStatus.textContent="Preparing playback…";
- const timeout=setTimeout(()=>capture.discard(),5000);
+ const generation=previewGeneration;
+ previewTimeout=setTimeout(()=>capture.discard(),5000);
  void capture.finish().then(blob=>{
-  clearTimeout(timeout);
-  if(previewJob!==capture)return;
+  if(previewGeneration!==generation||previewJob!==capture)return;
+  clearTimeout(previewTimeout);previewTimeout=null;
   previewJob=null;
   if(!blob||document.visibilityState==="hidden"){playbackStatus.textContent="Test audio is unavailable.";return;}
   try{previewUrl=URL.createObjectURL(blob);player.src=previewUrl;playButton.disabled=false;playbackStatus.textContent="";}
@@ -104,7 +107,7 @@ function finish(job,message,complete=false){
   const focused=document.activeElement;
   active=null;
   // Stop the preview encoder before stopping microphone tracks.
-  if(complete)preparePreview(job);else job.preview?.discard();
+  if(complete)preparePreview(job);else {job.preview?.discard();job.preview=null;}
   cleanup(job);
   $("quality-active").hidden=true;
   const result=complete?(ambient?ambientResult(job.points):voiceResult(job.points)):null;
@@ -216,5 +219,19 @@ if(doneButton)doneButton.addEventListener("click",()=>{if(active&&!doneButton.di
 startButton.addEventListener("click",()=>void start());
 repeat.addEventListener("click",()=>void start());
 stopButton.addEventListener("click",()=>{if(active)finish(active,"Test cancelled. No result saved.");});
-window.addEventListener("pagehide",()=>{if(active)finish(active,"Test stopped.");clearPreview();});
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){if(active)finish(active,"Test paused when you left the page. Try again.");clearPreview();if(!$("quality-result").hidden)playbackStatus.textContent="Test audio discarded when you left the page. Repeat to listen again.";}});
+// Navigation cleanup runs synchronously before following a same-tab link,
+ // and also handles browser navigation, BFCache, reload and tab hiding.
+function leaveTest(message){
+ if(active)finish(active,message);
+ clearPreview();
+ if(!$("quality-result").hidden)playbackStatus.textContent="Test audio discarded. Repeat to listen again.";
+}
+document.addEventListener("click",event=>{
+ const link=event.target.closest?.("a[href]");
+ if(!link||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||link.hasAttribute("download")||(link.target&&link.target!=="_self"))return;
+ const destination=new URL(link.href,location.href);
+ if(destination.origin!==location.origin||destination.pathname!==location.pathname||destination.search!==location.search)leaveTest("Test stopped.");
+});
+window.addEventListener("pagehide",()=>leaveTest("Test stopped."));
+window.addEventListener("pageshow",event=>{if(event.persisted)leaveTest("Test stopped.");});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")leaveTest("Test paused when you left the page. Try again.");});
