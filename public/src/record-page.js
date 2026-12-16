@@ -2,14 +2,14 @@ import {createPCMRecorder} from "./pcm-recorder.js";
 import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js";
 import {recordingDuration} from "./recovery.js";
 import {buildOriginalWav,planWavParts,createWavPreview,wavFilename} from "./wav-export.js";
-const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),resume=$("record-resume"),stop=$("record-stop"),cancel=$("record-cancel"),panel=$("record-review"),player=$("record-audio"),download=$("record-download"),play=$("record-play"),select=$("record-part"),prepare=$("record-prepare");
+const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),cancel=$("record-cancel"),panel=$("record-review"),player=$("record-audio"),download=$("record-download"),play=$("record-play"),select=$("record-part"),prepare=$("record-prepare");
 const preview=createWavPreview(player,download),segments=[...$("record-meter").children];
 let recorder=null,db=null,closed=false,busy=false,ready=false,selected=null,parts=[],generation=0,exportJob=null;
 const enabled=(el,on)=>el.setAttribute("aria-disabled",String(!on));
 const available=el=>el.getAttribute("aria-disabled")!=="true";
 function state(s,detail=""){
  const active=["starting","recording","paused","pausing","resuming","stopping"].includes(s);
- enabled(start,ready&&!active&&!busy);enabled(pause,s==="recording");enabled(resume,s==="paused");enabled(stop,["recording","paused"].includes(s));enabled(cancel,s==="starting");
+ enabled(start,ready&&!active&&!busy);pause.textContent=["paused","resuming"].includes(s)?"Resume":"Pause";enabled(pause,["recording","paused"].includes(s)&&!busy);enabled(stop,["recording","paused"].includes(s));enabled(cancel,s==="starting");
  title.readOnly=active;
  $("record-state").textContent=({starting:"Preparing microphone",recording:"Recording",paused:"Paused",pausing:"Pausing",resuming:"Resuming",stopping:"Saving",completed:"Saved",interrupted:"Interrupted",failed:"Not recording",idle:"Ready"})[s]||s;
  $("record-state").dataset.state=s;
@@ -56,7 +56,7 @@ async function transition(method,el){
  catch(e){if(!closed)status.textContent=e.message+" Saved audio is retained.";}
  finally{busy=false;if(!closed)state(recorder.state);}
 }
-pause.addEventListener("click",()=>void transition("pause",pause));resume.addEventListener("click",()=>void transition("resume",resume));
+pause.addEventListener("click",()=>{if(recorder?.state==="recording")void transition("pause",pause);else if(recorder?.state==="paused")void transition("resume",pause);});
 cancel.addEventListener("click",()=>{if(available(cancel)){recorder?.dispose();status.textContent="Setup cancelled. Check recovery if an unfinished session was created.";}});
 stop.addEventListener("click",async()=>{
  if(!available(stop)||busy||closed)return;busy=true;

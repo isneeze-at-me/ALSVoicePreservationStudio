@@ -347,3 +347,7 @@ html[data-contrast="high"] .diagnostic-state[data-state="pass"],html[data-contra
 #record-part,#library-part { width:100%;margin:.5rem 0; }
 html[data-contrast="high"] .record-state[data-state="recording"] { color:var(--ink); }
 @media(max-width:26rem){.record-controls{gap:.5rem;}.record-controls button{font-size:1rem;padding:.5rem;}}
+
+/* Three fixed recording controls; Pause/Resume shares one stable target. */
+.record-controls { grid-template-columns:repeat(3,minmax(0,1fr)); }
+@media(max-width:26rem){.record-controls{grid-template-columns:repeat(2,minmax(0,1fr));}.record-controls #record-stop{grid-column:1/-1;}}
