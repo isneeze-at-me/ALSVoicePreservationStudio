@@ -276,3 +276,9 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 #voice-segments ~ .quality-zones span:nth-child(2)::before { background:#22834e; }
 #voice-segments ~ .quality-zones span:nth-child(3)::before { background:#d32f2f; }
 @media(forced-colors:active){#voice-segments ~ .quality-zones span::before,#ambient-segments ~ .quality-zones span::before{background:CanvasText;}.ambient-segments span.lit[data-zone]{background:Highlight;}}
+
+/* The native meter is only a backing value, never a second visual bar. Both
+   tests use the identical grid and actual square cells, not stretched tracks. */
+#quality-meter[hidden] { display:none !important; }
+#ambient-segments.ambient-segments,#voice-segments.ambient-segments { display:grid;grid-template-columns:repeat(18,minmax(0,1fr));gap:clamp(2px,.6vw,6px);align-items:start; }
+#ambient-segments > span,#voice-segments > span { display:block;box-sizing:border-box;width:100%;height:auto;aspect-ratio:1;max-width:34px;max-height:34px;min-width:0;justify-self:center; }

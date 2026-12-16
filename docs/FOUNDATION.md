@@ -103,3 +103,5 @@ Ambient visual zones updated: Quiet below -40 dBFS (green), Elevated from -40 in
 Voice live meter matches ambient 18-square layout, with yellow below -24, green -24 through -6 inclusive, red above -6 dBFS; near-clipping warning remains -1 dBFS. Legend uses Too quiet, In range, Too loud. Partial threshold blocks use measured level for active block color. Results line graph, gain calibration and duration unchanged. Browser visual verification pending.
 
 Voice results graph no longer displays the near-clipping dashed reference line or its label. The suggested peak range, measured trace and actual clipping detection remain unchanged.
+
+Explicitly hide native backing meter on both test pages to prevent ID-based styling overriding visually-hidden sizing; share identical square grid rules for both visual meters. Live rendering verification pending.
