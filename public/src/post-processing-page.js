@@ -1,0 +1,10 @@
+import {openRecordingStore} from "./recording-storage.js?v=library-1";
+import {recordingDuration} from "./recovery.js";
+import {formatBytes} from "./library-model.js";
+const $=id=>document.getElementById(id),status=$("processing-status"),approve=$("processing-approve");
+let db=null,record=null,busy=false,version=0;
+const id=new URLSearchParams(location.search).get("id");
+function render(){ $("processing-name").textContent=record.title;$("processing-details").textContent=recordingDuration(record)+" · "+formatBytes(record.bytes);$("processing-approval").textContent=record.approved?"Approved":"Not approved";approve.textContent=record.approved?"Remove Approval":"Approve Recording";approve.setAttribute("aria-pressed",String(record.approved===true));approve.disabled=busy||!record.frames;$("processing-record").hidden=false;}
+async function load(){const v=++version;record=null;approve.disabled=true;$("processing-record").hidden=true;if(!id||!/^[a-f0-9]{32}$/.test(id)){status.textContent="Choose a recording in My Recordings.";return;}try{const connection=await openRecordingStore();if(v!==version){connection.close();return;}db=connection;const m=await db.get(id);if(v!==version)return;if(!m||!["completed","interrupted"].includes(m.status)||!m.frames){status.textContent="Recording unavailable. Return to My Recordings.";return;}record=m;render();status.textContent="Post-processing tools coming soon.";}catch(e){if(v===version)status.textContent=e.message||"Recording unavailable.";}}
+approve.addEventListener("click",async()=>{if(busy||!record||!db)return;const v=version;busy=true;approve.disabled=true;try{const updated=await db.updateRecording(record.id,{approved:!record.approved});if(v!==version)return;record=updated;status.textContent=record.approved?"Recording approved.":"Approval removed.";}catch(e){if(v===version)status.textContent=e.message;}finally{if(v===version){busy=false;render();}}});
+window.addEventListener("pagehide",()=>{version++;db?.close();db=null;record=null;busy=false;});window.addEventListener("pageshow",e=>{if(e.persisted)void load();});void load();

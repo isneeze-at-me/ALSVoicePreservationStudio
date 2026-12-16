@@ -91,10 +91,10 @@ function render(){
   formats.append(wav,mp3,note,partBox);
   const download=button("Download",()=>{if(busy||closed||!m.frames)return;const wasOpen=formatPanel===formats&&!formats.hidden;closeDownloadOptions();if(wasOpen)return;partBox.replaceChildren();partBox.hidden=true;formatPanel=formats;formatButton=download;formats.hidden=false;download.setAttribute("aria-expanded","true");});
   download.disabled=!m.frames;download.setAttribute("aria-expanded","false");download.setAttribute("aria-controls",formats.id);
-  const approve=button(m.approved===true?"Remove Approval":"Approve",()=>void mutate(async()=>{await db.updateRecording(m.id,{approved:m.approved!==true});return m.approved===true?"Approval removed.":"Recording approved.";}));approve.disabled=!m.frames;approve.setAttribute("aria-pressed",String(m.approved===true));
+  const editAudio=button("Edit",()=>{if(busy||closed)return;closePanels();window.location.assign("post-processing.html?id="+encodeURIComponent(m.id));});editAudio.disabled=!m.frames;
   const rename=button("Rename",e=>{if(busy)return;closePanels();origin=e.currentTarget;editing=m;$("library-name").value=m.title;edit.hidden=false;$("library-edit-title").focus();});
-  const remove=button("Delete",e=>{if(busy)return;closePanels();origin=e.currentTarget;deleting=m;$("library-delete-message").textContent='Delete "'+m.title+'"?';del.hidden=false;$("library-delete-title").focus();});remove.className="library-delete-action";
-  actions.append(play,download,approve,rename,remove);card.append(h,p,tag,actions,player.row,formats);list.append(card);
+  const remove=button("Delete",e=>{if(busy)return;closePanels();origin=e.currentTarget;deleting=m;$("library-delete-message").textContent='Delete "'+m.title+'"?';del.hidden=false;$("library-delete-title").focus();});
+  actions.append(play,download,editAudio,rename,remove);card.append(h,p,tag,actions,player.row,formats);list.append(card);
  }
  status.textContent=rows.length?rows.length+" of "+totals.count+" recordings · "+totals.approvedCount+" approved.":totals.count?"No recordings match this filter.":"No saved recordings yet.";
 }

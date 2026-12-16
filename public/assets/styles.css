@@ -402,3 +402,9 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 .library-download-options > .button,.library-download-options > button { min-height:58px;width:100%; }
 .library-download-options > p,.library-download-options > .library-download-parts { grid-column:1/-1;margin:0; }
 .library-download-options[hidden] { display:none!important; }
+
+/* All five library actions share the same neutral button styling. */
+.library-actions > button { color:var(--ink);background:var(--surface);border:1px solid var(--line);min-height:60px;width:100%;font:inherit;font-weight:650; }
+.library-actions > button:not(:disabled):hover { background:var(--notice);border-color:var(--accent); }
+.library-actions > button:focus-visible { outline:3px solid var(--focus);outline-offset:2px; }
+#processing-record[hidden] { display:none!important; }
