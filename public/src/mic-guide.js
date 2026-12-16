@@ -169,9 +169,11 @@ if (!media?.getUserMedia || !window.isSecureContext) {
 function recoveryInstructions(nav) {
   const ua = nav.userAgent || "";
   if (/iPhone|iPad|iPod/i.test(ua) || (/Mac/i.test(nav.platform || "") && nav.maxTouchPoints > 1)) return [
-    "Open this website directly in Safari, rather than inside another app.",
-    "Open Safari's page menu near the address bar and look for Website Settings or microphone permissions.",
-    "Allow microphone access for this website, then return here and select Try Again."
+    "Open the Settings app on your iPhone or iPad.",
+    "Select Apps, then Safari. On older devices, select Safari directly in Settings.",
+    "Scroll to Settings for Websites and select Microphone.",
+    "Select Ask.",
+    "Return to this website in Safari, select Try Again, and choose Allow when prompted."
   ];
   if (/Android/i.test(ua)) return [
     "Open this website directly in your browser.",
