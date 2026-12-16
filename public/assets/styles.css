@@ -298,3 +298,6 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 .voice-failure-card[data-direction="closer"] .failure-closer,.voice-failure-card[data-direction="farther"] .failure-farther,.voice-failure-card[data-direction="check"] .failure-check { display:block; }
 @media(max-width:32rem){.voice-failure-card{flex-direction:column;align-items:flex-start;}.voice-failure-card .failure-art{flex:auto;width:140px;}}
 @media(forced-colors:active){.voice-failure-card{border-color:CanvasText;background:Canvas;color:CanvasText;}}
+
+/* Verdict is part of the result heading, not a separate row. */
+#quality-result-title #quality-verdict { display:inline; font-size:inherit; font-weight:inherit; margin:0 0 0 .35em; white-space:nowrap; }
