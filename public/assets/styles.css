@@ -341,7 +341,8 @@ html[data-contrast="high"] .diagnostic-state[data-state="pass"],html[data-contra
 .record-controls { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:1rem 0; }
 .record-controls button { min-height:88px;font-size:1.2rem; }
 .record-console button[aria-disabled="true"] { opacity:.55;cursor:default; }
-#record-cancel { width:100%; }
+#record-library { width:100%;min-height:48px; }
+#record-library[aria-disabled="true"] { opacity:.55;cursor:default; }
 #record-status { margin-top:1rem; }
 #record-review[hidden],#record-parts[hidden],#record-recovery[hidden],#record-download[hidden],#library-review[hidden],#library-parts[hidden],#library-download[hidden] { display:none!important; }
 #record-part,#library-part { width:100%;margin:.5rem 0; }
