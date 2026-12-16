@@ -13,7 +13,7 @@ const segments=Array.from($(ambient?"ambient-segments":"voice-segments").childre
 function segmentedMeter(level){
  const classify=ambient?ambientZone:voiceZone;
  segments.forEach((el,i)=>{
-   const lower=-90+i*5,upper=lower+5;
+   const lower=-60+i*5,upper=lower+5;
    el.dataset.zone=classify(Math.min(upper-.001,Math.max(lower,level)));
    el.classList.toggle("lit",level>lower);
  });
@@ -93,6 +93,7 @@ function preparePreview(job,calibration,result){
     const percent=boostPercent(calibration.gainDb);
     $("voice-volume-boost").textContent=calibration.gainDb>0?"Mic volume boost: "+percent+"%":"";
     $("voice-volume-boost").hidden=calibration.gainDb<=0;
+    $("voice-max-boost").hidden=calibration.gainDb<=0;
    }
    if(!current())return;
    previewUrl=URL.createObjectURL(blob);player.src=previewUrl;playButton.disabled=false;playbackStatus.textContent="";
@@ -128,9 +129,9 @@ function cleanup(job){
 function graph(result){
   const svg=$("quality-graph"), ns="http://www.w3.org/2000/svg";
   const node=(tag,attrs,text)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));if(text!==undefined)el.textContent=text;return el;};
-  const x=i=>62+i*55, y=v=>24+(0-Math.max(-90,Math.min(0,v)))*2.5;
+  const x=i=>62+i*55, y=v=>24+(0-Math.max(-60,Math.min(0,v)))*3.75;
   const children=[];
-  for(const v of [0,-20,-40,-60,-80,-90]){
+  for(const v of [0,-10,-20,-30,-40,-50,-60]){
     children.push(node("line",{x1:62,x2:610,y1:y(v),y2:y(v),class:"graph-grid"}));
     children.push(node("text",{x:52,y:y(v)+5,"text-anchor":"end"},v));
   }
@@ -146,9 +147,9 @@ function voiceGraph(result,calibration){
  result={...result,levels:adjustedVoiceLevels(result.levels,calibration)};
  const svg=$("voice-graph"),ns="http://www.w3.org/2000/svg";
  const node=(tag,attrs,text)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));if(text!==undefined)el.textContent=text;return el;};
- const n=result.levels.length,x=i=>62+i*548/n,y=v=>24+(-Math.max(-90,Math.min(0,v)))*2.5;
+ const n=result.levels.length,x=i=>62+i*548/n,y=v=>24+(-Math.max(-60,Math.min(0,v)))*3.75;
  const children=[node("rect",{x:62,y:y(VOICE_HIGH),width:548,height:y(VOICE_LOW)-y(VOICE_HIGH),class:"voice-target-band"})];
- for(const v of [0,-20,-40,-60,-80,-90]){
+ for(const v of [0,-10,-20,-30,-40,-50,-60]){
   children.push(node("line",{x1:62,x2:610,y1:y(v),y2:y(v),class:"graph-grid"}),node("text",{x:52,y:y(v)+5,"text-anchor":"end"},v));
  }
  children.push(node("text",{x:605,y:y(VOICE_LOW)-5,"text-anchor":"end"},"Suggested peak range: -24 to -6"));
@@ -196,6 +197,7 @@ function finish(job,message,complete=false){
   }else{
     voiceGraph(result,calibration);
     $("voice-max-boost").textContent="Maximum mic volume boost: "+boostPercent(job.maxBoost)+"%";
+    $("voice-max-boost").hidden=true;
     let saved=false;
     if(calibration.status==="good")try{saved=saveGain(sessionStorage,job.deviceId,job.sampleRate,calibration);}catch{}
     $("voice-gain-status").textContent="";
@@ -214,7 +216,7 @@ async function start(){
   if(active||document.visibilityState==="hidden")return;
   if(!ambient&&restartRequired){location.assign("guide-step-4-ambient.html");return;}
   clearPreview();
-  if(!ambient){$("voice-volume-boost").hidden=true;$("voice-volume-boost").textContent="";$("voice-max-boost").textContent="";}
+  if(!ambient){$("voice-volume-boost").hidden=true;$("voice-volume-boost").textContent="";$("voice-max-boost").textContent="";$("voice-max-boost").hidden=true;}
   status.classList.remove("sr-only");
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!Audio||!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){status.textContent="Sound checks are unavailable in this browser. Return to Step 1 or skip this test.";return;}
@@ -223,7 +225,7 @@ async function start(){
   const job={frames:[],points:[],spectra:[],stream:null,context:null};
   active=job;
   $("quality-result").hidden=true;$("quality-instructions").hidden=true;$("quality-active").hidden=false;
-  $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-90;segmentedMeter(-90);
+  $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-60;segmentedMeter(-60);
   $("quality-live").textContent="Waiting for microphone access.";status.textContent="Allow microphone access if asked. Cancel at any time.";
   if(doneButton){doneButton.disabled=true;$("voice-gain-status").textContent="Listening for enough natural speech to calibrate.";}
   showPanel($("quality-active"),stopButton);
@@ -269,7 +271,7 @@ async function start(){
       const level=dbfs(frame.rms);
       if(job.frames.length<durationSeconds*24+20){job.frames.push(frame);job.points.push({time:elapsed/1000,level,peak:dbfs(frame.peak),clipped:frame.clipped>0});}
       const meterLevel=ambient?level:dbfs(frame.peak);
-      $("quality-meter").value=Math.max(-90,Math.min(0,meterLevel));
+      $("quality-meter").value=Math.max(-60,Math.min(0,meterLevel));
       if(doneButton&&job.points.length>=10)doneButton.disabled=false;
       if(!ambient&&job.points.length%20===0){const g=calibrateGain(job.points,job.maxBoost);$("voice-gain-status").textContent=g.status==="good"?"Checking your microphone level…":g.status==="overload"?"Original signal near clipping — software cannot repair this.": "Listening for a stable level…";}
       segmentedMeter(meterLevel);
