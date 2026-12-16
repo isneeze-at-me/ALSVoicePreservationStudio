@@ -1,0 +1,14 @@
+# Accessibility review and test plan
+
+Target WCAG 2.2 AA (https://www.w3.org/TR/WCAG22/). This is a source-level review, not a conformance certification. All 12 current HTML pages reviewed for titles, language, headings, landmarks, labeled native controls, skip navigation, decorative SVGs and guide navigation. Step 1 had unstable device button identities, changing accessible names and focus loss when controls disappeared. Revised to reuse buttons, expose selection via aria-pressed, retain focus during requests, announce readiness, and focus recovery heading after an explicit failed attempt. Current page and guide progress labels added. No runtime dependencies added.
+
+## Manual release checks (not yet performed)
+- Windows: NVDA with Firefox and Chrome/Edge; Narrator with Edge; JAWS if available.
+- macOS: VoiceOver with Safari.
+- iOS/iPadOS: VoiceOver with Safari.
+- Android: TalkBack with Chrome.
+- On each: navigate all pages by landmarks/headings/links; activate skip link; navigate forward/back; change settings; check device; enable microphone; deny then retry; hear selected device and readiness; switch devices; disconnect; refresh; navigate Next; confirm no focus loss or repeated announcements.
+- Keyboard-only: Tab/Shift+Tab, Enter/Space, visible focus, no traps, 200% zoom and 320 CSS pixel reflow; high contrast/forced colors. Eye gaze: maintain generous target size and no unexpected timed actions.
+- Future recording: spoken state transitions and accessible playback, errors and recovery; avoid continuous meter announcements. Do not add features that require sight.
+
+Automated source assertions are regression guards, not actual screen reader testing. Record browser/OS/AT versions and outcomes before production release.

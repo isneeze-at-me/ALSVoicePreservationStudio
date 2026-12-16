@@ -1,0 +1,4 @@
+# Security
+A development preview is available; recording is not implemented and no production release has been approved. Do not submit sensitive voice recordings, credentials, exploit details or personal information to public issues. Use GitHub private vulnerability reporting if enabled, or contact the maintainer privately to arrange a secure reporting channel. A dedicated reporting channel must be verified and documented before release.
+
+See docs/PRIVACY.md for the proposed architecture and docs/ENGINEERING.md for independent audit requirements. An initial source review is documented in docs/SECURITY-REVIEW.md. Live hosting verification and independent penetration testing remain outstanding; no certification is claimed.
