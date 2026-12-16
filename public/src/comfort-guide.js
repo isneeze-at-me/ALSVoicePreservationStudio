@@ -39,7 +39,8 @@ function graph(result){
   }
   children.push(node("line",{x1:62,x2:610,y1:y(AMBIENT_LIMIT),y2:y(AMBIENT_LIMIT),class:"graph-limit"}));
   children.push(node("text",{x:605,y:y(AMBIENT_LIMIT)-9,"text-anchor":"end",class:"graph-limit-label"},"Maximum allowed: "+AMBIENT_LIMIT+" dBFS"));
-  result.levels.forEach((v,i)=>children.push(node("rect",{x:x(i+.5)-5,y:y(v)-5,width:10,height:10,rx:1,class:"ambient-point "+ambientZone(v)})));
+  children.push(node("polyline",{points:result.levels.map((v,i)=>x(i+.5)+","+y(v)).join(" "),class:"graph-trace"}));
+  result.levels.forEach((v,i)=>children.push(node("circle",{cx:x(i+.5),cy:y(v),r:3,class:"graph-dot"})));
   for(let i=0;i<=10;i+=2)children.push(node("text",{x:Math.min(x(i),610),y:270,"text-anchor":"middle"},i+"s"));
   children.push(node("text",{x:12,y:16},"dBFS"));
   svg.replaceChildren(...children);

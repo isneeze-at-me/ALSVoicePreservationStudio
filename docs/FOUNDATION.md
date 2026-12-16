@@ -95,3 +95,5 @@ Canonical microphone test URLs now match Step 4. Old source files removed; hosti
 Fix malformed noise-preference module import introduced during post-production-only refactor; missing closing quote prevented controller parsing and Record click binding. Version controller URLs. Add syntax checks of every public JS module to automated tests; browser verification pending.
 
 Ambient visualization: green below -40, yellow -40 through -35 inclusive, red above -35 dBFS. Pass remains <= -35; meter uses 18 five-dB square segments and graph uses matching square markers. Numeric readout and table retained. Browser visual verification pending.
+
+Ambient display refinement: legend labels Quiet, Elevated and Loud with colored swatches; live segmented square meter retained. Results restored to connected line graph with small circular points and unchanged threshold line. Thresholds and test evaluation unchanged.
