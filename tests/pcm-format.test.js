@@ -1,0 +1,3 @@
+import test from "node:test";import assert from "node:assert/strict";import {pcmSample,pcmMetrics} from "../public/src/pcm-format.js";
+test("signed PCM endpoints, silence and invalid values",()=>{assert.equal(pcmSample(-1),-32768);assert.equal(pcmSample(1),32767);assert.equal(pcmSample(2),32767);assert.equal(pcmSample(-2),-32768);assert.equal(pcmSample(NaN),0);assert.equal(pcmSample(0),0);});
+test("little endian metrics on original samples",()=>{const b=new ArrayBuffer(4),v=new DataView(b);v.setInt16(0,-32768,true);v.setInt16(2,0,true);assert.deepEqual(pcmMetrics(b),{frames:2,peak:1,rms:Math.sqrt(.5),clipped:1});});
