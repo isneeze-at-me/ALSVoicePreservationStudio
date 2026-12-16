@@ -4,6 +4,12 @@ const $=id=>document.getElementById(id);
 const ambient=Boolean($("quality-graph"));
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
 let active=null;
+// Align the entire test panel at the viewport top rather than scrolling to the
+// Cancel button at its bottom. Immediate scrolling also respects reduced motion.
+function showPanel(panel,focusTarget){
+  focusTarget.focus({preventScroll:true});
+  panel.scrollIntoView({block:"start",inline:"nearest",behavior:"instant"});
+}
 function selectedId(){try{return sessionStorage.getItem("alsvoice-selected-mic-v1");}catch{return null;}}
 function cleanup(job){
   clearInterval(job.timer);clearTimeout(job.limit);clearTimeout(job.setupLimit);
@@ -62,7 +68,7 @@ function finish(job,message,complete=false){
     $("quality-details").textContent="Near-full-scale samples observed: "+(result.clipped?"yes":"no")+".";
   }
   status.textContent=$("quality-verdict").textContent+" "+$("quality-summary").textContent;
-  if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===document.body))$("quality-result-title").focus();
+  if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===document.body))showPanel($("quality-result"),$("quality-result-title"));
 }
 async function start(){
   if(active||document.visibilityState==="hidden")return;
@@ -73,7 +79,7 @@ async function start(){
   $("quality-result").hidden=true;$("quality-instructions").hidden=true;$("quality-active").hidden=false;
   $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-90;
   $("quality-live").textContent="Waiting for microphone access.";status.textContent="Allow microphone access if asked. Cancel at any time.";
-  stopButton.focus();
+  showPanel($("quality-active"),stopButton);
   job.setupLimit=setTimeout(()=>finish(job,"Microphone setup timed out. Try again."),30000);
   try{
     job.context=new Audio();

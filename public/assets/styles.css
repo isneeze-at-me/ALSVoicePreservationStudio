@@ -228,3 +228,6 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 .quiet-ready h2 { margin-bottom:.6rem; }
 @media(max-width:36rem){.noise-grid{grid-template-columns:1fr;}.noise-card,.noise-card:last-child,.quiet-ready{grid-template-columns:minmax(0,1fr);}.instruction-art{max-height:145px;}}
 @media(forced-colors:active){.instruction-art .art-warning,.instruction-art .art-accent-stroke{stroke:CanvasText;}.instruction-art .art-fill{fill:Canvas;}}
+
+/* Test transitions align the live data/results, not the bottom action button. */
+#quality-active,#quality-result { scroll-margin-block-start: 1rem; }
