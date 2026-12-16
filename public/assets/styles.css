@@ -397,3 +397,8 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 .library-download-parts { display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-top:.65rem; }
 .library-playback-row[hidden],.library-download-parts[hidden] { display:none!important; }
 @media(max-width:42rem){.library-actions{grid-template-columns:repeat(2,minmax(0,1fr));}.library-actions > :last-child{grid-column:1/-1;}.library-playback-row{gap:.4rem;}.library-playback-time{font-size:.8rem;}}
+
+.library-download-options { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin-top:.65rem; }
+.library-download-options > .button,.library-download-options > button { min-height:58px;width:100%; }
+.library-download-options > p,.library-download-options > .library-download-parts { grid-column:1/-1;margin:0; }
+.library-download-options[hidden] { display:none!important; }

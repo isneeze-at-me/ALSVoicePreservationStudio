@@ -6,7 +6,7 @@ import {savedRecordings,libraryTotals,sortedRecordings,formatBytes} from "./libr
 const $=id=>document.getElementById(id),status=$("library-status"),list=$("library-list"),audio=$("library-audio"),edit=$("library-edit"),del=$("library-delete");
 let db=null,closed=false,items=[],editing=null,deleting=null,busy=false,origin=null,loadVersion=0;
 let active=null,playJob=null,playVersion=0,playUrl=null,timer=null,playing=false,started=false,envelope=null,partPlan=[],partIndex=0,offset=0;
-let downloadJob=null,downloadVersion=0,downloadUrl=null,downloadLink=null;
+let downloadJob=null,downloadVersion=0,downloadUrl=null,downloadLink=null,formatPanel=null,formatButton=null;
 const button=(label,action)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",action);return b;};
 function meterLevel(card,peak){
  const level=peak>0?Math.max(-60,20*Math.log10(peak)):-60;
@@ -16,7 +16,8 @@ function tick(){if(active&&playing){active.time.textContent=playbackTime(offset+
 function releaseAudio(){clearInterval(timer);timer=null;started=false;audio.pause();audio.removeAttribute("src");audio.load();if(playUrl)URL.revokeObjectURL(playUrl);playUrl=null;envelope=null;}
 function stopPlayback(){playVersion++;playJob?.abort();playJob=null;playing=false;releaseAudio();if(active){active.play.textContent="Playback";active.row.hidden=true;meterLevel(active,0);}active=null;partPlan=[];partIndex=0;offset=0;}
 function clearDownload(){downloadVersion++;downloadJob?.abort();downloadJob=null;if(downloadLink){downloadLink.removeAttribute("download");downloadLink.setAttribute("href","#");downloadLink.textContent=downloadLink.dataset.label||"Download";}if(downloadUrl)URL.revokeObjectURL(downloadUrl);downloadUrl=null;downloadLink=null;}
-function closePanels(){stopPlayback();clearDownload();edit.hidden=true;del.hidden=true;editing=null;deleting=null;}
+function closeDownloadOptions(){clearDownload();if(formatPanel)formatPanel.hidden=true;if(formatButton)formatButton.setAttribute("aria-expanded","false");formatPanel=formatButton=null;}
+function closePanels(){stopPlayback();closeDownloadOptions();edit.hidden=true;del.hidden=true;editing=null;deleting=null;}
 function createCardPlayback(m,play){
  const row=document.createElement("div"),meterBox=document.createElement("div"),time=document.createElement("span");
  row.className="library-playback-row";row.hidden=true;
@@ -57,10 +58,10 @@ async function prepareDownload(m,link,partBox){
  try{const plan=await ranges(m,signal);if(v!==downloadVersion)return;
   if(plan.length>1){partBox.replaceChildren();partBox.hidden=false;const label=document.createElement("span");label.textContent="Download each part:";partBox.append(label);
    for(let i=0;i<plan.length;i++){const a=document.createElement("a");a.className="button";a.href="#";a.textContent="Part "+(i+1);a.dataset.label=a.textContent;a.addEventListener("click",e=>{if(a.hasAttribute("download")){status.textContent="Download requested. Verify the saved file.";return;}e.preventDefault();void downloadPart(m,a,plan[i],i+1);});partBox.append(a);}
-   link.textContent="Download";status.textContent="Choose each WAV part to save the complete recording.";return;
+   link.textContent=link.dataset.label||"Original WAV";status.textContent="Choose each WAV part to save the complete recording.";return;
   }
   await readyDownload(m,link,plan[0],undefined,v,signal);
- }catch(e){if(v===downloadVersion){link.textContent="Download";status.textContent=e.message||"Download preparation failed.";}}
+ }catch(e){if(v===downloadVersion){link.textContent=link.dataset.label||"Original WAV";status.textContent=e.message||"Download preparation failed.";}}
 }
 async function downloadPart(m,link,range,index){
  clearDownload();downloadLink=link;const v=downloadVersion;downloadJob=new AbortController();link.textContent="Preparing…";
@@ -68,7 +69,7 @@ async function downloadPart(m,link,range,index){
 }
 async function readyDownload(m,link,range,index,v,signal){
  const wav=await buildOriginalWav(db,m.id,{...range,signal});if(v!==downloadVersion||closed)return;
- downloadUrl=URL.createObjectURL(wav.blob);link.href=downloadUrl;link.download=wavFilename(m.title,m.id,index);link.textContent=index?"Save Part "+index:"Download";status.textContent="WAV ready. If the download does not begin, select the button again.";
+ downloadUrl=URL.createObjectURL(wav.blob);link.href=downloadUrl;link.download=wavFilename(m.title,m.id,index);link.textContent=index?"Save Part "+index:(link.dataset.label||"Original WAV");status.textContent="WAV ready. If the download does not begin, select the button again.";
  link.click();
 }
 function restoreFocus(){if(origin?.isConnected)origin.focus();else $("library-sort").focus();origin=null;}
@@ -81,13 +82,19 @@ function render(){
   actions.className="library-actions";
   const play=button("Playback",()=>void togglePlayback(player));play.disabled=!m.frames;
   const player=createCardPlayback(m,play),partBox=document.createElement("div");partBox.className="library-download-parts";partBox.hidden=true;
-  const download=document.createElement("a");download.className="button";download.href="#";download.textContent="Download";
-  if(!m.frames){download.removeAttribute("href");download.setAttribute("aria-disabled","true");}
-  download.addEventListener("click",e=>{if(download.hasAttribute("download")){status.textContent="Download requested. Verify the saved file.";return;}e.preventDefault();if(m.frames)void prepareDownload(m,download,partBox);});
+  const formats=document.createElement("div");formats.className="library-download-options";formats.hidden=true;formats.id="download-options-"+m.id;
+  const wav=document.createElement("a");wav.className="button";wav.href="#";wav.textContent="Original WAV";wav.dataset.label=wav.textContent;
+  wav.addEventListener("click",e=>{if(wav.hasAttribute("download")){status.textContent="Download requested. Verify the saved file.";return;}e.preventDefault();if(!busy&&!closed&&m.frames)void prepareDownload(m,wav,partBox);});
+  // MP3 is deliberately unavailable until a real post-processed derivative exists.
+  const mp3=button("Post-processed MP3",()=>{});mp3.disabled=true;mp3.setAttribute("aria-describedby","mp3-note-"+m.id);
+  const note=document.createElement("p");note.id="mp3-note-"+m.id;note.className="muted";note.textContent="MP3 will be available after post-processing is implemented.";
+  formats.append(wav,mp3,note,partBox);
+  const download=button("Download",()=>{if(busy||closed||!m.frames)return;const wasOpen=formatPanel===formats&&!formats.hidden;closeDownloadOptions();if(wasOpen)return;partBox.replaceChildren();partBox.hidden=true;formatPanel=formats;formatButton=download;formats.hidden=false;download.setAttribute("aria-expanded","true");});
+  download.disabled=!m.frames;download.setAttribute("aria-expanded","false");download.setAttribute("aria-controls",formats.id);
   const approve=button(m.approved===true?"Remove Approval":"Approve",()=>void mutate(async()=>{await db.updateRecording(m.id,{approved:m.approved!==true});return m.approved===true?"Approval removed.":"Recording approved.";}));approve.disabled=!m.frames;approve.setAttribute("aria-pressed",String(m.approved===true));
   const rename=button("Rename",e=>{if(busy)return;closePanels();origin=e.currentTarget;editing=m;$("library-name").value=m.title;edit.hidden=false;$("library-edit-title").focus();});
   const remove=button("Delete",e=>{if(busy)return;closePanels();origin=e.currentTarget;deleting=m;$("library-delete-message").textContent='Delete "'+m.title+'"?';del.hidden=false;$("library-delete-title").focus();});remove.className="library-delete-action";
-  actions.append(play,download,approve,rename,remove);card.append(h,p,tag,actions,player.row,partBox);list.append(card);
+  actions.append(play,download,approve,rename,remove);card.append(h,p,tag,actions,player.row,formats);list.append(card);
  }
  status.textContent=rows.length?rows.length+" of "+totals.count+" recordings · "+totals.approvedCount+" approved.":totals.count?"No recordings match this filter.":"No saved recordings yet.";
 }
