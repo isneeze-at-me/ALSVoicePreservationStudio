@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>ALS Voice Preservation Studio</title>
+<link rel="stylesheet" href="assets/styles.css">
+<script type="module" src="src/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<header class="site-header">
+<div class="wrap brand"><span class="brand-mark" aria-hidden="true">AV</span><div><p class="eyebrow">alsRESOURCES.org</p><p class="brand-name">Voice Preservation Studio</p></div></div>
+<nav class="wrap navigation" aria-label="Main navigation">
+<a href="#home">Home</a><a href="#setup">Getting started</a><a href="#recordings">My recordings</a><a href="#privacy">Privacy</a><a href="#settings">Accessibility</a>
+</nav>
+</header>
+<main id="main" class="wrap" tabindex="-1">
+<!-- All panels are ordinary document sections so navigation works without scripting. -->
+<section id="home" class="hero">
+<p class="eyebrow">Free voice preservation for people living with ALS</p>
+<h1>Preserve your voice.<br>At your own pace.</h1>
+<p class="intro">A private place to prepare your voice for the future. Record when you feel comfortable, take breaks whenever you need, and keep control of your own audio.</p>
+<div class="notice"><strong>Development preview</strong><p>Recording and audio storage are not available yet. Please do not rely on this preview to preserve your voice.</p></div>
+<a class="button primary" href="#setup">Getting started</a>
+</section>
+<section class="section" aria-labelledby="principles">
+<h2 id="principles">Designed around you</h2>
+<div class="cards">
+<article><h3>Private by design</h3><p>No account, tracking or audio uploads are planned.</p></article>
+<article><h3>Your voice, your files</h3><p>Standard WAV, MP3 and ZIP downloads will keep recordings accessible outside this website.</p></article>
+<article><h3>No time pressure</h3><p>Short sessions, unlimited breaks and accessible controls are core requirements.</p></article>
+</div>
+</section>
+<section id="setup" class="section">
+<h2>Getting started</h2>
+<p>Check whether your browser exposes the technologies needed for the studio. This does not request microphone permission or record audio.</p>
+<button id="check" type="button" class="primary">Check my device</button>
+<p id="check-summary" role="status" aria-live="polite">Device not checked yet.</p>
+<ul id="capabilities" class="checks"></ul>
+<p class="muted">A successful check is not proof that recording, storage capacity or recovery will work. Those require separate testing.</p>
+</section>
+<section id="recordings" class="section">
+<h2>My recordings</h2>
+<p>No recording engine or saved projects are available in this preview.</p>
+<div class="cards">
+<article><h3>Record your voice</h3><p>Microphone setup, pause, resume and safe saving.</p><span class="pending">Planned</span></article>
+<article><h3>Review and enhance</h3><p>Playback, quality checks and optional gentle audio processing.</p><span class="pending">Planned</span></article>
+<article><h3>Download and back up</h3><p>Individual original files and complete standard ZIP backups.</p><span class="pending">Planned</span></article>
+</div>
+</section>
+<section id="privacy" class="section">
+<h2>Privacy and your recordings</h2>
+<p>This preview does not request microphone access or store audio. The planned studio will process and save voice recordings locally, without sending them to our server.</p>
+<p>Browser storage can be lost when browser data is cleared, a device fails, or storage is reclaimed. Downloaded backups will be essential. Shared devices, extensions and compromised software can also affect privacy.</p>
+<p>Ordinary website requests may appear in hosting logs. No analytics or third-party assets are included in this preview.</p>
+<p><a href="https://github.com/isneeze-at-me/ALSVoicePreservationStudio">Review the public source code on GitHub</a> (external website).</p>
+</section>
+<section id="settings" class="section">
+<h2>Accessibility</h2>
+<p>Choose a comfortable appearance for this page. Settings are held in memory in this preview and reset when you reload.</p>
+<div class="setting"><label for="text-size">Text size</label><select id="text-size"><option value="standard">Standard</option><option value="large">Large</option><option value="extra">Extra large</option></select></div>
+<div class="setting"><label for="contrast">Appearance</label><select id="contrast"><option value="standard">Standard</option><option value="high">High contrast</option></select></div>
+<button id="reset" type="button">Reset appearance</button>
+<p id="settings-status" role="status"></p>
+</section>
+<noscript><p>JavaScript is disabled. The information on this page remains available, but device checks and appearance controls require JavaScript.</p></noscript>
+</main>
+<footer class="wrap footer"><p>ALS Voice Preservation Studio · Development preview</p><p>Free, accessible voice preservation. No installation required.</p></footer>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# Phase 1 — website foundation
+Version 0.0.1 development preview. No recording, persistence, import, processing or backup engine exists. The UI explicitly identifies these features as planned.
+
+## Run locally
+From the repository root, run `python -m http.server 8000 --bind 127.0.0.1` (Python 3), then open http://localhost:8000/ in a browser. Stop the server with Ctrl+C. Do not expose this development server publicly. No dependency installation or build is required. Node.js 20+ is required only for tests: run `npm test`. CI targets Node 22.
+
+## Structure
+- index.html: semantic content and stable anchor navigation; works as an informational page without scripts.
+- assets/styles.css: responsive layout, design tokens, text size and high contrast.
+- src/capabilities.js: pure API presence checks, no permission requests.
+- src/main.js: DOM bindings and in-memory appearance preferences.
+- tests/: synthetic capability fixtures.
+- .htaccess: proposed production headers, not applied by the local Python server.
+
+## Data flow and privacy
+HTML/CSS/JS served from one origin. No external assets, cookies, network API calls, audio capture, or project storage. Appearance state is memory-only. GitHub link is an explicit external navigation. The page CSP blocks connections; production headers also restrict framing. Future worker/audio/export features require carefully reviewed CSP changes. Hosting logs are outside this page's control.
+
+## Deployment
+Use a dedicated HTTPS origin. Upload only index.html, assets/, src/ and the reviewed .htaccess to the public document root, not the repository, tests or .git. Confirm HTTPS redirects, header behavior, no directory listing, no inherited tracking or WordPress scripts, and verify deployed assets match the reviewed commit. HSTS is deferred until HTTPS validation. If hosting rejects Options or Header directives, resolve with hosting configuration rather than silently dropping protections.
+
+## Review and verification
+Run npm test; inspect network panel after initial load and during checks/settings. No permission prompt or outgoing application requests should occur. Test keyboard navigation, visible focus, skip link, screen reader labels/status announcements, 200% zoom, 320 CSS px reflow, portrait/landscape, high contrast, text sizes and eye-gaze interaction. Verify on supported desktop and mobile browsers. Check that no real recording functionality is implied. Map checks to COMP-01/03, A11Y-01/02/04, PRIV-01/02 and ENG-01–09; full requirements remain unverified.
+
+Status at initial commit: test fixtures and CI definition added; actual CI, browser, assistive technology, hosting and security verification pending. No production deployment authorized.
