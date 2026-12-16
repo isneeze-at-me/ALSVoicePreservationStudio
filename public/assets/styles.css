@@ -321,3 +321,9 @@ html[data-contrast="high"] .diagnostic-state[data-state="pass"],html[data-contra
 #capture-test-summary,#capture-test-prompt { margin-block:1rem;font-weight:650; }
 #capture-test-prompt:empty { display:none; }
 #cancel-capture-tests { margin-top:.75rem;min-height:60px; }
+
+.recovered-list { display:grid;gap:1rem;margin:1rem 0; }
+.recovered-list button { width:100%; }
+#recovery-player { border:1px solid var(--line);border-radius:.75rem;padding:1rem;margin-top:1rem; }
+#recovery-player[hidden],#recovery-parts[hidden],#recover-recording[hidden],#recovery-download[hidden] { display:none!important; }
+#recovery-part { width:100%;margin:.5rem 0; }

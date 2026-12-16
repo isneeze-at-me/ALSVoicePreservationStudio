@@ -1,0 +1,61 @@
+import {openRecordingStore} from "./recording-storage.js";
+import {recoverySnapshot,recoverSavedAudio,recordingDuration} from "./recovery.js";
+import {buildOriginalWav,planWavParts,wavFilename,createWavPreview} from "./wav-export.js";
+const $=id=>document.getElementById(id),status=$("recovery-status"),refresh=$("recovery-refresh"),recover=$("recover-recording"),list=$("recovered-list"),panel=$("recovery-player"),audio=$("recovery-audio"),download=$("recovery-download"),play=$("recovery-play"),parts=$("recovery-parts"),partSelect=$("recovery-part"),prepare=$("recovery-prepare");
+const preview=createWavPreview(audio,download);
+let db=null,opening=null,busy=false,closed=false,epoch=0,job=null,selected=null,plan=[];
+async function store(){
+ if(db)return db;
+ if(!opening)opening=openRecordingStore({onVersionChange:()=>{db=null;opening=null;invalidate();status.textContent="Storage changed. Check again.";}}).then(s=>{if(closed){s.close();throw Error("Page closed.");}db=s;return s;}).finally(()=>{opening=null;});
+ return opening;
+}
+function invalidate(){epoch++;job?.abort();job=null;preview.clear();panel.hidden=true;selected=null;plan=[];play.textContent="Play Recording";}
+function controls(value){busy=value;refresh.setAttribute("aria-disabled",String(value));recover.setAttribute("aria-disabled",String(value));prepare.disabled=value;}
+function button(label,handler){const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",handler);return b;}
+async function show(){
+ const s=await store(),snapshot=await recoverySnapshot(s);
+ if(closed)return;
+ recover.hidden=!snapshot.lock||snapshot.lock.live;
+ status.textContent=snapshot.lock?.live?"A recording may still be active in another tab. Check again after it stops. If interrupted, its lock normally expires within 30 seconds.":snapshot.lock?"An unfinished recording was found. Select Recover Saved Audio.":snapshot.recovered.length?"Recovered recordings are available below.":"No interrupted recordings found.";
+ if(snapshot.orphaned.length)status.textContent+=" Some recording metadata is inconsistent. Audio was not deleted; keep the browser data and seek support.";
+ list.replaceChildren();
+ for(const m of snapshot.recovered){
+  const item=document.createElement("article"),title=document.createElement("h3"),detail=document.createElement("p");
+  title.textContent=m.title||"Recovered recording";detail.textContent=recordingDuration(m)+" · "+new Date(m.createdAt).toLocaleString()+" · Recovered";
+  item.append(title,detail);
+  if(m.frames>0)item.append(button("Listen or Download",()=>void select(m)));else{const p=document.createElement("p");p.textContent="No audio chunks were committed before interruption.";item.append(p);}
+  list.append(item);
+ }
+}
+async function action(fn){
+ if(busy||closed)return;controls(true);
+ try{await fn();}catch(e){if(!closed)status.textContent=e.message||"Recovery could not finish. Saved audio was not deleted.";}finally{controls(false);}
+}
+async function select(m){
+ await action(async()=>{
+  invalidate();const generation=epoch;const controller=new AbortController();job=controller;status.textContent="Checking saved audio…";
+  const s=await store();const p=await planWavParts(s,m.id,{signal:controller.signal});if(generation!==epoch||closed)return;
+  selected=m;plan=p;partSelect.replaceChildren();
+  for(let i=0;i<p.length;i++){const o=document.createElement("option");o.value=String(i);o.textContent="Part "+(i+1)+" of "+p.length;partSelect.append(o);}
+  parts.hidden=p.length===1;panel.hidden=false;await build(0,generation,controller.signal);
+ });
+}
+async function build(index,generation,signal){
+ preview.clear();play.disabled=true;
+ const m=selected,p=plan[index];if(!m||!p)return;
+ status.textContent="Preparing original WAV…";
+ const result=await buildOriginalWav(await store(),m.id,{...p,signal});
+ if(generation!==epoch||closed)return;
+ preview.load(result.blob,wavFilename(m.title,m.id,plan.length>1?index+1:undefined));play.disabled=false;
+ status.textContent="Recovered audio ready. Download a copy and verify it opens on your device.";
+}
+refresh.addEventListener("click",()=>void action(show));
+recover.addEventListener("click",()=>void action(async()=>{invalidate();const m=await recoverSavedAudio(await store());await show();if(m)status.textContent=m.frames?"Saved audio recovered. Listen or download below.":"Interrupted session recovered, but no audio was committed.";}));
+prepare.addEventListener("click",()=>void action(async()=>{job?.abort();job=new AbortController();await build(Number(partSelect.value),++epoch,job.signal);}));
+partSelect.addEventListener("change",()=>{preview.clear();play.disabled=true;});
+play.addEventListener("click",async()=>{if(!audio.paused){audio.pause();audio.currentTime=0;return;}try{await audio.play();}catch{status.textContent="Playback failed. You can still download the original WAV."; }});
+audio.addEventListener("playing",()=>{play.textContent="Stop Playback";});audio.addEventListener("pause",()=>{play.textContent="Play Recording";});audio.addEventListener("ended",()=>{play.textContent="Play Recording";});
+download.addEventListener("click",()=>{status.textContent="Download requested. Open the saved WAV to verify your backup.";});
+window.addEventListener("pagehide",()=>{closed=true;invalidate();db?.close();db=null;});
+window.addEventListener("pageshow",event=>{if(event.persisted){closed=false;void action(show);}});
+void action(show);
