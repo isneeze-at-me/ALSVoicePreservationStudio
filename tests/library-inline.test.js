@@ -1,0 +1,3 @@
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../public/"+p,import.meta.url),"utf8");
+test("each library card has dedicated playback and download controls and compact inline meter",()=>{const h=read("recordings.html"),s=read("src/library-page.js");assert.doesNotMatch(h,/id="library-review"/);assert.match(s,/button\("Playback"/);assert.match(s,/download.textContent="Download"/);assert.match(s,/actions,player.row,partBox/);assert.match(s,/card.play.textContent="Stop Playback"/);assert.match(s,/active.row.hidden=true/);assert.match(s,/playbackTime\(offset\+audio.currentTime\)/);assert.match(s,/playbackPeak\(envelope,audio.currentTime\)/);});
