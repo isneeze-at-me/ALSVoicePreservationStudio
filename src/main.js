@@ -1,42 +1,54 @@
 import { inspectCapabilities } from "./capabilities.js";
 
-// Use textContent for dynamic labels; never interpret external data as HTML.
+// Only initialize controls present on the current page; no microphone or network access.
 const check = document.querySelector("#check");
-const summary = document.querySelector("#check-summary");
-const results = document.querySelector("#capabilities");
-check.addEventListener("click", () => {
-  try {
-    const features = inspectCapabilities(window);
-    const items = features.map(({label, available}) => {
-      const item = document.createElement("li");
-      item.textContent = label + ": " + (available ? "Available" : "Not detected");
-      return item;
-    });
-    results.replaceChildren(...items);
-    const missing = features.filter(feature => feature.required && !feature.available).length;
-    summary.textContent = missing
-      ? missing + " planned recording requirements were not detected. Try an updated browser over HTTPS."
-      : "Core browser APIs detected. Actual recording and storage have not been tested.";
-  } catch {
-    results.replaceChildren();
-    summary.textContent = "The browser prevented a capability check. Try another browser or review its privacy settings.";
-  }
-});
+if (check) {
+  const summary = document.querySelector("#check-summary");
+  const results = document.querySelector("#capabilities");
+  check.addEventListener("click", () => {
+    try {
+      const features = inspectCapabilities(window);
+      results.replaceChildren(...features.map(({label, available}) => {
+        const item = document.createElement("li");
+        item.textContent = label + ": " + (available ? "Available" : "Not detected");
+        return item;
+      }));
+      summary.textContent = features.some(f => f.required && !f.available)
+        ? "Some required features were not detected. See technical details."
+        : "Basic browser features detected. Recording still needs testing.";
+    } catch {
+      results.replaceChildren();
+      summary.textContent = "Device check unavailable. Try another browser.";
+    }
+  });
+}
 
-// Keep preview preferences in memory: no cookies or browser storage writes.
+// Store only enumerated appearance preferences, never personal or audio data.
+const key = "alsvoice-appearance-v1";
+const allowedSize = ["standard","large","extra"];
+const allowedContrast = ["standard","high"];
+let preference = {size:"standard",contrast:"standard"};
+try {
+  const saved = JSON.parse(localStorage.getItem(key) || "null");
+  if (saved && allowedSize.includes(saved.size) && allowedContrast.includes(saved.contrast)) preference = saved;
+} catch { /* Storage may be blocked; use defaults. */ }
+function applyAppearance() {
+  document.documentElement.dataset.size = preference.size;
+  document.documentElement.dataset.contrast = preference.contrast;
+}
+applyAppearance();
 const size = document.querySelector("#text-size");
 const contrast = document.querySelector("#contrast");
-const settingsStatus = document.querySelector("#settings-status");
-function applyAppearance() {
-  document.documentElement.dataset.size = size.value;
-  document.documentElement.dataset.contrast = contrast.value;
-  settingsStatus.textContent = "Appearance updated.";
+if (size && contrast) {
+  const status = document.querySelector("#settings-status");
+  size.value = preference.size; contrast.value = preference.contrast;
+  function save() {
+    preference = {size:size.value,contrast:contrast.value};
+    applyAppearance();
+    try { localStorage.setItem(key,JSON.stringify(preference)); status.textContent = "Appearance saved."; }
+    catch { status.textContent = "Appearance changed for this page only."; }
+  }
+  size.addEventListener("change",save);
+  contrast.addEventListener("change",save);
+  document.querySelector("#reset").addEventListener("click",()=>{size.value="standard";contrast.value="standard";save();});
 }
-size.addEventListener("change", applyAppearance);
-contrast.addEventListener("change", applyAppearance);
-document.querySelector("#reset").addEventListener("click", () => {
-  size.value = "standard";
-  contrast.value = "standard";
-  applyAppearance();
-  settingsStatus.textContent = "Default appearance restored.";
-});

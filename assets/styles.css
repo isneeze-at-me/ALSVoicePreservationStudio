@@ -66,3 +66,30 @@ select { max-width: 100%; }
   .primary { width: 100%; }
 }
 @media (forced-colors: active) { :focus-visible { outline-color: Highlight; } }
+
+/* Quiet, visual landing page. Decorative SVG icons are local and hidden from AT. */
+.compact-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap: .75rem; padding-block:1rem; }
+.studio-brand { display:flex; align-items:center; gap:.65rem; font-weight:750; text-decoration:none; color:var(--ink); min-height:48px; }
+.studio-brand svg { width:2rem; height:2rem; color:var(--accent); flex-shrink:0; }
+.compact-nav,.compact-footer nav { display:flex; flex-wrap:wrap; gap: .5rem 1rem; }
+.compact-nav a,.compact-footer a,.privacy-strip a,.simple-page > a:first-child { display:inline-flex; align-items:center; min-height:48px; }
+.welcome { display:grid; grid-template-columns: 1.4fr 1fr; align-items:center; gap:1rem; padding:clamp(2rem,5vw,4rem) 0 2rem; }
+.welcome h1 { font-size:clamp(2rem,5vw,3.4rem); }
+.hero-art { color:var(--accent); display:grid; place-items:center; }
+.hero-art svg { width:100%; max-width:320px; height:auto; }
+.action-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; }
+.action-card { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:.45rem; padding:1.5rem .75rem; min-height:180px; border:1px solid var(--line); border-radius:1rem; background:var(--surface); color:var(--ink); text-decoration:none; }
+.action-card:hover { outline:3px solid var(--accent); outline-offset:2px; }
+.action-card svg,.page-icon svg { width:3rem; height:3rem; color:var(--accent); }
+.action-card h2 { font-size:1.25rem; margin:0; }
+.action-card p { margin:0; color:var(--muted); }
+.privacy-strip { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.5rem .75rem; padding:1.5rem 0 .5rem; }
+.privacy-strip svg { width:1.8rem; height:1.8rem; color:var(--accent); }
+.preview-note { text-align:center; color:var(--muted); font-size:.85rem; }
+.compact-footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; font-size:.9rem; }
+.simple-page { max-width:46rem; padding:1.5rem 0 3rem; }
+.simple-page h1 { font-size:clamp(2rem,4vw,2.8rem); }
+.simple-page h2 { margin-top:1.5rem; }
+.page-icon { margin-top:1rem; }
+summary { cursor:pointer; min-height:48px; padding-block:.7rem; }
+@media(max-width:42rem) { .welcome { grid-template-columns:1fr; padding-top:2rem; } .hero-art svg { max-width:150px; } .action-grid { grid-template-columns:1fr; } .action-card { min-height:100px; display:grid; grid-template-columns:3rem 1fr; text-align:left; justify-items:start; padding:1rem; } .action-card svg { grid-row:span 2; } .action-card p { grid-column:2; } }
