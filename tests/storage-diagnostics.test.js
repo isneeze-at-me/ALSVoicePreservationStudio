@@ -1,0 +1,5 @@
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";
+import {CHECKS,syntheticPCM,sameBytes,runStorageDiagnostics} from "../public/src/storage-diagnostics.js";
+test("synthetic PCM data is deterministic and comparison detects corruption",()=>{const a=syntheticPCM(100),b=syntheticPCM(100);assert.equal(a.byteLength,200);assert.ok(sameBytes(a,b));new Uint8Array(b)[5]^=1;assert.equal(sameBytes(a,b),false);});
+test("unavailable browser never opens a database",async()=>{const results=new Map();await runStorageDiagnostics((key,state)=>results.set(key,state),{environment:{isSecureContext:false},open:()=>{throw Error("Must not open");}});assert.equal(results.get("browser"),"fail");assert.equal(results.get("cleanup"),"skip");assert.equal(results.size,CHECKS.length);});
+test("diagnostic screen is accessible and explicitly activated",()=>{const h=readFileSync(new URL("../public/storage-diagnostics.html",import.meta.url),"utf8");assert.match(h,/id="run-storage-tests"[^>]*type="button"/);assert.match(h,/id="storage-test-summary" role="status" aria-atomic="true"/);assert.match(h,/No microphone access is needed/);});

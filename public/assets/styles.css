@@ -304,3 +304,16 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 
 /* Ambient failures reuse the voice guidance card and illustration sizing. */
 .voice-failure-card[data-direction="noise"] .failure-noise { display:block; }
+
+/* Accessible storage diagnostics: stable full-width action and readable outcomes. */
+.diagnostic-run { width:100%;min-height:76px;font-size:1.2rem; }
+.diagnostic-run[aria-disabled="true"] { opacity:.8;cursor:default; }
+#storage-test-summary { margin-block:1rem; font-weight:650; }
+.diagnostic-list { list-style:none;padding:0;margin:1rem 0 1.5rem; }
+.diagnostic-row { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.3rem 1rem;padding:.9rem 1rem;border:1px solid var(--line);border-radius:.55rem;background:var(--surface);margin-bottom:.5rem; }
+.diagnostic-state { font-weight:650; color:var(--muted); }
+.diagnostic-state[data-state="pass"] { color:#18723f; }
+.diagnostic-state[data-state="fail"] { color:#bd3030; }
+.diagnostic-detail { grid-column:1/-1;margin:0;color:var(--muted);font-size:.92rem; }
+html[data-contrast="high"] .diagnostic-state[data-state="pass"],html[data-contrast="high"] .diagnostic-state[data-state="fail"] { color:var(--ink); }
+@media(max-width:26rem){.diagnostic-row{grid-template-columns:1fr;}.diagnostic-detail{grid-column:1;}}
