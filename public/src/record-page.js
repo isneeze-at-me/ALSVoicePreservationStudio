@@ -1,14 +1,16 @@
 import {createPCMRecorder} from "./pcm-recorder.js";
 import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js";
 import {recordingDuration} from "./recovery.js";
+import {createLastPlayback} from "./last-playback.js";
 const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),library=$("record-library");
 const segments=[...$("record-meter").children];
+const playback=createLastPlayback({audio:$("record-last-audio"),button:$("record-playback"),onError:message=>{if(!closed)status.textContent=message;}});
 let recorder=null,db=null,closed=false,busy=false,ready=false;
 const enabled=(el,on)=>el.setAttribute("aria-disabled",String(!on));
 const available=el=>el.getAttribute("aria-disabled")!=="true";
 function state(s,detail=""){
  const active=["starting","recording","paused","pausing","resuming","stopping"].includes(s);
- enabled(start,ready&&!active&&!busy);pause.textContent=["paused","resuming"].includes(s)?"Resume":"Pause";enabled(pause,["recording","paused"].includes(s)&&!busy);enabled(stop,["recording","paused"].includes(s));enabled(library,!active&&!busy);
+ enabled(start,ready&&!active&&!busy);pause.textContent=["paused","resuming"].includes(s)?"Resume":"Pause";enabled(pause,["recording","paused"].includes(s)&&!busy);enabled(stop,["recording","paused"].includes(s));enabled(library,!active&&!busy);playback.setAllowed(!active&&!busy&&!closed);
  title.readOnly=active;
  $("record-state").textContent=({starting:"Preparing microphone",recording:"Recording",paused:"Paused",pausing:"Pausing",resuming:"Resuming",stopping:"Saving",completed:"Saved",interrupted:"Interrupted",failed:"Not recording",idle:"Ready"})[s]||s;
  $("record-state").dataset.state=s;
@@ -24,7 +26,7 @@ function meter(peak){
 function clearSaveConfirmation(){const notice=$("record-save-confirmation");notice.hidden=true;notice.textContent="";}
 function showSaveConfirmation(m){const notice=$("record-save-confirmation");notice.hidden=false;notice.textContent="✓ Recording saved successfully — "+m.title+" ("+recordingDuration(m)+"). Available in My Recordings.";}
 async function checkStorage(){
- if(closed)return;ready=false;enabled(start,false);
+ if(closed)return;ready=false;enabled(start,false);playback.clear();
  try{
   if(!db)db=await openRecordingStore({onVersionChange:()=>{ready=false;recorder?.dispose();db=null;enabled(start,false);status.textContent="Storage changed. Reload this page.";}});
   if(closed){db.close();db=null;return;}
@@ -34,13 +36,14 @@ async function checkStorage(){
   if(lock){status.textContent=lock.live?"Another recording may still be active. Check recovery before recording.":"An interrupted recording needs recovery before starting.";return;}
   if(estimate.available!==null&&estimate.available<1024*1024){status.textContent="Not enough available local storage. Free space before recording.";return;}
   ready=true;status.textContent="Ready to record. Audio is saved automatically on this device.";
+  void playback.prepare(db);
  }catch(e){status.textContent=e?.message||"Local storage unavailable. Recording is disabled.";}
  finally{if(!closed)enabled(start,ready&&!busy);}
 }
 function defaultTitle(){return "Recording "+new Date().toLocaleString();}
 start.addEventListener("click",async()=>{
  if(!available(start)||busy||closed)return;
- clearSaveConfirmation();busy=true;ready=false;enabled(start,false);saved.textContent="00:00";meter(0);
+ clearSaveConfirmation();busy=true;playback.clear();ready=false;enabled(start,false);saved.textContent="00:00";meter(0);
  const current=createPCMRecorder({store:db,onState:({state:s,detail})=>{if(!closed&&recorder===current)state(s,detail);},onProgress:p=>{
   if(closed||recorder!==current)return;saved.textContent=recordingDuration(p.manifest);meter(p.peak);
   $("record-quality").textContent=p.clipped?"Clipping detected in the latest saved audio.":"Original audio saved locally.";
@@ -66,6 +69,6 @@ stop.addEventListener("click",async()=>{
  finally{if(!closed){const message=status.textContent;await checkStorage();busy=false;state(recorder.state);if(ready)status.textContent=message;}else busy=false;}
 });
 $("record-persist").addEventListener("click",async()=>{const result=await requestStoragePersistence();$("record-storage-status").textContent=result==="granted"?"Persistent storage granted. Still keep downloaded backups.":"Persistent storage not granted or unavailable. Keep downloaded backups.";});
-window.addEventListener("pagehide",()=>{closed=true;recorder?.dispose();db?.close();db=null;});
+window.addEventListener("pagehide",()=>{closed=true;playback.clear();recorder?.dispose();db?.close();db=null;});
 window.addEventListener("pageshow",e=>{if(e.persisted){clearSaveConfirmation();closed=false;busy=false;recorder=null;state("idle");void checkStorage();}});
 state("idle");void checkStorage();

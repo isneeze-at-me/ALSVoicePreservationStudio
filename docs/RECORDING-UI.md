@@ -6,3 +6,5 @@ Removed redundant Back to home link on the recording page; header navigation rem
 A persistent visible and screen-reader-announced confirmation appears only after a nonempty recording is finalized in IndexedDB. Confirmation remains until the next recording or page navigation; it does not imply a downloaded backup.
 
 Removed Cancel Setup and inline review. My Recordings occupies the former Cancel Setup position and is disabled during capture and saving to prevent accidental interruption. Setup timeout remains in the capture engine.
+
+Quick Playback shares the secondary row with My Recordings. It prepares the newest nonempty finalized original recording by updatedAt, including recovered recordings, on page load and after saving. Playback is user-initiated, changes to Stop Playback while playing, resets when stopped or finished, and is blocked during recording. Recording start and navigation revoke the prior preview URL. For recordings exceeding the 64 MiB single-WAV budget, use My Recordings part playback. No inline review or automatic download.
