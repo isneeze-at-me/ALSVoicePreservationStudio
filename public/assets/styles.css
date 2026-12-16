@@ -232,10 +232,6 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 /* Test transitions align the live data/results, not the bottom action button. */
 #quality-active,#quality-result { scroll-margin-block-start: 1rem; }
 
-.noise-option { display:grid;gap:.8rem;padding:1rem;border:1px solid var(--line);border-radius:.8rem; }
-.noise-toggle { display:flex;align-items:center;gap:1rem;min-height:76px;padding:1rem;border:2px solid var(--line);border-radius:.7rem;cursor:pointer;font-weight:700; }
-.noise-toggle input { width:2rem;height:2rem;flex:none;accent-color:var(--accent); }
-.noise-toggle:focus-within { outline:3px solid var(--focus);outline-offset:3px; }
 
 /* Voice prompt remains visible throughout capture; no required reading pace. */
 .voice-prep { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:1rem;align-items:center; }

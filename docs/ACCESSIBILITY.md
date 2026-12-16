@@ -26,3 +26,5 @@ Gentle Noise Reduction is one native checkbox switch, Off by default, with visib
 Voice level test reading prompt remains visible while recording; up to 20 seconds with early Finish Test, Cancel and skip. No mandatory phrase, pace or score. Result graph has equivalent table and text, focus returns to results after Finish. Verify on physical devices.
 
 Voice check now allows 40 seconds, early finish and automatic digital gain estimation. No instruction to speak louder; physical adjustments are fallback only. Live gain estimate is visually updated without repeated announcements; final gain result visible. Verify screen reader and eye-gaze operation.
+
+The ambient results noise reduction switch and associated status are removed. Setup remains focused on test results; future post-production will provide the sole optional enhancement control.

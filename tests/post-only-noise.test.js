@@ -1,0 +1,4 @@
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";
+import {clearNoiseProfile,loadNoiseProfile} from "../public/src/noise-preference.js";
+test("setup does not expose noise reduction switch or apply enhancement",()=>{const html=readFileSync(new URL("../public/guide-step-2-ambient.html",import.meta.url),"utf8");const js=readFileSync(new URL("../public/src/comfort-guide.js",import.meta.url),"utf8");assert.doesNotMatch(html,/noise-reduction-toggle|noise-profile-status/);assert.doesNotMatch(js,/enhanceMono|noiseToggle/);assert.match(js,/saveNoiseProfile\(sessionStorage,profile\)/);});
+test("legacy preference is not read as new calibration and is cleared on retest",()=>{const m=new Map([["alsvoice-gentle-noise-v1","{}"]]);const storage={getItem:k=>m.get(k),removeItem:k=>m.delete(k)};assert.equal(loadNoiseProfile(storage),null);assert.equal(clearNoiseProfile(storage),true);assert.equal(m.size,0);});
