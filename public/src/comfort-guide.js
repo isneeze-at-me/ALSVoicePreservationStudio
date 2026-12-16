@@ -61,7 +61,6 @@ function voiceGraph(result){
  for(const v of [0,-20,-40,-60,-80,-90]){
   children.push(node("line",{x1:62,x2:610,y1:y(v),y2:y(v),class:"graph-grid"}),node("text",{x:52,y:y(v)+5,"text-anchor":"end"},v));
  }
- children.push(node("line",{x1:62,x2:610,y1:y(VOICE_CLIP),y2:y(VOICE_CLIP),class:"graph-limit"}),node("text",{x:605,y:14,"text-anchor":"end",class:"graph-limit-label"},"Near clipping: -1 dBFS"));
  children.push(node("text",{x:605,y:y(VOICE_LOW)-5,"text-anchor":"end"},"Suggested peak range: -24 to -6"));
  let path="",previous=false;
  result.levels.forEach((v,i)=>{if(v===null){previous=false;return;}path+=(previous?" L":" M")+x(i+.5)+" "+y(v);previous=true;children.push(node("circle",{cx:x(i+.5),cy:y(v),r:3,class:"graph-dot"}));});

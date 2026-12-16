@@ -101,3 +101,5 @@ Ambient display refinement: legend labels Quiet, Elevated and Loud with colored 
 Ambient visual zones updated: Quiet below -40 dBFS (green), Elevated from -40 inclusive to below -30 (yellow), Loud from -30 inclusive (red). Segmented meter and legend share colors; pass criterion remains -35 dBFS inclusive independently. Results line graph unchanged.
 
 Voice live meter matches ambient 18-square layout, with yellow below -24, green -24 through -6 inclusive, red above -6 dBFS; near-clipping warning remains -1 dBFS. Legend uses Too quiet, In range, Too loud. Partial threshold blocks use measured level for active block color. Results line graph, gain calibration and duration unchanged. Browser visual verification pending.
+
+Voice results graph no longer displays the near-clipping dashed reference line or its label. The suggested peak range, measured trace and actual clipping detection remain unchanged.
