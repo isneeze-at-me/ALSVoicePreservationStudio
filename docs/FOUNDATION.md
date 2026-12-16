@@ -105,3 +105,5 @@ Voice live meter matches ambient 18-square layout, with yellow below -24, green 
 Voice results graph no longer displays the near-clipping dashed reference line or its label. The suggested peak range, measured trace and actual clipping detection remain unchanged.
 
 Explicitly hide native backing meter on both test pages to prevent ID-based styling overriding visually-hidden sizing; share identical square grid rules for both visual meters. Live rendering verification pending.
+
+Simplified both test result screens to Pass or Fail, line graph and navigation controls. Removed displayed numeric summaries, tables, detailed measurement disclosures and gain result text from these screens; calibration and pass criteria unchanged. Live status announces verdict without duplicate visible text. Privacy page retains calibration disclosure. Browser verification pending.

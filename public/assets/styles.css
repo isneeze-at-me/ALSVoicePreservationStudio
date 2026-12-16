@@ -282,3 +282,9 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 #quality-meter[hidden] { display:none !important; }
 #ambient-segments.ambient-segments,#voice-segments.ambient-segments { display:grid;grid-template-columns:repeat(18,minmax(0,1fr));gap:clamp(2px,.6vw,6px);align-items:start; }
 #ambient-segments > span,#voice-segments > span { display:block;box-sizing:border-box;width:100%;height:auto;aspect-ratio:1;max-width:34px;max-height:34px;min-width:0;justify-self:center; }
+
+/* Results show one clear verdict and the graph, with normal navigation. */
+.quality-verdict { font-size:1.65rem;font-weight:750;margin:.25rem 0; }
+.quality-verdict[data-result="pass"] { color:#22834e; }
+.quality-verdict[data-result="fail"] { color:#bd3030; }
+@media(forced-colors:active){.quality-verdict[data-result]{color:CanvasText;}}

@@ -51,7 +51,6 @@ function graph(result){
   for(let i=0;i<=10;i+=2)children.push(node("text",{x:Math.min(x(i),610),y:270,"text-anchor":"middle"},i+"s"));
   children.push(node("text",{x:12,y:16},"dBFS"));
   svg.replaceChildren(...children);
-  $("quality-table-body").replaceChildren(...result.levels.map((v,i)=>{const tr=document.createElement("tr"),a=document.createElement("th"),b=document.createElement("td");a.scope="row";a.textContent=String(i+1);b.textContent=v.toFixed(1);tr.append(a,b);return tr;}));
 }
 function voiceGraph(result){
  const svg=$("voice-graph"),ns="http://www.w3.org/2000/svg";
@@ -68,7 +67,6 @@ function voiceGraph(result){
  const step=Math.max(1,Math.ceil(n/5));for(let i=0;i<n;i+=step)children.push(node("text",{x:x(i),y:270,"text-anchor":"middle"},i+"s"));
  children.push(node("text",{x:610,y:270,"text-anchor":"end"},n+"s"),node("text",{x:12,y:16},"dBFS"));
  svg.replaceChildren(...children);
- $("voice-table-body").replaceChildren(...result.levels.map((v,i)=>{const tr=document.createElement("tr"),a=document.createElement("th"),b=document.createElement("td");a.scope="row";a.textContent=String(i+1);b.textContent=v===null?"Not measured":v.toFixed(1);tr.append(a,b);return tr;}));
 }
 function finish(job,message,complete=false){
   if(active!==job)return;
@@ -93,38 +91,28 @@ function finish(job,message,complete=false){
   $("quality-result").hidden=false;
   if(ambient){
     graph(result);
-    $("quality-verdict").textContent=result.pass?"Good results — Ambient noise test passed.":result.uncertain?"Unable to confirm microphone signal.":"Ambient noise test did not pass.";
-    $("quality-summary").textContent="Evaluated the quietest continuous 10 seconds ("+result.start.toFixed(1)+"–"+result.end.toFixed(1)+" seconds of the 15-second test). Maximum measured level: "+result.max.toFixed(1)+" dBFS. Maximum allowed: "+AMBIENT_LIMIT+" dBFS.";
-    $("quality-feedback").textContent=result.pass?"Your quietest continuous 10 seconds stayed within the target. Continue to the microphone level test.":result.uncertain?"The input may be muted or suppressed. Check your microphone and repeat the test.":"Reduce avoidable background noise and try again. Never turn off necessary medical equipment.";
+    $("quality-verdict").textContent=result.pass?"Pass":"Fail";
+    $("quality-verdict").dataset.result=result.pass?"pass":"fail";
     $("quality-next").hidden=!result.pass;
     $("quality-override").hidden=result.pass;
-    $("quality-details").textContent="The graph shows only the selected continuous 10 seconds, with time measured from the beginning of that interval. The interval with the lowest maximum measured level is selected; ties use average linear signal energy. Brief sounds between samples may be missed.";
     repeat.classList.toggle("primary",!result.pass);
   }else{
     voiceGraph(result);
     let saved=false;
     if(calibration.status==="good")try{saved=saveGain(sessionStorage,job.deviceId,job.sampleRate,calibration);}catch{}
-    $("voice-gain-result").textContent=calibration.status==="good"?(saved?"Automatic recording gain calibrated: ":"Calculated recording gain (not saved; microphone identity or storage unavailable): ")+(calibration.gainDb>=0?"+":"")+calibration.gainDb.toFixed(1)+" dB. Estimated upper voice peak after gain: "+calibration.adjusted.toFixed(1)+" dBFS.":"Automatic gain could not establish a suitable level.";
     $("voice-gain-status").textContent="";
-    const messages={
-      overload:["Possible clipping or overload.","The original microphone signal is near clipping. Software cannot undo input overload. Ask someone to lower the device input gain, or move the microphone farther away if gain cannot be reduced. Repeat the ambient test after changing input gain or placement."],
-      uncertain:["Not enough clear signal to assess the level.","Check that the microphone is working, then repeat with a few comfortable words if you wish."],
-      quiet:["The captured signal is quiet.","Automatic recording gain reached its useful limit or would leave too little headroom. If possible, ask someone to raise device input gain; move the microphone closer only if needed. Repeat the ambient test after changes. Do not speak louder or strain."],
-      high:["The signal has limited headroom.","Automatic gain could not leave sufficient headroom. Ask someone to reduce device input gain, or move the microphone farther away if needed."],
-      good:["Good results — microphone level looks suitable.","Automatic fixed recording gain can bring the measured signal into range. Keep the same microphone placement."]
-    };
-    const [verdict,tip]=messages[calibration.status];
-    $("quality-verdict").textContent=verdict;
-    $("quality-summary").textContent="Maximum sampled peak: "+result.peak.toFixed(1)+" dBFS."+(result.typical===null?"":" Upper typical non-silent peak: "+result.typical.toFixed(1)+" dBFS.");
-    $("quality-tips").replaceChildren(...[tip,"You can continue regardless of the result. Your natural voice is what matters."].map(t=>{const li=document.createElement("li");li.textContent=t;return li;}));
-    $("quality-details").textContent="Sampled peak target: -24 to -6 dBFS; near-clipping warning at -1 dBFS. Near-full-scale samples observed: "+(result.clipped?"yes":"no")+". The graph shows raw input peaks; the gain estimate is digital, not operating-system input volume. The typical peak excludes very low-level frames, not verified silence or background noise.";
+    const passed=calibration.status==="good";
+    $("quality-verdict").textContent=passed?"Pass":"Fail";
+    $("quality-verdict").dataset.result=passed?"pass":"fail";
     repeat.classList.toggle("primary",calibration.status!=="good"||!saved);
   }
-  status.textContent=$("quality-verdict").textContent+" "+$("quality-summary").textContent;
+  status.textContent=$("quality-verdict").textContent;
+  status.classList.add("sr-only");
   if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===doneButton||focused===document.body))showPanel($("quality-result"),$("quality-result-title"));
 }
 async function start(){
   if(active||document.visibilityState==="hidden")return;
+  status.classList.remove("sr-only");
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!Audio||!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){status.textContent="Sound checks are unavailable in this browser. Return to Step 1 or skip this test.";return;}
   if(ambient)forgetProfile();
@@ -134,7 +122,7 @@ async function start(){
   $("quality-result").hidden=true;$("quality-instructions").hidden=true;$("quality-active").hidden=false;
   $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-90;segmentedMeter(-90);
   $("quality-live").textContent="Waiting for microphone access.";status.textContent="Allow microphone access if asked. Cancel at any time.";
-  if(doneButton){doneButton.disabled=true;$("voice-gain-status").textContent="Listening for enough natural speech to calibrate.";$("voice-gain-result").textContent="";}
+  if(doneButton){doneButton.disabled=true;$("voice-gain-status").textContent="Listening for enough natural speech to calibrate.";}
   showPanel($("quality-active"),stopButton);
   job.setupLimit=setTimeout(()=>finish(job,"Microphone setup timed out. Try again."),30000);
   try{
