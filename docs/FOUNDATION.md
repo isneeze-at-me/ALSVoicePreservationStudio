@@ -97,3 +97,5 @@ Fix malformed noise-preference module import introduced during post-production-o
 Ambient visualization: green below -40, yellow -40 through -35 inclusive, red above -35 dBFS. Pass remains <= -35; meter uses 18 five-dB square segments and graph uses matching square markers. Numeric readout and table retained. Browser visual verification pending.
 
 Ambient display refinement: legend labels Quiet, Elevated and Loud with colored swatches; live segmented square meter retained. Results restored to connected line graph with small circular points and unchanged threshold line. Thresholds and test evaluation unchanged.
+
+Ambient visual zones updated: Quiet below -40 dBFS (green), Elevated from -40 inclusive to below -30 (yellow), Loud from -30 inclusive (red). Segmented meter and legend share colors; pass criterion remains -35 dBFS inclusive independently. Results line graph unchanged.

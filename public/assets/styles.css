@@ -265,3 +265,7 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 #ambient-segments ~ .quality-zones span:nth-child(2)::before { background:#b58200; }
 #ambient-segments ~ .quality-zones span:nth-child(3)::before { background:#bd3030; }
 @media(forced-colors:active){.ambient-segments span.lit{background:Highlight;}.ambient-point{fill:CanvasText;}}
+
+/* Use the same distinct yellow and red for active ambient blocks and legend. */
+.ambient-segments span.lit[data-zone="yellow"],#ambient-segments ~ .quality-zones span:nth-child(2)::before { background:#e3b308; }
+.ambient-segments span.lit[data-zone="red"],#ambient-segments ~ .quality-zones span:nth-child(3)::before { background:#d32f2f; }

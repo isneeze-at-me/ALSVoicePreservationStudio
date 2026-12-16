@@ -1,14 +1,14 @@
 import {calibrateGain,clearGain,saveGain} from "./voice-gain.js";
 import {noisePower,buildProfile} from "./noise-reduction.js";
 import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js?v=post-only";
-import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult,ambientZone} from "./audio-quality.js?v=ambient-zones";
+import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult,ambientZone} from "./audio-quality.js?v=ambient-zones-2";
 import {stopStream,permissionMessage} from "./microphone-selection.js";
 const $=id=>document.getElementById(id);
 const ambient=Boolean($("quality-graph"));
 const durationSeconds=ambient?AMBIENT_SECONDS:VOICE_SECONDS;
 const doneButton=$("quality-done");
 const segments=ambient?Array.from($("ambient-segments").children):[];
-function ambientMeter(level){segments.forEach((el,i)=>{const upper=-90+(i+1)*5;el.dataset.zone=ambientZone(upper-.001);if(upper-5>=AMBIENT_LIMIT)el.dataset.zone="red";el.classList.toggle("lit",level>upper-5);});}
+function ambientMeter(level){segments.forEach((el,i)=>{const upper=-90+(i+1)*5;el.dataset.zone=ambientZone(upper-.001);el.classList.toggle("lit",level>upper-5);});}
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
 let active=null;
 function forgetProfile(){try{clearNoiseProfile(sessionStorage);}catch{}}

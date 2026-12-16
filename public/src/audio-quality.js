@@ -102,4 +102,4 @@ export function voiceResult(points){
 }
 
 // Visual zones are independent of the inclusive -35 dBFS passing criterion.
-export function ambientZone(level){return level<-40?"green":level<=AMBIENT_LIMIT?"yellow":"red";}
+export function ambientZone(level){return level<-40?"green":level<-30?"yellow":"red";}
