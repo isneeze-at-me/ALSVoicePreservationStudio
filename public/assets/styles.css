@@ -301,3 +301,6 @@ button:focus-visible, .button:focus-visible, a:focus-visible, select:focus-visib
 
 /* Verdict is part of the result heading, not a separate row. */
 #quality-result-title #quality-verdict { display:inline; font-size:inherit; font-weight:inherit; margin:0 0 0 .35em; white-space:nowrap; }
+
+/* Ambient failures reuse the voice guidance card and illustration sizing. */
+.voice-failure-card[data-direction="noise"] .failure-noise { display:block; }

@@ -123,3 +123,5 @@ Failed voice results require returning to ambient testing: hide repeat voice, ne
 Voice result volume percentages now use original amplitude = 100%, rather than percent increase; maximum displays 100% when no boost permitted. Actual boost remains hidden unless positive gain is applied. Failed voice instructions appear in a highlighted responsive card with directional microphone illustrations or microphone check icon. Gain computation and navigation unchanged. Live visual verification pending.
 
 Ambient and microphone result headings now include the color-coded Pass or Fail inline with the title. Heading focus, verdict updates and live announcement remain intact. Narrow layouts may wrap naturally. Live visual verification pending.
+
+Ambient failed results now use the same highlighted illustrated card as voice failures. High noise offers practical noise reduction and listening suggestions, with necessary medical equipment kept running. Uncertain signals instead show microphone check guidance. The card is hidden on pass. Screen reader announcement includes the advice; test thresholds, playback and navigation are unchanged. Live visual verification pending.

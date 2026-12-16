@@ -31,6 +31,15 @@ function clearPreview(){
  if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;
  playButton.disabled=true;playButton.textContent="Play Test Recording";playbackStatus.textContent="";
 }
+function showAmbientFailureAdvice(result){
+ const card=$("ambient-failure-card");
+ card.hidden=result.pass;
+ card.dataset.direction=result.uncertain?"check":"noise";
+ $("ambient-failure-title").textContent=result.uncertain?"Check your microphone":"Reduce background noise";
+ $("ambient-failure-advice").textContent=result.pass?"":result.uncertain?
+ "Check that your microphone is connected and not muted. Then repeat the test.":
+ "Listen to the test recording to identify background noise. Turn down the TV or music, pause nearby conversations, and close windows or doors if needed. Keep necessary medical equipment running. Then repeat the test.";
+}
 function showVoiceFailureAdvice(calibration){
  const advice=$("voice-failure-advice"),message=voiceFailureAdvice(calibration.status);
  advice.textContent=message;advice.hidden=!message;
@@ -178,6 +187,7 @@ function finish(job,message,complete=false){
   $("quality-result").hidden=false;
   if(ambient){
     graph(result);
+    showAmbientFailureAdvice(result);
     $("quality-verdict").textContent=result.pass?"Pass":"Fail";
     $("quality-verdict").dataset.result=result.pass?"pass":"fail";
     $("quality-next").hidden=!result.pass;
@@ -195,7 +205,8 @@ function finish(job,message,complete=false){
     showVoiceFailureAdvice(calibration);
     repeat.classList.toggle("primary",calibration.status!=="good"||!saved);
   }
-  status.textContent=$("quality-verdict").textContent;
+  const failureAdvice=ambient?$("ambient-failure-card"):$("voice-failure-card");
+  status.textContent=$("quality-verdict").textContent+(failureAdvice.hidden?"":" "+$(ambient?"ambient-failure-advice":"voice-failure-advice").textContent);
   status.classList.add("sr-only");
   if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===doneButton||focused===document.body))showPanel($("quality-result"),$("quality-result-title"));
 }
