@@ -27,3 +27,17 @@ test("reduced playback gain must meet same active second criterion",()=>{
 });
 
 test("failed voice placement guidance is directional",()=>{assert.match(voiceFailureAdvice("quiet"),/closer/);assert.match(voiceFailureAdvice("high"),/farther/);assert.match(voiceFailureAdvice("overload"),/farther/);assert.match(voiceFailureAdvice("uncertain"),/Check/);assert.equal(voiceFailureAdvice("good"),"");});
+
+test("two brief dips among forty seconds pass without extra gain",()=>{
+ const p=Array.from({length:800},(_,i)=>({time:i/20,peak:[6,13].includes(Math.floor(i/20))?-34:-20,level:[6,13].includes(Math.floor(i/20))?-44:-30}));
+ const c=calibrateGain(p,7);assert.equal(c.status,"good");assert.equal(c.gainDb,7);
+ assert.equal(voiceRangeStatus(c,0),"good");
+});
+test("allow exactly four of forty quiet seconds, not five",()=>{
+ const make=n=>Array.from({length:800},(_,i)=>({time:i/20,peak:Math.floor(i/20)<n?-30:-16,level:Math.floor(i/20)<n?-40:-26}));
+ assert.equal(calibrateGain(make(4),0).status,"good");
+ assert.equal(calibrateGain(make(5),0).status,"quiet");
+});
+test("pause tolerance never overrides clipping",()=>{
+ const p=points(-20,800);p[5].peak=-.5;assert.equal(calibrateGain(p,7).status,"overload");
+});

@@ -4,12 +4,13 @@
  */
 export const MAX_BOOST=18, MAX_CUT=-24, TARGET=-12, PEAK_CEILING=-6;
 export const MIN_FRAMES=40;
-// Judge the same one-second peak values shown in the results graph.
- // Exclude very low-level seconds (likely pauses), not quiet speech-like peaks.
+// Judge one-second peaks shown in the graph. Allow up to 10% quiet active
+// seconds for natural pauses; never tolerate overload or excessive peaks.
+export const MIN_IN_RANGE_FRACTION=0.9;
 export function voiceRangeStatus(calibration,gainDb=calibration.gainDb){
  if(calibration.typical===null)return calibration.status;
  if(calibration.peak+gainDb>PEAK_CEILING+1e-6)return "high";
- return calibration.lowestActivePeak+gainDb<-24-1e-6?"quiet":"good";
+ return calibration.requiredActivePeak+gainDb<-24-1e-6?"quiet":"good";
 }
 export function calibrateGain(points,maxBoost=0){
  const limit=Number.isFinite(maxBoost)?Math.max(0,Math.min(MAX_BOOST,maxBoost)):0;
@@ -24,12 +25,14 @@ export function calibrateGain(points,maxBoost=0){
  const typical=sorted[Math.floor((sorted.length-1)*.9)];
  const seconds=new Map();
  for(const p of data){if(!Number.isFinite(p.time))continue;const second=Math.floor(p.time);seconds.set(second,Math.max(seconds.get(second)??-90,p.peak));}
- const activePeaks=[...seconds.values()].filter(v=>v>-65);
- const lowestActivePeak=Math.min(...activePeaks);
- const desired=Math.max(TARGET-typical,-24-lowestActivePeak);
+ const activePeaks=[...seconds.values()].filter(v=>v>-65).sort((a,b)=>a-b);
+ // At most floor(10% of active seconds) may be below the lower bound.
+ const allowedQuiet=activePeaks.length-Math.ceil(activePeaks.length*MIN_IN_RANGE_FRACTION);
+ const requiredActivePeak=activePeaks[allowedQuiet];
+ const desired=Math.max(TARGET-typical,-24-requiredActivePeak);
  const gainDb=Math.max(MAX_CUT,Math.min(limit,desired,PEAK_CEILING-peak));
  const adjusted=typical+gainDb;
- const calibration={gainDb,peak,typical,adjusted,lowestActivePeak};
+ const calibration={gainDb,peak,typical,adjusted,requiredActivePeak};
  return {...calibration,status:voiceRangeStatus(calibration)};
 }
 const KEY="alsvoice-recording-gain-v1";
