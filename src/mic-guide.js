@@ -30,7 +30,9 @@ function render() {
     button.dataset.deviceId = device.deviceId; button.disabled = busy;
     const chosen = selected === device.deviceId && ready();
     button.setAttribute("aria-pressed",String(chosen));
+    // Separate the device name from the selection badge so long names wrap cleanly.
     const name = document.createElement("span");
+    name.className = "mic-name";
     name.textContent = device.label || "Microphone " + (index+1);
     button.append(name);
     if (chosen) {
