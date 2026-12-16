@@ -24,3 +24,14 @@ export function permissionMessage(error) {
     default: return "Could not access your microphone. Check your browser settings and try again.";
   }
 }
+
+/** Reserved UI key, never passed as a hardware deviceId constraint. */
+export const SYSTEM_MIC = "alsvoice:system-input";
+/** A live default stream is usable even if the browser conceals its device ID. */
+export function visibleInputs(devices, track) {
+  const inputs = audioInputs(devices);
+  if (track && !activeInput(inputs, track.getSettings?.() || {}, track.label)) {
+    return [{kind:"audioinput",deviceId:SYSTEM_MIC,label:track.label || "Current system microphone"},...inputs];
+  }
+  return inputs;
+}

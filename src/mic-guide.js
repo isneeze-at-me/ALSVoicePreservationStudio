@@ -1,153 +1,155 @@
-import { audioInputs, activeInput, stopStream, permissionMessage } from "./microphone-selection.js";
+import { audioInputs, activeInput, stopStream, permissionMessage, visibleInputs, SYSTEM_MIC } from "./microphone-selection.js";
 
-// Keep the permission-check stream open only on this step, so removal/revocation
-// can disable Next. Never consume samples, encode audio or send data.
+// Only acquire access during this guide step; never consume audio samples.
+// A system-managed input remains usable even when mobile browsers hide device IDs.
 const media = navigator.mediaDevices;
 const status = document.querySelector("#mic-status");
 const list = document.querySelector("#mic-list");
 const refresh = document.querySelector("#mic-refresh");
+const allow = document.querySelector("#mic-allow");
 const next = document.querySelector("#mic-next");
-let stream = null;
-let selected = null;
-let devices = [];
-let generation = 0;
-let busy = false;
-let leaving = false;
 const selectionKey = "alsvoice-selected-mic-v1";
-
+let stream = null, selected = null, devices = [], generation = 0, busy = false, leaving = false;
+let permission = null, pendingRefresh = false;
+const trackNow = () => stream?.getAudioTracks()[0];
 function ready() {
-  return Boolean(selected && stream?.getAudioTracks().some(t => t.readyState === "live" && !t.muted));
+  const track = trackNow();
+  return Boolean(selected && track?.readyState === "live" && !track.muted && document.visibilityState !== "hidden" && permission?.state !== "denied");
 }
 function invalidate() {
   next.disabled = true;
   selected = null;
-  stopStream(stream);
-  stream = null;
-  try { sessionStorage.removeItem(selectionKey); } catch { /* Storage may be unavailable. */ }
+  const old = stream; stream = null; stopStream(old);
+  try { sessionStorage.removeItem(selectionKey); } catch { /* Private browsing may block storage. */ }
 }
 function render() {
-  // Preserve keyboard focus when possible after a list update.
   const focusedId = document.activeElement?.dataset?.deviceId;
-  list.replaceChildren(...devices.map((device, index) => {
+  list.replaceChildren(...devices.map((device,index) => {
     const button = document.createElement("button");
-    button.type = "button";
-    button.className = "mic-device";
-    button.dataset.deviceId = device.deviceId;
-    button.disabled = busy;
-    const isSelected = selected === device.deviceId && ready();
-    button.setAttribute("aria-pressed", String(isSelected));
+    button.type = "button"; button.className = "mic-device";
+    button.dataset.deviceId = device.deviceId; button.disabled = busy;
+    const chosen = selected === device.deviceId && ready();
+    button.setAttribute("aria-pressed",String(chosen));
     const name = document.createElement("span");
-    name.textContent = device.label || "Microphone " + (index + 1);
+    name.textContent = device.label || "Microphone " + (index+1);
     button.append(name);
-    if (isSelected) {
+    if (chosen) {
       const tag = document.createElement("span");
-      tag.className = "mic-selected";
-      tag.textContent = "✓ Selected";
-      button.append(tag);
+      tag.className = "mic-selected"; tag.textContent = "✓ Selected"; button.append(tag);
     }
-    button.addEventListener("click", () => openMicrophone(device.deviceId));
+    button.addEventListener("click",()=>openMicrophone(device.deviceId));
     return button;
   }));
   next.disabled = busy || !ready();
+  allow.hidden = ready();
+  allow.disabled = busy;
   refresh.disabled = busy;
-  if (focusedId) Array.from(list.children).find(b => b.dataset.deviceId === focusedId && !b.disabled)?.focus();
+  if (focusedId) Array.from(list.children).find(b=>b.dataset.deviceId===focusedId && !b.disabled)?.focus();
+}
+async function enumerate() {
+  // Enumeration may be blocked, incomplete, or absent despite working capture.
+  try { return await media.enumerateDevices?.() || []; } catch { return []; }
+}
+function syncTrack(track) {
+  if (trackNow() !== track) return;
+  if (track.readyState !== "live") {
+    invalidate(); status.textContent = "Microphone disconnected. Choose a microphone or try again.";
+  } else status.textContent = ready() ? "Microphone ready." : "Microphone temporarily unavailable. Try again if needed.";
+  render();
 }
 async function openMicrophone(id = null) {
+  if (busy || leaving) return;
   const token = ++generation;
-  busy = true;
-  invalidate();
-  status.textContent = "Checking microphone access…";
+  busy = true; invalidate(); status.textContent = "Allow microphone access if your browser asks.";
   render();
-  let candidate = null;
+  let candidate;
   try {
-    // exact prevents silently switching to another microphone on selection failure.
-    candidate = await media.getUserMedia({audio: id ? {deviceId:{exact:id}} : true, video:false});
+    // Do not await anything before getUserMedia: mobile browsers may require a user gesture.
+    const exact = id && id !== SYSTEM_MIC;
+    candidate = await media.getUserMedia({audio:exact ? {deviceId:{exact:id}} : true,video:false});
     if (leaving || token !== generation) return;
     const track = candidate.getAudioTracks()[0];
-    if (!track || track.readyState !== "live") throw new Error("No live microphone track");
-    devices = audioInputs(await media.enumerateDevices());
+    if (!track || track.readyState !== "live") throw new Error("No live track");
+    const found = await enumerate();
     if (leaving || token !== generation) return;
-    const match = activeInput(devices, track.getSettings(), track.label);
-    // A successful exact constraint also verifies the selected ID if settings omit it.
-    const verified = match?.deviceId || (id && devices.some(d => d.deviceId === id) ? id : null);
-    if (!verified) {
-      status.textContent = devices.length ? "Choose a microphone from the list." : "No selectable microphone found. Refresh to try again.";
-      return;
+    const settings = track.getSettings?.() || {};
+    const match = activeInput(found,settings,track.label);
+    if (exact && settings.deviceId && settings.deviceId !== id && id !== "default" && id !== "communications") {
+      throw Object.assign(new Error("Different microphone opened"),{name:"OverconstrainedError"});
     }
-    stream = candidate;
-    candidate = null;
-    selected = verified;
-    function updateAvailability() {
-      if (stream?.getAudioTracks()[0] !== track) return;
-      if (track.readyState !== "live") {
-        invalidate();
-        status.textContent = "Microphone disconnected. Refresh or choose another microphone.";
-      } else {
-        status.textContent = ready() ? "Microphone ready." : "Microphone temporarily unavailable.";
-      }
-      render();
-    }
-    track.addEventListener("ended", updateAvailability);
-    track.addEventListener("mute", updateAvailability);
-    track.addEventListener("unmute", updateAvailability);
+    devices = visibleInputs(found,track);
+    // Successful exact access is authoritative when enumeration is incomplete.
+    selected = exact ? id : match?.deviceId || SYSTEM_MIC;
+    if (!devices.some(d=>d.deviceId===selected)) devices.unshift({kind:"audioinput",deviceId:selected,label:track.label || "Selected microphone"});
+    stream = candidate; candidate = null;
+    for (const event of ["ended","mute","unmute"]) track.addEventListener(event,()=>syncTrack(track));
     status.textContent = ready() ? "Microphone ready." : "Microphone temporarily unavailable.";
   } catch(error) {
     if (leaving || token !== generation) return;
     status.textContent = permissionMessage(error);
-    try { devices = audioInputs(await media.enumerateDevices()); } catch { devices = []; }
+    devices = audioInputs(await enumerate());
   } finally {
     stopStream(candidate);
-    if (token === generation && !leaving) { busy = false; render(); }
-  }
-}
-async function refreshDevices() {
-  if (busy || leaving) return;
-  // Refresh attempts the current selection first, otherwise the OS/browser default.
-  await openMicrophone(selected);
-}
-async function onDeviceChange() {
-  if (busy || leaving) return;
-  try {
-    devices = audioInputs(await media.enumerateDevices());
-    if (leaving || busy) return;
-    if (selected && !devices.some(d => d.deviceId === selected)) {
-      invalidate();
-      status.textContent = "Microphone disconnected. Choose another microphone.";
+    if (!leaving && token===generation) {
+      busy=false; render();
+      if (pendingRefresh) { pendingRefresh=false; void refreshList(); }
     }
-    render();
-  } catch {
-    invalidate();
-    status.textContent = "Could not refresh microphones. Try again.";
-    render();
   }
+}
+async function refreshList() {
+  if (leaving) return;
+  if (busy) { pendingRefresh=true; return; }
+  const token = generation;
+  const found = await enumerate();
+  if (leaving || busy || token!==generation) return;
+  const track=trackNow();
+  // For explicit inputs, disappearance from a nonempty list is meaningful.
+  // Empty lists on restricted browsers are not proof of removal.
+  if (selected && selected!==SYSTEM_MIC && found.some(d=>d.kind==="audioinput" && d.deviceId) &&
+      !audioInputs(found).some(d=>d.deviceId===selected)) {
+    invalidate(); status.textContent="Microphone list changed. Choose your microphone again.";
+  }
+  devices=visibleInputs(found,trackNow());
+  if (ready() && !devices.some(d=>d.deviceId===selected)) devices.unshift({kind:"audioinput",deviceId:selected,label:track?.label || "Current microphone"});
+  render();
 }
 function release() {
-  leaving = true;
-  generation++;
-  stopStream(stream);
-  stream = null;
+  leaving=true; generation++; stopStream(stream); stream=null; next.disabled=true;
 }
-next.addEventListener("click", () => {
+next.addEventListener("click",()=>{
   if (!ready() || busy) return;
-  // Tab-local preference for subsequent guide steps; no audio or device name saved.
-  // Later capture must revalidate this ID and permission before use.
-  try { sessionStorage.setItem(selectionKey, selected); } catch { /* Later steps must reselect if blocked. */ }
-  release();
-  location.href = "guide-step-2.html";
+  // Default routing stores no device ID. Later capture must request access again.
+  try { if(selected===SYSTEM_MIC) sessionStorage.removeItem(selectionKey); else sessionStorage.setItem(selectionKey,selected); } catch {}
+  release(); location.href="guide-step-2.html";
 });
-refresh.addEventListener("click", refreshDevices);
-window.addEventListener("pagehide", release);
-window.addEventListener("pageshow", event => {
-  if (event.persisted && media?.getUserMedia && media?.enumerateDevices) {
-    leaving = false; busy = false; openMicrophone();
-  }
+allow.addEventListener("click",()=>openMicrophone(selected));
+refresh.addEventListener("click",()=>ready() ? refreshList() : openMicrophone());
+window.addEventListener("pagehide",release);
+window.addEventListener("pageshow",event=>{
+  if(event.persisted && media?.getUserMedia) { leaving=false; busy=false; openMicrophone(); }
 });
-if (!media?.getUserMedia || !media?.enumerateDevices || !window.isSecureContext) {
-  status.textContent = "Microphone access needs a supported browser and a secure website (HTTPS or localhost).";
-  refresh.disabled = true;
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="hidden") { if(busy) { generation++; busy=false; } invalidate(); status.textContent="Microphone access paused. Allow access again when ready."; render(); }
+  else if(!leaving) { render(); void refreshList(); }
+});
+if (!media?.getUserMedia || !window.isSecureContext) {
+  status.textContent="Open this page in a supported browser over HTTPS (or localhost) to use your microphone.";
+  allow.disabled=true; refresh.disabled=true;
 } else {
-  media.addEventListener?.("devicechange", onDeviceChange);
-  // Request permission on entering the microphone setup step. Some browsers
-  // require a user gesture; Refresh microphones provides a direct retry.
+  media.addEventListener?.("devicechange",()=>void refreshList());
+  // Permissions API is optional and not uniformly implemented (especially Safari).
+  // Its result never replaces an actual successful getUserMedia call.
+  try {
+    navigator.permissions?.query({name:"microphone"}).then(result=>{
+      permission=result;
+      result.addEventListener("change",()=>{
+        if(result.state==="denied") { invalidate(); status.textContent="Microphone permission was removed. Allow access and try again."; }
+        render();
+      });
+      if(result.state==="denied" && !busy) { invalidate(); render(); }
+    }).catch(()=>{});
+  } catch {}
+  // Entering the step requests permission. A dedicated button supports browsers
+  // requiring a gesture and lets users retry after denial or OS interruption.
   openMicrophone();
 }

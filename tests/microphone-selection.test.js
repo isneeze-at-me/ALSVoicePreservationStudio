@@ -9,3 +9,8 @@ test("unique label fallback",()=>assert.equal(activeInput(inputs,{},"USB").devic
 test("ambiguous labels not guessed",()=>assert.equal(activeInput([...inputs,{kind:"audioinput",deviceId:"d",label:"USB"}],{},"USB"),null));
 test("stop all tracks",()=>{let n=0;stopStream({getTracks:()=>[{stop:()=>n++},{stop:()=>n++}]});assert.equal(n,2);});
 test("permission denial clear",()=>assert.match(permissionMessage({name:"NotAllowedError"}),/not granted/));
+
+import {visibleInputs,SYSTEM_MIC} from "../src/microphone-selection.js";
+test("mobile input with hidden IDs remains selectable",()=>assert.equal(visibleInputs([],{label:"",getSettings:()=>({})})[0].deviceId,SYSTEM_MIC));
+test("identified input is not duplicated",()=>assert.deepEqual(visibleInputs(inputs,{label:"USB",getSettings:()=>({deviceId:"b"})}),audioInputs(inputs)));
+test("missing getSettings tolerated",()=>assert.equal(visibleInputs([],{label:"Built-in"})[0].label,"Built-in"));
