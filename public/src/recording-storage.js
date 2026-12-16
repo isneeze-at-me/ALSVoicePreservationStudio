@@ -34,6 +34,16 @@ export function nextManifest(manifest,sequence,buffer,now){
  !Number.isSafeInteger(manifest.frames+frames)||!Number.isSafeInteger(manifest.bytes+buffer.byteLength))throw fail("sequence","Recording chunk is out of sequence.");
  return {...manifest,chunkCount:sequence+1,frames:manifest.frames+frames,bytes:manifest.bytes+buffer.byteLength,updatedAt:now};
 }
+/** Library edits are intentionally limited to finalized manifests. Preserve
+ * updatedAt (finalization time), PCM counters, format and original samples. */
+export function editRecordingManifest(m,patch){
+ if(!m||!["completed","interrupted"].includes(m.status))throw fail("invalid","Only saved recordings can be changed.");
+ if(!patch||Object.keys(patch).some(k=>!["title","approved"].includes(k)))throw fail("invalid","Invalid library edit.");
+ const next={...m};
+ if(Object.hasOwn(patch,"title")){if(typeof patch.title!=="string"||!patch.title.trim()||patch.title.length>160)throw fail("invalid","Enter a recording name of up to 160 characters.");next.title=patch.title.trim();}
+ if(Object.hasOwn(patch,"approved")){if(typeof patch.approved!=="boolean"||(patch.approved&&!m.frames))throw fail("invalid","Only recordings with audio can be approved.");next.approved=patch.approved;}
+ return next;
+}
 export function leaseIsLive(lock,now){return Boolean(lock&&Number.isFinite(lock.expiresAt)&&lock.expiresAt>now);}
 export function openRecordingStore({indexedDB=globalThis.indexedDB,name=DATABASE_NAME,clock=Date.now,crypto=globalThis.crypto,onVersionChange=()=>{}}={}){
  return new Promise((resolve,reject)=>{
@@ -94,6 +104,20 @@ function makeStore(db,clock,crypto){
    const req=tx.objectStore("recordings").getAll();req.onsuccess=()=>set(req.result.sort((a,b)=>b.createdAt-a.createdAt));
   }),
   get:id=>run(["recordings"],"readonly",({get,set})=>get("recordings",id,set)),
+  updateRecording:(id,patch)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
+   if(lock?.recordingId===id)throw fail("busy","This recording is still active.");
+   get("recordings",id,m=>{const updated=editRecordingManifest(m,patch);tx.objectStore("recordings").put(updated);set(updated);});
+  })),
+  /** Explicit confirmed deletion only. Metadata and all audio chunks are
+   * removed in one transaction; failure rolls back the entire deletion. */
+  deleteRecording:id=>run(write,"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
+   if(lock?.recordingId===id)throw fail("busy","This recording is still active.");
+   get("recordings",id,m=>{
+    if(!m||!["completed","interrupted"].includes(m.status))throw fail("invalid","Only saved recordings can be deleted.");
+    const cursor=tx.objectStore("chunks").index("recordingId").openCursor(id);
+    cursor.onsuccess=()=>{try{const c=cursor.result;if(c){c.delete();c.continue();}else{tx.objectStore("recordings").delete(id);set(true);}}catch{tx.abort();}};
+   });
+  })),
   /** Acquire exclusive capture lease and create manifest in one transaction.
    * A stale lease must be explicitly recovered first, never silently replaced. */
   begin:settings=>{

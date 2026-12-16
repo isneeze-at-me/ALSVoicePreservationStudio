@@ -360,3 +360,29 @@ html[data-contrast="high"] .record-save-confirmation { color:var(--ink);backgrou
 .record-secondary-controls { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem; }
 .record-secondary-controls > * { min-height:64px;width:100%; }
 .record-secondary-controls > [aria-disabled="true"] { opacity:.55;cursor:default; }
+
+/* Recording library: large consistent targets, no horizontal scrolling. */
+.library-page { max-width:64rem;margin-inline:auto; }
+.library-totals { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin:1rem 0; }
+.library-totals > div { display:flex;flex-direction:column;gap:.35rem;background:var(--surface);border:1px solid var(--line);border-radius:.75rem;padding:1rem;overflow-wrap:anywhere; }
+.library-totals strong { font-size:clamp(1.3rem,3vw,2rem);font-variant-numeric:tabular-nums; }
+.library-totals span { color:var(--muted);font-size:.9rem; }
+.library-navigation,.library-filters { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:1rem 0; }
+.library-navigation > * { min-height:64px;width:100%; }
+.library-filters select,#library-name,#library-part { width:100%;min-height:54px;font:inherit;padding:.6rem;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:.5rem; }
+.library-filters label { display:block;margin-bottom:.35rem; }
+.library-list { display:grid;gap:1rem; }
+.library-card { background:var(--surface);border:1px solid var(--line);border-radius:.8rem;padding:1rem;overflow-wrap:anywhere; }
+.library-card h2 { font-size:1.25rem;margin:0 0 .4rem; }
+.library-meta { color:var(--muted);margin:.4rem 0; }
+.library-approval { font-weight:700;margin:.5rem 0; }
+.library-approval[data-approved="true"] { color:#18723f; }
+.library-actions { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;margin-top:.8rem; }
+.library-actions button { min-height:60px; }
+.library-delete-action { color:var(--ink); }
+.library-danger { background:#9d2727;color:white;border-color:#9d2727; }
+.library-delete-panel { border:2px solid #9d2727; }
+#library-review[hidden],#library-edit[hidden],#library-delete[hidden],#library-parts[hidden],#library-download[hidden] { display:none!important; }
+#library-player-state,#library-level { text-align:center; }
+html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(--ink); }
+@media(max-width:42rem){.library-totals,.library-actions{grid-template-columns:repeat(2,minmax(0,1fr));}}
