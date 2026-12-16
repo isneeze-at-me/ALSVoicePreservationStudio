@@ -22,3 +22,7 @@ Each feature PR includes changed requirements, architecture/decision notes as ap
 
 ## Accessibility release gate
 Target WCAG 2.2 AA; do not claim conformance until evaluated. All features must work without a mouse or sight, use semantic controls with stable names, roles and states, logical focus order, visible focus, text alternatives and concise live status messages. Do not announce audio meter frames or every timer tick. Recording, pause, stop, save, playback, errors and recovery must be operable with a screen reader and eye gaze. No forced time limits or audio-only instructions. See ACCESSIBILITY.md for the manual matrix and automated source checks. Screen reader regression testing is required before release.
+
+
+## Security release gate
+Review privacy and attack surface on every feature. Require no unexpected outbound requests, no sensitive logs, safe DOM APIs, least-privilege permissions, immediate stream disposal, explicit user actions, validated bounded imports, and documented deployment verification. Protect GitHub and hosting accounts with MFA and restrict production deployments to reviewed commits. Never treat CSP as a complete defense against compromised first-party code. See SECURITY-REVIEW.md.

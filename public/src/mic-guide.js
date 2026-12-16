@@ -15,6 +15,7 @@ let failed = false;
 const selectionKey = "alsvoice-selected-mic-v1";
 let stream = null, selected = null, devices = [], generation = 0, busy = false, leaving = false;
 let permission = null, pendingRefresh = false;
+let pendingStream = null;
 const trackNow = () => stream?.getAudioTracks()[0];
 function ready() {
   const track = trackNow();
@@ -39,7 +40,7 @@ function render() {
     if (!button) {
       button=document.createElement("button");
       button.type="button"; button.className="mic-device";
-      button.dataset.deviceId=device.deviceId;
+      // Device identifiers remain in the local Map, not DOM attributes.
       const name=document.createElement("span"); name.className="mic-name";
       const tag=document.createElement("span"); tag.className="mic-selected";
       tag.textContent="✓ Selected"; tag.setAttribute("aria-hidden","true");
@@ -66,7 +67,7 @@ function render() {
   // A hidden or removed focused control must not strand keyboard users at the page start.
   if(document.visibilityState!=="hidden" && !leaving && !busy &&
     ((focused===allow && allow.hidden) || (focused===refresh && refresh.hidden) ||
-     (focused===next && next.disabled) || (focused?.dataset?.deviceId && !focused.isConnected))) {
+     (focused===next && next.disabled) || (focused?.classList?.contains("mic-device") && !focused.isConnected))) {
     (ready() ? deviceButtons.get(selected) || next : allow).focus();
   }
 }
@@ -93,7 +94,8 @@ async function openMicrophone(id = null) {
     // Do not await anything before getUserMedia: mobile browsers may require a user gesture.
     const exact = id && id !== SYSTEM_MIC;
     candidate = await media.getUserMedia({audio:exact ? {deviceId:{exact:id}} : true,video:false});
-    if (leaving || token !== generation) return;
+    if (leaving || token !== generation || document.visibilityState === "hidden") return;
+    pendingStream = candidate;
     const track = candidate.getAudioTracks()[0];
     if (!track || track.readyState !== "live") throw new Error("No live track");
     const found = await enumerate();
@@ -107,7 +109,7 @@ async function openMicrophone(id = null) {
     // Successful exact access is authoritative when enumeration is incomplete.
     selected = exact ? id : match?.deviceId || SYSTEM_MIC;
     if (!devices.some(d=>d.deviceId===selected)) devices.unshift({kind:"audioinput",deviceId:selected,label:track.label || "Selected microphone"});
-    stream = candidate; candidate = null;
+    stream = candidate; pendingStream = null; candidate = null;
     for (const event of ["ended","mute","unmute"]) track.addEventListener(event,()=>syncTrack(track));
     status.textContent = ready() ? (devices.find(d=>d.deviceId===selected)?.label || "Microphone") + " selected. Next is available." : "Microphone temporarily unavailable.";
   } catch(error) {
@@ -115,9 +117,10 @@ async function openMicrophone(id = null) {
     failed = true;
     status.textContent = error?.name === "NotAllowedError" ? "We need permission to use your microphone." : permissionMessage(error);
     recoverySteps.replaceChildren(...recoveryInstructions(navigator).map(text => { const li = document.createElement("li"); li.textContent = text; return li; }));
-    devices = audioInputs(await enumerate());
+    devices = []; // Do not enumerate hardware after failed permission.
   } finally {
     stopStream(candidate);
+    if (pendingStream === candidate) pendingStream = null;
     if (!leaving && token===generation) {
       busy=false; render();
       // Move to recovery only for an explicit failed attempt, never on background refresh.
@@ -129,7 +132,7 @@ async function openMicrophone(id = null) {
 async function refreshList() {
   if (leaving) return;
   if (busy) { pendingRefresh=true; return; }
-  if(!attempted) return;
+  if(!attempted || !stream || document.visibilityState === "hidden") return;
   const token = generation;
   const found = await enumerate();
   if (leaving || busy || token!==generation) return;
@@ -145,7 +148,7 @@ async function refreshList() {
   render();
 }
 function release() {
-  leaving=true; generation++; stopStream(stream); stream=null; next.disabled=true;
+  leaving=true; generation++; stopStream(pendingStream); pendingStream=null; stopStream(stream); stream=null; next.disabled=true;
 }
 next.addEventListener("click",()=>{
   if (!ready() || busy) return;
@@ -160,7 +163,12 @@ window.addEventListener("pageshow",event=>{
   if(event.persisted && media?.getUserMedia) { leaving=false; busy=false; invalidate(); status.textContent="Select Enable Microphone to continue."; render(); }
 });
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="hidden" && !busy) { invalidate(); status.textContent="Microphone access paused. Enable it again when ready."; render(); }
+  if(document.visibilityState==="hidden") {
+    // A permission prompt may temporarily hide the page before capture starts.
+    // Once a stream exists, release it immediately, even during enumeration.
+    if(pendingStream) { stopStream(pendingStream); pendingStream=null; generation++; busy=false; }
+    if(!busy) { invalidate(); devices=[]; status.textContent="Microphone access paused. Enable it again when ready."; render(); }
+  }
   else if(!leaving) { render(); void refreshList(); }
 });
 if (!media?.getUserMedia || !window.isSecureContext) {
