@@ -19,6 +19,10 @@ render();
 detectDevice(navigator).then(result=>{
   if(manual) return;
   select.value=result.platform;
-  status.textContent=result.platform==="other" ? "We couldn't identify your device. Please choose it below." : "Detected: "+(result.version || select.selectedOptions[0].textContent)+". Change this if it is incorrect.";
+  const knownWindows = result.platform === "win10" || result.platform === "win11";
+  const label = select.selectedOptions[0].textContent;
+  if (result.platform === "other") status.textContent = "We couldn't identify your operating system. Choose one below, or leave I don’t know selected.";
+  else if (result.version || knownWindows) status.textContent = "Detected: " + (result.version || label) + ". Change this if it is incorrect.";
+  else status.textContent = "Detected: " + label.split(" — ")[0] + ". Version unavailable. Choose your operating system or version below if you know it.";
   render();
-}).catch(()=>{if(!manual)status.textContent="Choose your device below.";});
+}).catch(()=>{if(!manual)status.textContent="Choose your operating system below, or select I don’t know.";});

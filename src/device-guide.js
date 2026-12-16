@@ -7,8 +7,10 @@
 export async function detectDevice(nav) {
   const ua = nav.userAgent || "";
   const platform = nav.userAgentData?.platform || nav.platform || "";
-  if (/iPad/i.test(ua) || (/Mac/i.test(platform) && nav.maxTouchPoints > 1)) return {platform:"ipad",version:""};
-  if (/iPhone|iPod/i.test(ua)) return {platform:"iphone",version:""};
+  // Mobile Safari may expose a version in its UA; desktop-mode iPad may not.
+  const ios = ua.match(/(?:CPU(?: iPhone)? OS|iPhone OS) (\d+(?:_\d+){0,2})/i)?.[1]?.replaceAll("_",".") || "";
+  if (/iPad/i.test(ua) || (/Mac/i.test(platform) && nav.maxTouchPoints > 1)) return {platform:"ipad",version:ios ? "iPadOS "+ios : ""};
+  if (/iPhone|iPod/i.test(ua)) return {platform:"iphone",version:ios ? "iOS "+ios : ""};
   let hint = "";
   try {
     // Request only the OS version, not model, architecture or other identifiers.
@@ -20,9 +22,20 @@ export async function detectDevice(nav) {
     // Windows UA NT 10.0 is shared by Windows 10 and 11. Client hints use a different numbering scheme.
     return {platform:major >= 13 ? "win11" : major >= 1 && major <= 10 ? "win10" : "windows",version:""};
   }
-  if (/Android/i.test(platform+" "+ua)) return {platform:"android",version:version ? "Android "+version : ""};
+  if (/Android/i.test(platform+" "+ua)) {
+    // Reduced Chromium UAs commonly report Android 10 regardless of actual OS.
+    const reported = ua.match(/Android (\d+(?:\.\d+){0,2})/i)?.[1] || "";
+    const fallback = /Chrome|Chromium|CriOS|EdgA/i.test(ua) && reported === "10" ? "" : reported;
+    return {platform:"android",version:version && major > 0 ? "Android "+version : fallback ? "Android "+fallback : ""};
+  }
   if (/CrOS|Chrome OS|Chromium OS/i.test(platform+" "+ua)) return {platform:"chromeos",version:""};
-  if (/Mac/i.test(platform+" "+ua)) return {platform:major >= 13 ? "mac-new" : major >= 10 && major <= 12 ? "mac-old" : "mac",version:version ? "macOS "+version : ""};
+  if (/Mac/i.test(platform+" "+ua)) {
+    const reported = ua.match(/Mac OS X (\d+(?:[_.]\d+){0,2})/i)?.[1]?.replaceAll("_",".") || "";
+    // Modern browsers often freeze this value at 10.15.7; never assume Catalina.
+    const actual = version && major >= 10 ? version : reported && reported !== "10.15.7" && Number(reported.split(".")[0]) >= 10 ? reported : "";
+    const macMajor = Number(actual.split(".")[0]);
+    return {platform:macMajor >= 13 ? "mac-new" : macMajor >= 10 && macMajor <= 12 ? "mac-old" : "mac",version:actual ? "macOS "+actual : ""};
+  }
   if (/Linux/i.test(platform+" "+ua)) return {platform:"linux",version:""};
   return {platform:"other",version:""};
 }
