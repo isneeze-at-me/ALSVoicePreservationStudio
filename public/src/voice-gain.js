@@ -71,3 +71,13 @@ export function adjustedVoiceLevels(levels,calibration){
 
 // Percent increase in linear sample amplitude, not system volume.
 export function boostPercent(db){return Number.isFinite(db)&&db>0?Math.max(1,Math.round((10**(db/20)-1)*100)):0;}
+
+// Give placement guidance only after the permitted gain adjustment fails.
+export function voiceFailureAdvice(status){
+ switch(status){
+ case "quiet":return "Move the microphone closer to your mouth and repeat the ambient noise and voice tests. Speak naturally.";
+ case "high":case "overload":return "Move the microphone farther away from your mouth and repeat the ambient noise and voice tests.";
+ case "uncertain":return "Check that your microphone is working. Repeat the voice test when comfortable.";
+ default:return "";
+ }
+}

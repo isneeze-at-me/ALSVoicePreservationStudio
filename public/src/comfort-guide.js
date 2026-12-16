@@ -1,6 +1,6 @@
 import {boostedPreview} from "./preview-gain.js";
 import {capturePreview} from "./test-playback.js?v=cleanup-2";
-import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus} from "./voice-gain.js?v=range-consistency";
+import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus,voiceFailureAdvice} from "./voice-gain.js?v=placement-advice";
 import {noisePower,buildProfile} from "./noise-reduction.js";
 import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js?v=post-only";
 import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult,ambientZone,voiceZone} from "./audio-quality.js?v=voice-zones";
@@ -29,6 +29,11 @@ function clearPreview(){
  player.pause();player.removeAttribute("src");player.load();
  if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;
  playButton.disabled=true;playButton.textContent="Play Test Recording";playbackStatus.textContent="";
+}
+function showVoiceFailureAdvice(calibration){
+ const advice=$("voice-failure-advice"),message=voiceFailureAdvice(calibration.status);
+ advice.textContent=message;advice.hidden=!message;
+ $("voice-retest-ambient").hidden=!["quiet","high","overload"].includes(calibration.status);
 }
 function preparePreview(job,calibration,result){
  const capture=job.preview;job.preview=null;
@@ -61,8 +66,9 @@ function preparePreview(job,calibration,result){
      try{clearGain(sessionStorage);if(calibration.status==="good")saveGain(sessionStorage,job.deviceId,job.sampleRate,calibration);}catch{}
      const passed=calibration.status==="good";
      $("quality-verdict").textContent=passed?"Pass":"Fail";$("quality-verdict").dataset.result=passed?"pass":"fail";
+     showVoiceFailureAdvice(calibration);
      repeat.classList.toggle("primary",!passed);
-     status.textContent=$("quality-verdict").textContent;
+     status.textContent=$("quality-verdict").textContent+(!ambient&& !$("voice-failure-advice").hidden?" "+$("voice-failure-advice").textContent:"");
     }
     const percent=boostPercent(calibration.gainDb);
     $("voice-volume-boost").textContent=percent?"Mic volume boost: "+percent+"%":"";
@@ -174,6 +180,7 @@ function finish(job,message,complete=false){
     const passed=calibration.status==="good";
     $("quality-verdict").textContent=passed?"Pass":"Fail";
     $("quality-verdict").dataset.result=passed?"pass":"fail";
+    showVoiceFailureAdvice(calibration);
     repeat.classList.toggle("primary",calibration.status!=="good"||!saved);
   }
   status.textContent=$("quality-verdict").textContent;

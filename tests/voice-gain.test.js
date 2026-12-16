@@ -1,4 +1,4 @@
-import test from "node:test";import assert from "node:assert/strict";import {calibrateGain,applyGain,saveGain,loadGain,clearGain,ambientGainLimit,saveAmbientGain,loadAmbientGain,clearAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus} from "../public/src/voice-gain.js";
+import test from "node:test";import assert from "node:assert/strict";import {calibrateGain,applyGain,saveGain,loadGain,clearGain,ambientGainLimit,saveAmbientGain,loadAmbientGain,clearAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus,voiceFailureAdvice} from "../public/src/voice-gain.js";
 const points=(peak,n=100)=>Array.from({length:n},(_,i)=>({time:i/20,peak,level:peak-10}));
 test("quiet input gets fixed boost; loud unclipped input gets cut",()=>{const q=calibrateGain(points(-30),18);assert.equal(q.status,"good");assert.equal(q.gainDb,18);assert.equal(calibrateGain(points(-3)).gainDb,-9);});
 test("raw near clipping never concealed",()=>{assert.equal(calibrateGain(points(-.5)).status,"overload");});
@@ -25,3 +25,5 @@ test("silent seconds do not fail otherwise suitable speech",()=>{
 test("reduced playback gain must meet same active second criterion",()=>{
  const p=points(-30);const c=calibrateGain(p,18);assert.equal(voiceRangeStatus(c,5),"quiet");assert.equal(voiceRangeStatus(c,6),"good");
 });
+
+test("failed voice placement guidance is directional",()=>{assert.match(voiceFailureAdvice("quiet"),/closer/);assert.match(voiceFailureAdvice("high"),/farther/);assert.match(voiceFailureAdvice("overload"),/farther/);assert.match(voiceFailureAdvice("uncertain"),/Check/);assert.equal(voiceFailureAdvice("good"),"");});
