@@ -1,6 +1,6 @@
 import {boostedPreview} from "./preview-gain.js";
 import {capturePreview} from "./test-playback.js?v=cleanup-2";
-import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus,voiceFailureAdvice} from "./voice-gain.js?v=required-retest";
+import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus,voiceFailureAdvice} from "./voice-gain.js?v=volume-baseline";
 import {noisePower,buildProfile} from "./noise-reduction.js";
 import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js?v=post-only";
 import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult,ambientZone,voiceZone} from "./audio-quality.js?v=voice-zones";
@@ -34,6 +34,8 @@ function clearPreview(){
 function showVoiceFailureAdvice(calibration){
  const advice=$("voice-failure-advice"),message=voiceFailureAdvice(calibration.status);
  advice.textContent=message;advice.hidden=!message;
+ $("voice-failure-card").hidden=!message;
+ $("voice-failure-card").dataset.direction=calibration.status==="quiet"?"closer":["high","overload"].includes(calibration.status)?"farther":"check";
  const failed=calibration.status!=="good";
  restartRequired=failed;
  $("voice-retest-ambient").hidden=!failed;
@@ -80,8 +82,8 @@ function preparePreview(job,calibration,result){
      status.textContent=$("quality-verdict").textContent+(!ambient&& !$("voice-failure-advice").hidden?" "+$("voice-failure-advice").textContent:"");
     }
     const percent=boostPercent(calibration.gainDb);
-    $("voice-volume-boost").textContent=percent?"Mic volume boost: "+percent+"%":"";
-    $("voice-volume-boost").hidden=!percent;
+    $("voice-volume-boost").textContent=calibration.gainDb>0?"Mic volume boost: "+percent+"%":"";
+    $("voice-volume-boost").hidden=calibration.gainDb<=0;
    }
    if(!current())return;
    previewUrl=URL.createObjectURL(blob);player.src=previewUrl;playButton.disabled=false;playbackStatus.textContent="";

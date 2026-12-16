@@ -11,7 +11,7 @@ test("ambient cap protects measured maximum noise",()=>{for(const [max,expected]
 test("voice calibration honors ambient cap and refuses unmeasured boost",()=>{assert.equal(calibrateGain(points(-30)).gainDb,0);assert.equal(calibrateGain(points(-30),5).status,"quiet");assert.equal(calibrateGain(points(-30),7).gainDb,7);assert.equal(calibrateGain(points(-30),7).status,"good");assert.equal(calibrateGain(points(-3),0).gainDb,-9);assert.deepEqual(adjustedVoiceLevels([-30,null,-38],{gainDb:7}),[-23,null,-31]);});
 test("ambient limit scoped to mic and rate and invalidated",()=>{const m=new Map(),s={setItem:(k,v)=>m.set(k,v),getItem:k=>m.get(k),removeItem:k=>m.delete(k)};assert.ok(saveAmbientGain(s,"mic",48000,{max:-42,pass:true}));assert.equal(loadAmbientGain(s,"mic",48000),7);assert.equal(loadAmbientGain(s,"mic",44100),0);assert.equal(loadAmbientGain(s,"other",48000),0);assert.ok(!saveGain(s,"mic",48000,calibrateGain(points(-30),18)));clearAmbientGain(s);assert.equal(loadAmbientGain(s,"mic",48000),0);});
 
-test("display percent increase in amplitude only for positive boost",()=>{assert.equal(boostPercent(0),0);assert.equal(boostPercent(-6),0);assert.equal(boostPercent(6.020599913279624),100);assert.equal(boostPercent(3),41);});
+test("display volume percentage relative to original amplitude",()=>{assert.equal(boostPercent(0),100);assert.equal(boostPercent(-6),50);assert.equal(boostPercent(6.020599913279624),200);assert.equal(boostPercent(3),141);});
 
 test("quiet active seconds fail even when upper percentile is in range",()=>{
  const p=Array.from({length:800},(_,i)=>({time:i/20,peak:Math.floor(i/20)%5===0?-36:-27,level:Math.floor(i/20)%5===0?-46:-37}));

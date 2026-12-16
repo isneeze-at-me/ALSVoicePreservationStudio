@@ -69,8 +69,8 @@ export function adjustedVoiceLevels(levels,calibration){
  return levels.map(v=>v===null?null:Math.max(-90,Math.min(0,v+(calibration?.gainDb||0))));
 }
 
-// Percent increase in linear sample amplitude, not system volume.
-export function boostPercent(db){return Number.isFinite(db)&&db>0?Math.max(1,Math.round((10**(db/20)-1)*100)):0;}
+// Linear amplitude relative to original volume (100%), not system volume.
+export function boostPercent(db){return Number.isFinite(db)?Math.round(100*10**(db/20)):100;}
 
 // Give placement guidance only after the permitted gain adjustment fails.
 export function voiceFailureAdvice(status){
