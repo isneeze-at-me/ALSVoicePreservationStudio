@@ -1,3 +1,4 @@
+import {capturePreview} from "./test-playback.js";
 import {calibrateGain,clearGain,saveGain} from "./voice-gain.js";
 import {noisePower,buildProfile} from "./noise-reduction.js";
 import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js?v=post-only";
@@ -17,7 +18,37 @@ function segmentedMeter(level){
  });
 }
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
-let active=null;
+let active=null, previewJob=null, previewUrl=null;
+const playButton=$("quality-play"), player=$("quality-audio"), playbackStatus=$("playback-status");
+function clearPreview(){
+ previewJob?.discard();previewJob=null;
+ player.pause();player.removeAttribute("src");player.load();
+ if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;
+ playButton.disabled=true;playButton.textContent="Play Test Recording";playbackStatus.textContent="";
+}
+function preparePreview(job){
+ const capture=job.preview;
+ if(!capture){playbackStatus.textContent="Playback is unavailable in this browser.";return;}
+ previewJob=capture;
+ playbackStatus.textContent="Preparing playback…";
+ const timeout=setTimeout(()=>capture.discard(),5000);
+ void capture.finish().then(blob=>{
+  clearTimeout(timeout);
+  if(previewJob!==capture)return;
+  previewJob=null;
+  if(!blob||document.visibilityState==="hidden"){playbackStatus.textContent="Test audio is unavailable.";return;}
+  try{previewUrl=URL.createObjectURL(blob);player.src=previewUrl;playButton.disabled=false;playbackStatus.textContent="";}
+  catch{clearPreview();playbackStatus.textContent="Test audio is unavailable.";}
+ });
+}
+playButton.addEventListener("click",()=>{
+ if(!previewUrl)return;
+ if(!player.paused){player.pause();player.currentTime=0;return;}
+ void player.play().catch(()=>{playbackStatus.textContent="Unable to play the test recording.";});
+});
+player.addEventListener("play",()=>{playButton.textContent="Stop Playback";});
+for(const event of ["pause","ended"])player.addEventListener(event,()=>{playButton.textContent="Play Test Recording";});
+player.addEventListener("error",()=>{if(previewUrl){playButton.disabled=true;playbackStatus.textContent="Unable to play the test recording.";}});
 function forgetProfile(){try{clearNoiseProfile(sessionStorage);}catch{}}
 // Align the entire test panel at the viewport top rather than scrolling to the
 // Cancel button at its bottom. Immediate scrolling also respects reduced motion.
@@ -71,7 +102,10 @@ function voiceGraph(result){
 function finish(job,message,complete=false){
   if(active!==job)return;
   const focused=document.activeElement;
-  active=null;cleanup(job);
+  active=null;
+  // Stop the preview encoder before stopping microphone tracks.
+  if(complete)preparePreview(job);else job.preview?.discard();
+  cleanup(job);
   $("quality-active").hidden=true;
   const result=complete?(ambient?ambientResult(job.points):voiceResult(job.points)):null;
   const calibration=!ambient&&result?calibrateGain(job.points):null;
@@ -83,6 +117,7 @@ function finish(job,message,complete=false){
   for(const entry of job.spectra)entry.power.fill(0);
   job.spectra.length=0;job.frames.length=0;job.points.length=0;
   if(!result){
+    clearPreview();
     $("quality-instructions").hidden=false;startButton.textContent="Record";
     status.textContent=message||"Not enough measurements. Please repeat the test.";
     if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===doneButton||focused===document.body))startButton.focus();
@@ -112,6 +147,7 @@ function finish(job,message,complete=false){
 }
 async function start(){
   if(active||document.visibilityState==="hidden")return;
+  clearPreview();
   status.classList.remove("sr-only");
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!Audio||!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){status.textContent="Sound checks are unavailable in this browser. Return to Step 1 or skip this test.";return;}
@@ -148,6 +184,7 @@ async function start(){
     job.analyser=job.context.createAnalyser();job.analyser.fftSize=2048;
     job.source.connect(job.analyser);job.samples=new Float32Array(job.analyser.fftSize);
     clearTimeout(job.setupLimit);
+    job.preview=capturePreview(stream);
     const began=performance.now(), duration=durationSeconds*1000;
     $("quality-countdown").textContent=durationSeconds+" seconds remaining";
     status.textContent=ambient?"Recording background sound levels for 15 seconds. Breathe normally.":"Checking your voice for up to 40 seconds. Speak naturally, and select Finish Test when ready.";
@@ -179,5 +216,5 @@ if(doneButton)doneButton.addEventListener("click",()=>{if(active&&!doneButton.di
 startButton.addEventListener("click",()=>void start());
 repeat.addEventListener("click",()=>void start());
 stopButton.addEventListener("click",()=>{if(active)finish(active,"Test cancelled. No result saved.");});
-window.addEventListener("pagehide",()=>{if(active)finish(active,"Test stopped.");});
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&active)finish(active,"Test paused when you left the page. Try again.");});
+window.addEventListener("pagehide",()=>{if(active)finish(active,"Test stopped.");clearPreview();});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"){if(active)finish(active,"Test paused when you left the page. Try again.");clearPreview();if(!$("quality-result").hidden)playbackStatus.textContent="Test audio discarded when you left the page. Repeat to listen again.";}});

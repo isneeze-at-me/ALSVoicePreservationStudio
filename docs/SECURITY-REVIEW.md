@@ -26,3 +26,5 @@ Noise profile extension: opt-in session-scoped spectral statistics, sample rate 
 Fixed gain calibration saves only bounded numeric gain, sample rate and opaque device ID in session storage; no PCM or network. Matching and bounds checked when loading. Actual recording integration pending.
 
 Noise calibration storage is now automatic on usable completed ambient checks, disclosed in test details and privacy notice. Distinct session key has no opt-in semantics; enhancement remains explicitly disabled unless requested in future post-production. No raw audio or network transfers.
+
+Test playback uses bounded in-memory MediaRecorder chunks and a local object URL. No persistent audio, no upload. CSP media-src blob: only, connect-src none unchanged. Recording stopped before releasing microphone; discard on cancellation, repeat, hidden or pagehide. Browser/device validation pending.
