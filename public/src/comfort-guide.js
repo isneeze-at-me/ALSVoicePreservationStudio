@@ -1,6 +1,6 @@
 import {drawDbMeter} from "./db-meter.js?v=1";
 import {saveLatestAmbient,hasUsableAmbientSample} from "./ambient-sample.js?v=mic-repair-1";
-import {readCalibrationTests,ambientLimitFor,saveLatestVoice} from "./calibration-tests.js?v=mic-repair-1";
+import {readCalibrationTests,ambientLimitFor,saveLatestVoice,testsReady} from "./calibration-tests.js?v=mic-repair-1";
 import {boostedPreview} from "./preview-gain.js?v=mic-repair-1";
 import {capturePreview} from "./test-playback.js?v=mic-repair-1";
 import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus,voiceFailureAdvice} from "./voice-gain.js?v=mic-repair-1";
@@ -48,7 +48,7 @@ function showVoiceFailureAdvice(calibration){
  $("voice-retest-ambient").hidden=!failed;
  $("quality-next").hidden=failed;
  repeat.hidden=failed;
- $("voice-skip").hidden=failed;
+ if(failed)$("voice-skip").hidden=true;else void refreshVoiceSkip();
  if(failed){
   try{clearAmbientGain(sessionStorage);clearGain(sessionStorage);clearNoiseProfile(sessionStorage);}catch{}
  }
@@ -58,7 +58,7 @@ async function persistVoiceCalibration(job,calibration,result,generation){
  ambientSaving=true;
  try{const saved=await saveLatestVoice({deviceId:job.deviceId,sampleRate:job.sampleRate,capturedAt:job.capturedAt,ambientCapturedAt:job.ambientCapturedAt,calibration:{...calibration},result});if(previewGeneration===generation)$("voice-save-status").textContent=saved?"Latest voice calibration saved.":"Voice calibration could not be matched to the latest ambient test. Repeat both tests.";}
  catch{if(previewGeneration===generation)$("voice-save-status").textContent="Voice calibration could not be saved. Repeat the test.";}
- finally{if(previewGeneration===generation)ambientSaving=false;}
+ finally{if(previewGeneration===generation){ambientSaving=false;void refreshVoiceSkip();}}
 }
 function preparePreview(job,calibration,result){
  const capture=job.preview;job.preview=null;
@@ -346,4 +346,28 @@ if(ambientSkip){
  window.addEventListener("pageshow",()=>void refreshAmbientSkip());
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void refreshAmbientSkip();});
  void refreshAmbientSkip();
+}
+
+// A saved voice calibration must belong to the current usable ambient sample.
+const voiceSkip=$("voice-skip");
+let voiceSkipVersion=0;
+async function refreshVoiceSkip(){
+ if(!voiceSkip)return;
+ const v=++voiceSkipVersion;
+ voiceSkip.hidden=true;
+ try{
+  const tests=await readCalibrationTests();
+  const selected=selectedId();
+  if(v===voiceSkipVersion)voiceSkip.hidden=restartRequired||!testsReady(tests)||Boolean(selected&&!["default","communications","alsvoice:system-input"].includes(selected)&&selected!==tests.voice.deviceId);
+ }catch{/* No valid calibration: keep the link hidden. */}
+}
+if(voiceSkip){
+ voiceSkip.querySelector("a").addEventListener("click",async event=>{
+  event.preventDefault();
+  await refreshVoiceSkip();
+  if(!voiceSkip.hidden&&!active&&!ambientSaving){leaveTest("Test stopped.");location.assign("guide-step-4.html");}
+ });
+ window.addEventListener("pageshow",()=>void refreshVoiceSkip());
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void refreshVoiceSkip();});
+ void refreshVoiceSkip();
 }
