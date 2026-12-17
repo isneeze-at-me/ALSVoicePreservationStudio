@@ -471,3 +471,6 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 
 /* Space below the inline title editor before recording metadata. */
 .processing-title-row:has(#processing-title:not([hidden])) { padding-bottom: .75rem; }
+
+/* Match the analysis section's upper divider below its heading. */
+#analysis-heading { border-bottom:1px solid var(--line);padding-bottom:1rem; }
