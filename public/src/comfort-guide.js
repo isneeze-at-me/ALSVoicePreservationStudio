@@ -1,3 +1,4 @@
+import {saveLatestAmbient} from "./ambient-sample.js?v=1";
 import {boostedPreview} from "./preview-gain.js";
 import {capturePreview} from "./test-playback.js?v=cleanup-2";
 import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus,voiceFailureAdvice} from "./voice-gain.js?v=pause-tolerance";
@@ -57,7 +58,7 @@ function showVoiceFailureAdvice(calibration){
 }
 function preparePreview(job,calibration,result){
  const capture=job.preview;job.preview=null;
- if(!capture){playbackStatus.textContent="Playback is unavailable in this browser.";return;}
+ if(!capture){playbackStatus.textContent="Playback is unavailable in this browser.";if(ambient)$("ambient-save-status").textContent="Ambient audio could not be captured in this browser.";return;}
  previewJob=capture;
  playbackStatus.textContent="Preparing playback…";
  const generation=previewGeneration;
@@ -66,7 +67,11 @@ function preparePreview(job,calibration,result){
   if(previewGeneration!==generation||previewJob!==capture)return;
   clearTimeout(previewTimeout);previewTimeout=null;
   previewJob=null;
-  if(!blob||document.visibilityState==="hidden"){playbackStatus.textContent="Test audio is unavailable.";return;}
+  if(ambient&&blob&&job.savedAmbientProfile){
+   try{const saved=await saveLatestAmbient(blob,job.savedAmbientProfile,job.capturedAt);if(previewGeneration===generation) $("ambient-save-status").textContent=saved?"Latest ambient sample saved for noise reduction.":"A newer ambient sample is already saved.";}catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test before using noise reduction.";}
+  }
+  if(previewGeneration!==generation)return;
+  if(!blob||document.visibilityState==="hidden"){playbackStatus.textContent="Test audio is unavailable.";if(ambient&&!blob)$("ambient-save-status").textContent="Ambient audio could not be saved.";return;}
   const current=()=>previewGeneration===generation&&document.visibilityState!=="hidden";
   let context=null;
   try{
@@ -166,6 +171,8 @@ function finish(job,message,complete=false){
   active=null;
   const result=complete?(ambient?ambientResult(job.points):voiceResult(job.points)):null;
   const calibration=!ambient&&result?calibrateGain(job.points,job.maxBoost):null;
+  if(ambient&&result&&!result.uncertain&&job.deviceId){job.savedAmbientProfile=buildProfile(job.spectra,result.start,result.end,job.sampleRate,job.deviceId);job.capturedAt=Date.now();}
+  if(ambient)$("ambient-save-status").textContent=job.savedAmbientProfile?"Saving latest ambient sample…":"No usable ambient sample saved.";
   // Stop the encoder before releasing microphone tracks.
   if(result)preparePreview(job,calibration,result);else {job.preview?.discard();job.preview=null;}
   cleanup(job);
@@ -173,7 +180,7 @@ function finish(job,message,complete=false){
   if(ambient&&result&&!result.uncertain&&job.deviceId){
     try{saveAmbientGain(sessionStorage,job.deviceId,job.sampleRate,result);}catch{}
     // Calibration only. Saving a profile never enables enhancement.
-    const profile=buildProfile(job.spectra,result.start,result.end,job.sampleRate,job.deviceId);
+    const profile=job.savedAmbientProfile;
     if(profile)try{saveNoiseProfile(sessionStorage,profile);}catch{}
   }
   for(const entry of job.spectra)entry.power.fill(0);

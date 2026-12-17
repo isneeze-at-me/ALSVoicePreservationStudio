@@ -15,12 +15,13 @@ export function newLocalId(crypto=globalThis.crypto){
  const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);
  return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
 }
-export function recordingManifest({id,title="Untitled recording",sampleRate,gainDb=0,now=Date.now()}){
+export function recordingManifest({id,title="Untitled recording",sampleRate,gainDb=0,microphoneId=null,now=Date.now()}){
  if(!validId(id)||typeof title!=="string"||!title.trim()||title.length>160||
  !Number.isInteger(sampleRate)||sampleRate<8000||sampleRate>192000||
  !Number.isFinite(gainDb)||gainDb< -24||gainDb>18||!Number.isFinite(now))throw fail("invalid","Invalid recording settings.");
  return {id,title:title.trim(),schemaVersion:1,createdAt:now,updatedAt:now,
   sampleRate,channels:1,bitDepth:16,encoding:"pcm-s16le",gainDb,
+  microphoneId:typeof microphoneId==="string"&&microphoneId.length<=1024?microphoneId:null,
   status:"recording",chunkCount:0,frames:0,bytes:0,approved:false,exportedAt:null};
 }
 export function validateChunk(buffer,sequence){
@@ -100,6 +101,16 @@ function makeStore(db,clock,crypto){
    const req=store.get(id);
    req.onsuccess=()=>{if(req.result?.value?.byteLength===4096){store.delete(id);set(true);}else{tx.abort();}};
   }),
+  /** One singleton ambient sample, atomically replaced by a newer usable test. */
+  saveAmbientSample:sample=>run(["control"],"readwrite",({tx,get,set})=>{
+   if(!sample||!(sample.audio instanceof Blob)||!sample.audio.size||sample.audio.size>16*1024*1024||!Number.isFinite(sample.capturedAt)||!sample.profile?.deviceId)throw fail("invalid","Invalid ambient sample.");
+   get("control","latest-ambient",previous=>{
+    if(previous&&previous.capturedAt>sample.capturedAt){set(false);return;}
+    tx.objectStore("control").put({...sample,id:"latest-ambient"});set(true);
+   });
+  }),
+  getAmbientSample:()=>run(["control"],"readonly",({get,set})=>get("control","latest-ambient",value=>set(value||null))),
+  clearAmbientSample:()=>run(["control"],"readwrite",({tx,set})=>{tx.objectStore("control").delete("latest-ambient");set(true);}),
   list:()=>run(["recordings"],"readonly",({tx,set})=>{
    const req=tx.objectStore("recordings").getAll();req.onsuccess=()=>set(req.result.sort((a,b)=>b.createdAt-a.createdAt));
   }),
