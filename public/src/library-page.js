@@ -3,10 +3,12 @@ import {openRecordingStore} from "./recording-storage.js?v=metadata-only";
 import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,wavFilename,WAV_MAX_DATA} from "./wav-export.js";
 import {playbackEnvelope,playbackPeak,playbackTime} from "./playback-meter.js?v=2";
+import {canPickFile,savePreparedWav} from "./device-save.js?v=1";
 import {savedRecordings,libraryTotals,sortedRecordings,formatBytes} from "./library-model.js";
 const $=id=>document.getElementById(id),status=$("library-status"),list=$("library-list"),audio=$("library-audio");
 let db=null,closed=false,items=[],busy=false,deletePanel=null,deleteButton=null,loadVersion=0;
 let active=null,playJob=null,playVersion=0,playUrl=null,timer=null,playing=false,started=false,envelope=null,partPlan=[],partIndex=0,offset=0;
+let preparedWav=null,preparedName=null;
 let downloadJob=null,downloadVersion=0,downloadUrl=null,downloadLink=null,formatPanel=null,formatButton=null;
 const button=(label,action)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",action);return b;};
 function meterLevel(card,peak){
@@ -15,7 +17,7 @@ function meterLevel(card,peak){
 function tick(){if(active&&playing){active.time.textContent=playbackTime(offset+audio.currentTime)+" / "+recordingDuration(active.m);meterLevel(active,playbackPeak(envelope,audio.currentTime));}}
 function releaseAudio(){clearInterval(timer);timer=null;started=false;audio.pause();audio.removeAttribute("src");audio.load();if(playUrl)URL.revokeObjectURL(playUrl);playUrl=null;envelope=null;}
 function stopPlayback(){playVersion++;playJob?.abort();playJob=null;playing=false;releaseAudio();if(active){active.play.textContent="Playback";active.row.hidden=true;meterLevel(active,0);}active=null;partPlan=[];partIndex=0;offset=0;}
-function clearDownload(){downloadVersion++;downloadJob?.abort();downloadJob=null;if(downloadLink){downloadLink.removeAttribute("download");downloadLink.setAttribute("href","#");downloadLink.textContent=downloadLink.dataset.label||"Save";}if(downloadUrl)URL.revokeObjectURL(downloadUrl);downloadUrl=null;downloadLink=null;}
+function clearDownload(){preparedWav=preparedName=null;downloadVersion++;downloadJob?.abort();downloadJob=null;if(downloadLink){downloadLink.removeAttribute("download");downloadLink.setAttribute("href","#");downloadLink.textContent=downloadLink.dataset.label||"Save";}if(downloadUrl)URL.revokeObjectURL(downloadUrl);downloadUrl=null;downloadLink=null;}
 function closeDownloadOptions(){clearDownload();if(formatPanel)formatPanel.hidden=true;if(formatButton)formatButton.setAttribute("aria-expanded","false");formatPanel=formatButton=null;}
 function closeDelete(){if(deletePanel)deletePanel.hidden=true;if(deleteButton)deleteButton.setAttribute("aria-expanded","false");deletePanel=deleteButton=null;}
 function closePanels(){stopPlayback();closeDownloadOptions();closeDelete();}
@@ -71,8 +73,7 @@ async function downloadPart(m,link,range,index){
 }
 async function readyDownload(m,link,range,index,v,signal){
  const wav=await buildOriginalWav(db,m.id,{...range,signal});if(v!==downloadVersion||closed)return;
- downloadUrl=URL.createObjectURL(wav.blob);link.href=downloadUrl;link.download=wavFilename(m.title,m.id,index);link.textContent=index?"Save Part "+index:(link.dataset.label||"Original WAV");status.textContent="WAV ready. If saving does not begin, select the button again.";
- link.click();
+ preparedWav=wav.blob;preparedName=wavFilename(m.title,m.id,index);downloadUrl=URL.createObjectURL(wav.blob);link.href=downloadUrl;link.download=wavFilename(m.title,m.id,index);link.textContent=index?"Save Part "+index:(link.dataset.label||"Original WAV");status.textContent="WAV ready. Select the WAV button to save a copy to your device.";
 }
 function render(){
  const totals=libraryTotals(items);$("library-total-count").textContent=totals.count;$("library-total-time").textContent=playbackTime(totals.seconds);$("library-approved-time").textContent=playbackTime(totals.approvedSeconds);$("library-total-size").textContent=formatBytes(totals.bytes);
@@ -89,7 +90,8 @@ function render(){
   // MP3 is deliberately unavailable until a real post-processed derivative exists.
   const mp3=button("Post-processed MP3",()=>{});mp3.disabled=true;mp3.setAttribute("aria-describedby","mp3-note-"+m.id);
   const note=document.createElement("p");note.id="mp3-note-"+m.id;note.className="muted";note.textContent="MP3 will be available after post-processing is implemented.";
-  formats.append(wav,mp3,note,partBox);
+  const direct=button("Choose Location & Verify",async()=>{if(busy||closed||formatPanel!==formats)return;if(!preparedWav){status.textContent="Prepare Original WAV or select a WAV part first.";return;}busy=true;direct.disabled=true;try{const result=await savePreparedWav(preparedWav,preparedName);if(!closed)status.textContent=result==="verified"?"This WAV copy was saved and verified.":result==="cancelled"?"Saving cancelled. The browser copy is unchanged.":"Use Original WAV to save a copy.";}catch{if(!closed)status.textContent="Could not verify the device copy. The browser copy is unchanged.";}finally{busy=false;direct.disabled=false;}});
+  direct.hidden=!canPickFile();formats.append(wav,direct,mp3,note,partBox);
   const download=button("Save",()=>{if(busy||closed||!m.frames)return;const wasOpen=formatPanel===formats&&!formats.hidden;closeDelete();closeDownloadOptions();if(wasOpen)return;partBox.replaceChildren();partBox.hidden=true;formatPanel=formats;formatButton=download;formats.hidden=false;download.setAttribute("aria-expanded","true");});
   download.disabled=!m.frames;download.setAttribute("aria-expanded","false");download.setAttribute("aria-controls",formats.id);
   const editAudio=button("Edit",()=>{if(busy||closed)return;closePanels();window.location.assign("post-processing.html?id="+encodeURIComponent(m.id));});
