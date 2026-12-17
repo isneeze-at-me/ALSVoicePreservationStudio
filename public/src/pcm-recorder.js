@@ -3,7 +3,7 @@ import {testsReady} from "./calibration-tests.js?v=2";
  * Storage connection is caller-owned. No UI, network, post-processing or export.
  * Callbacks report committed frames, not merely captured audio.
  */
-import {openRecordingStore,storageEstimate} from "./recording-storage.js?v=durability-1";
+import {openRecordingStore,storageEstimate} from "./recording-storage.js?v=recovery-3";
 import {storageRisk} from "./storage-protection.js?v=1";
 import {loadGain} from "./voice-gain.js";
 import {stopStream,SYSTEM_MIC} from "./microphone-selection.js";
@@ -14,7 +14,7 @@ export function createPCMRecorder({environment=globalThis,store=null,requireAmbi
  let state="idle",session=null,context=null,stream=null,node=null,source=null,silent=null,db=store,ownsDB=false;
  let chain=Promise.resolve(),timer=null,setupTimer=null,commands=new Map(),token=0,version=0,disposed=false;
  let listeners=[],committed=null,queued=0,failed=false;
- let checkingCapacity=false,lastRisk=null;
+ let checkingCapacity=false,lastRisk=null,writeFailed=false;
  // Estimates are advisory. Never discard captured audio solely on an estimate.
  async function checkCapacity(){
   if(checkingCapacity||failed)return;checkingCapacity=true;
@@ -38,6 +38,7 @@ export function createPCMRecorder({environment=globalThis,store=null,requireAmbi
   failed=true;version++;release();emit(session?"interrupted":"failed",message);
   // Preserve committed chunks; never finalize an interrupted capture as complete.
   // The transactional lease expires and explicit recovery marks the manifest.
+  // Drain already received sequential chunks if the store remains open.
   void chain.catch(()=>{}).finally(closeOwned);
  }
  function command(type){
@@ -63,11 +64,11 @@ export function createPCMRecorder({environment=globalThis,store=null,requireAmbi
   if(++queued>4){interrupt("Storage could not keep up with recording.");return;}
   const current=session,port=node.port;
   chain=chain.then(async()=>{
-   if(failed)return;
+   if(writeFailed)return;
    const stats=pcmMetrics(m.pcm);
    committed=await db.append(current.manifest.id,current.owner,m.sequence,m.pcm);
    if(!failed){try{onProgress({manifest:committed,...stats});}catch{}port.postMessage({type:"ack",sequence:m.sequence});}
-  }).catch(e=>interrupt(e?.name==="QuotaExceededError"?"Local storage is full. Saved audio can be recovered.":"Audio could not be saved. Previously committed audio is retained.")).finally(()=>{queued--;});
+  }).catch(e=>{writeFailed=true;interrupt(e?.name==="QuotaExceededError"?"Local storage is full. Saved audio can be recovered.":"Audio could not be saved. Previously committed audio is retained.");}).finally(()=>{queued--;});
  }
  async function start({title="Untitled recording",deviceId}={}){
   if(disposed||state!=="idle")throw failure("Create a new recorder for each session.");
