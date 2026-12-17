@@ -479,3 +479,7 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 #processing-ambient-test[hidden],#processing-ambient-required[hidden]{display:none!important;}
 #processing-start-ambient{width:100%;min-height:64px;}
 #processing-ambient-test{margin:1rem 0;max-width:none;}
+
+/* Record card is disabled in markup until setup and permission are verified. */
+#home-record[aria-disabled="true"] { opacity:.55;cursor:default;box-shadow:none;transform:none; }
+#home-record[aria-disabled="true"]:hover { border-color:var(--line);background:var(--surface); }

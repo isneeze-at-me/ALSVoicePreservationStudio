@@ -1,4 +1,4 @@
-import {testsReady} from "./calibration-tests.js?v=2";
+import {recordingReadiness} from "./record-readiness.js";
 import {createPCMRecorder} from "./pcm-recorder.js?v=metadata-only";
 import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=metadata-only";
 import {recordingDuration} from "./recovery.js";
@@ -8,7 +8,7 @@ const $=id=>document.getElementById(id),status=$("record-status"),saved=$("recor
 const segments=[...$("record-meter").children];
 segments.forEach((el,i)=>{const low=-60+i*2.5,high=low+2.5;el.dataset.zone=high<=-24?"yellow":low>=-6?"red":"green";});
 const playback=createLastPlayback({audio:$("record-last-audio"),button:$("record-playback"),onError:message=>{if(!closed)status.textContent=message;},onState:showPlaybackState,onProgress:({seconds,peak})=>{if(!closed){saved.textContent=playbackTime(seconds);meter(peak);}}});
-let recorder=null,db=null,closed=false,busy=false,ready=false,previousDisplay=null;
+let recorder=null,db=null,closed=false,busy=false,ready=false,previousDisplay=null,calibratedDevice=null;
 function showPlaybackState(playing){
  if(closed)return;
  const indicator=$("record-state"),label=$("record-duration-label");
@@ -44,7 +44,7 @@ async function checkStorage(){
  try{
   if(!db)db=await openRecordingStore({onVersionChange:()=>{ready=false;recorder?.dispose();db=null;enabled(start,false);status.textContent="Storage changed. Reload this page.";}});
   if(closed){db.close();db=null;return;}
-  await db.probe();const tests=await db.getCalibrationTests();if(closed)return;if(!testsReady(tests)){requireGettingStarted();return;}$("record-setup-required").hidden=true;const lock=await db.captureState();const estimate=await storageEstimate();
+  await db.probe();const setup=await recordingReadiness(db);if(closed)return;if(!setup.ready){requireGettingStarted();return;}calibratedDevice=setup.deviceId;$("record-setup-required").hidden=true;const lock=await db.captureState();const estimate=await storageEstimate();
   if(closed)return;
   $("record-recovery").hidden=!lock;
   if(lock){status.textContent=lock.live?"Another recording may still be active. Check recovery before recording.":"An interrupted recording needs recovery before starting.";return;}
@@ -63,8 +63,8 @@ start.addEventListener("click",async()=>{
   $("record-quality").textContent=p.clipped?"Clipping detected in the latest saved audio.":"Original audio saved locally.";
  }});
  recorder=current;
- try{await current.start({title:title.value.trim()||defaultTitle()});if(!closed)status.textContent="Recording. Speak naturally and pause whenever you need a rest.";}
- catch(e){if(!closed){if(e?.code==="ambient-required"){requireGettingStarted();return;}status.textContent=e?.message||"Recording could not start.";if(current.state==="interrupted")status.textContent+=" Use Recover Recordings.";else await checkStorage();}}
+ try{await current.start({title:title.value.trim()||defaultTitle(),deviceId:calibratedDevice});if(!closed)status.textContent="Recording. Speak naturally and pause whenever you need a rest.";}
+ catch(e){if(!closed){if(e?.code==="ambient-required"||e?.name==="NotAllowedError"||e?.name==="NotFoundError"||e?.name==="OverconstrainedError"){requireGettingStarted();return;}status.textContent=e?.message||"Recording could not start.";if(current.state==="interrupted")status.textContent+=" Use Recover Recordings.";else await checkStorage();}}
  finally{busy=false;if(!closed)state(current.state);}
 });
 async function transition(method,el){
