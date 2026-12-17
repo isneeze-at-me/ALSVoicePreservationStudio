@@ -16,10 +16,12 @@ const doneButton=$("quality-done");
 const segments=Array.from($(ambient?"ambient-segments":"voice-segments").children);
 function segmentedMeter(level){drawDbMeter(segments,level,ambient?"ambient":"voice");}
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
-let restartRequired=false,ambientSaving=false,ambientSaved=false;
+let restartRequired=false,ambientSaving=false,ambientSaved=false,previewDiscarded=false;
 let active=null, previewJob=null, previewUrl=null, previewTimeout=null, previewGeneration=0, decodingContext=null;
 const playButton=$("quality-play"), player=$("quality-audio"), playbackStatus=$("playback-status");
 function clearPreview(){
+ previewDiscarded=false;
+ $("quality-next").removeAttribute("aria-disabled");
  if(embedded)$("quality-next").disabled=true;
  if(ambient){$("quality-override").disabled=true;$("quality-override").hidden=true;$("quality-override").removeAttribute("aria-disabled");}
  previewGeneration++;ambientSaving=false;ambientSaved=false;
@@ -312,10 +314,18 @@ stopButton.addEventListener("click",()=>{if(active)finish(active,"Test cancelled
 function leaveTest(message){
  if(active)finish(active,message);
  clearPreview();
- if(!$("quality-result").hidden)playbackStatus.textContent="Test audio discarded. Repeat to listen again.";
+ if(!$("quality-result").hidden){
+  previewDiscarded=true;
+  $("quality-next").setAttribute("aria-disabled","true");
+  if(embedded)$("quality-next").disabled=true;
+  if(ambient)$("quality-override").disabled=true;
+  repeat.hidden=false;repeat.disabled=false;repeat.classList.add("primary");
+  playbackStatus.textContent="";
+ }
 }
 document.addEventListener("click",event=>{
  const link=event.target.closest?.("a[href]");
+ if(previewDiscarded&&link?.id==="quality-next"){event.preventDefault();return;}
  if(ambient&&link&&["quality-next","quality-override"].includes(link.id)&&!ambientSaved&&!ambientSaving){event.preventDefault();$("ambient-save-status").textContent="No usable ambient recording was saved. Repeat the test before continuing.";return;}
  if(ambientSaving&&link&&["quality-next","quality-override"].includes(link.id)){event.preventDefault();$(ambient?"ambient-save-status":"voice-save-status").textContent="Saving the test. Please try Next again shortly.";return;}
  if(!link||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||link.hasAttribute("download")||(link.target&&link.target!=="_self"))return;
