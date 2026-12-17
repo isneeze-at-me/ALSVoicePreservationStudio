@@ -1,11 +1,12 @@
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=1";
 import {recordingReadiness} from "./record-readiness.js";
-import {createPCMRecorder} from "./pcm-recorder.js?v=metadata-only";
-import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=metadata-only";
+import {createPCMRecorder} from "./pcm-recorder.js?v=storage-2";
+import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=durability-1";
 import {recordingDuration} from "./recovery.js";
 import {createLastPlayback} from "./last-playback.js?v=2";
 import {playbackTime} from "./playback-meter.js?v=2";
 const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),library=$("record-library");
+import {storageRisk,storageRiskMessage} from "./storage-protection.js?v=1";
 const segments=[...$("record-meter").children];
 drawDbMeter(segments,-90);
 const playback=createLastPlayback({audio:$("record-last-audio"),button:$("record-playback"),onError:message=>{if(!closed)status.textContent=message;},onState:showPlaybackState,onProgress:({seconds,peak})=>{if(!closed){saved.textContent=playbackTime(seconds);meter(peak);}}});
@@ -49,8 +50,9 @@ async function checkStorage(){
   if(closed)return;
   $("record-recovery").hidden=!lock;
   if(lock){status.textContent=lock.live?"Another recording may still be active. Check recovery before recording.":"An interrupted recording needs recovery before starting.";return;}
-  if(estimate.available!==null&&estimate.available<1024*1024){status.textContent="Not enough available local storage. Free space before recording.";return;}
-  ready=true;status.textContent="Ready to record. Audio is saved automatically on this device.";
+  if(storageRisk(estimate.available)==="critical"){status.textContent="Not enough available local storage. Free space before recording.";return;}
+  ready=true;status.textContent="Ready to record. Audio is saved automatically in this browser.";
+  $("record-storage-warning").textContent=storageRiskMessage(storageRisk(estimate.available));
   void playback.prepare(db);
  }catch(e){status.textContent=e?.message||"Local storage unavailable. Recording is disabled.";}
  finally{if(!closed)enabled(start,ready&&!busy);}
@@ -58,8 +60,8 @@ async function checkStorage(){
 function defaultTitle(){return "Recording "+new Date().toLocaleString();}
 start.addEventListener("click",async()=>{
  if(!available(start)||busy||closed)return;
- clearSaveConfirmation();busy=true;playback.clear();ready=false;enabled(start,false);saved.textContent="00:00";meter(0);
- const current=createPCMRecorder({store:db,requireAmbient:true,onState:({state:s,detail})=>{if(!closed&&recorder===current)state(s,detail);},onLevel:peak=>{if(!closed&&recorder===current&&current.state==="recording")meter(peak);},onProgress:p=>{
+ clearSaveConfirmation();$("record-storage-warning").textContent="";busy=true;playback.clear();ready=false;enabled(start,false);saved.textContent="00:00";meter(0);
+ const current=createPCMRecorder({store:db,requireAmbient:true,onStorageRisk:risk=>{if(!closed&&recorder===current)$("record-storage-warning").textContent=storageRiskMessage(risk);},onState:({state:s,detail})=>{if(!closed&&recorder===current)state(s,detail);},onLevel:peak=>{if(!closed&&recorder===current&&current.state==="recording")meter(peak);},onProgress:p=>{
   if(closed||recorder!==current)return;saved.textContent=recordingDuration(p.manifest);
   $("record-quality").textContent=p.clipped?"Clipping detected in the latest saved audio.":"Original audio saved locally.";
  }});
