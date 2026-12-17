@@ -1,5 +1,5 @@
 import {drawDbMeter} from "./db-meter.js?v=1";
-import {saveLatestAmbient,hasUsableAmbientSample} from "./ambient-sample.js?v=mic-repair-1";
+import {saveLatestAmbient,hasUsableAmbientSample} from "./ambient-sample.js?v=ambient-match-1";
 import {readCalibrationTests,ambientLimitFor,saveLatestVoice,testsReady} from "./calibration-tests.js?v=mic-repair-1";
 import {boostedPreview} from "./preview-gain.js?v=mic-repair-1";
 import {capturePreview} from "./test-playback.js?v=mic-repair-1";
@@ -73,7 +73,7 @@ function preparePreview(job,calibration,result){
   clearTimeout(previewTimeout);previewTimeout=null;
   previewJob=null;
   if(ambient&&blob&&job.savedAmbientProfile){
-   try{const saved=await saveLatestAmbient(blob,job.savedAmbientProfile,job.capturedAt,{result});if(previewGeneration===generation){void refreshAmbientSkip();$("ambient-save-status").textContent=saved?"Latest ambient sample saved for noise reduction.":"A newer ambient sample is already saved.";if(embedded){$("quality-next").disabled=false;$("quality-override").disabled=false;}}}catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test before using noise reduction.";}
+   try{const saved=await saveLatestAmbient(blob,job.savedAmbientProfile,job.capturedAt,{result,confirmedRecordingId:job.confirmedRecordingId});if(previewGeneration===generation){void refreshAmbientSkip();$("ambient-save-status").textContent=saved?"Latest ambient sample saved for noise reduction.":"A newer ambient sample is already saved.";if(embedded){$("quality-next").disabled=false;$("quality-override").disabled=false;}}}catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test before using noise reduction.";}
   }
   if(previewGeneration!==generation)return;
   if(ambient)ambientSaving=false;
@@ -197,7 +197,7 @@ function finish(job,message,complete=false){
   job.spectra.length=0;job.frames.length=0;job.points.length=0;
   if(!result){
     clearPreview();
-    $("quality-instructions").hidden=false;startButton.textContent="Record";
+    $("quality-instructions").hidden=false;startButton.textContent=embedded?.dataset.legacyRecordingId?"Record using the same microphone":"Record";
     status.textContent=message||"Not enough measurements. Please repeat the test.";
     if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===doneButton||focused===document.body))startButton.focus();
     return;
@@ -239,7 +239,7 @@ async function start(){
   if(!Audio||!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){status.textContent=embedded?"Sound checks are unavailable in this browser. Try a supported browser.":"Sound checks are unavailable in this browser. Return to Step 1 or skip this test.";return;}
   if(ambient){forgetProfile();try{clearAmbientGain(sessionStorage);}catch{}}
   try{clearGain(sessionStorage);}catch{}
-  const job={frames:[],points:[],spectra:[],stream:null,context:null};
+  const job={frames:[],points:[],spectra:[],stream:null,context:null,confirmedRecordingId:ambient&&embedded?embedded.dataset.legacyRecordingId||undefined:undefined};
   active=job;
   $("quality-result").hidden=true;$("quality-instructions").hidden=true;$("quality-active").hidden=false;
   $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-60;segmentedMeter(-60);
