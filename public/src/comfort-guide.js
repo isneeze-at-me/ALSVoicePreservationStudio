@@ -332,6 +332,7 @@ if(ambient)$("quality-override").addEventListener("click",()=>{
  $("quality-verdict").textContent="Override Results";
  $("quality-verdict").dataset.result="override";
  $("quality-override").setAttribute("aria-disabled","true");
+ $("quality-result-title").focus({preventScroll:true});
  $("quality-next").hidden=false;
  status.textContent="Override accepted. Continue when ready.";
 });
