@@ -3,16 +3,23 @@ import {testsReady} from "./calibration-tests.js?v=2";
  * Storage connection is caller-owned. No UI, network, post-processing or export.
  * Callbacks report committed frames, not merely captured audio.
  */
-import {openRecordingStore} from "./recording-storage.js?v=metadata-only";
+import {openRecordingStore,storageEstimate} from "./recording-storage.js?v=durability-1";
+import {storageRisk} from "./storage-protection.js?v=1";
 import {loadGain} from "./voice-gain.js";
 import {stopStream,SYSTEM_MIC} from "./microphone-selection.js";
 import {pcmMetrics} from "./pcm-format.js";
 const waitLimit=10000;
 const failure=message=>new Error(message);
-export function createPCMRecorder({environment=globalThis,store=null,requireAmbient=false,onState=()=>{},onProgress=()=>{},onLevel=()=>{}}={}){
+export function createPCMRecorder({environment=globalThis,store=null,requireAmbient=false,onState=()=>{},onProgress=()=>{},onLevel=()=>{},onStorageRisk=()=>{}}={}){
  let state="idle",session=null,context=null,stream=null,node=null,source=null,silent=null,db=store,ownsDB=false;
  let chain=Promise.resolve(),timer=null,setupTimer=null,commands=new Map(),token=0,version=0,disposed=false;
  let listeners=[],committed=null,queued=0,failed=false;
+ let checkingCapacity=false,lastRisk=null;
+ // Estimates are advisory. Never discard captured audio solely on an estimate.
+ async function checkCapacity(){
+  if(checkingCapacity||failed)return;checkingCapacity=true;
+  try{const risk=storageRisk((await storageEstimate(environment.navigator?.storage)).available,committed?.sampleRate);if(!failed&&["recording","paused"].includes(state)&&risk!==lastRisk){lastRisk=risk;try{onStorageRisk(risk);}catch{}}}finally{checkingCapacity=false;}
+ }
  const emit=(next,detail="")=>{state=next;try{onState({state,detail,manifest:committed});}catch{}};
  const listen=(target,event,fn)=>{target.addEventListener(event,fn);listeners.push(()=>target.removeEventListener(event,fn));};
  function release(){
@@ -110,8 +117,8 @@ export function createPCMRecorder({environment=globalThis,store=null,requireAmbi
    source.connect(node);node.connect(silent);silent.connect(context.destination);
    await command("start");if(!current())throw failure("Recording setup cancelled.");
    clearTimeout(setupTimer);setupTimer=null;
-   timer=setInterval(()=>{if(failed)return;void db.heartbeat(session.manifest.id,session.owner).catch(()=>interrupt("Recording storage ownership expired."));},5000);
-   emit("recording");return committed;
+   timer=setInterval(()=>{if(failed)return;void db.heartbeat(session.manifest.id,session.owner).catch(()=>interrupt("Recording storage ownership expired."));void checkCapacity();},5000);
+   emit("recording");void checkCapacity();return committed;
   }catch(e){
    if(current())interrupt(e?.message||"Recording setup failed.");
    closeOwned();throw e;
