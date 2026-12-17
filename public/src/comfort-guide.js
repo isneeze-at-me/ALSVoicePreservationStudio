@@ -73,7 +73,7 @@ function preparePreview(job,calibration,result){
   clearTimeout(previewTimeout);previewTimeout=null;
   previewJob=null;
   if(ambient&&blob&&job.savedAmbientProfile){
-   try{const saved=await saveLatestAmbient(blob,job.savedAmbientProfile,job.capturedAt,{result,confirmedRecordingId:job.confirmedRecordingId});if(previewGeneration===generation){void refreshAmbientSkip();$("ambient-save-status").textContent=saved?"Latest ambient sample saved for noise reduction.":"A newer ambient sample is already saved.";ambientSaved=saved;if(embedded&&saved){$("quality-next").disabled=false;$("quality-override").disabled=false;}}}catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test before using noise reduction.";}
+   try{const saved=await saveLatestAmbient(blob,job.savedAmbientProfile,job.capturedAt,{result,confirmedRecordingId:job.confirmedRecordingId});if(previewGeneration===generation){void refreshAmbientSkip();$("ambient-save-status").textContent=saved?"":"A newer ambient sample is already saved.";ambientSaved=saved;if(embedded&&saved){$("quality-next").disabled=false;$("quality-override").disabled=false;}}}catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test before using noise reduction.";}
   }
   if(previewGeneration!==generation)return;
   if(ambient)ambientSaving=false;
