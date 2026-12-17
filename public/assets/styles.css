@@ -459,3 +459,11 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 .processing-approval-block .library-approval { margin:0;font-size:1.15rem; }
 #processing-approve { min-height:58px;width:100%; }
 @media(max-width:32rem){.processing-heading{gap:.6rem;}.processing-approval-block{max-width:50%;}#processing-approve{font-size:.9rem;padding:.6rem;}.processing-approval-block .library-approval{font-size:1rem;}}
+
+/* One stable Edit/Save target next to the recording title. */
+.processing-title-row { display:flex;align-items:center;gap:.65rem;min-width:0; }
+.processing-title-row h2 { margin:0;min-width:0;overflow-wrap:anywhere; }
+.processing-title-row #processing-title { flex:1;min-width:0;width:0;min-height:58px; }
+.processing-title-row [hidden] { display:none!important; }
+.processing-title-row #processing-save-name { flex:none;min-width:76px;min-height:58px; }
+@media(max-width:32rem){.processing-title-row{flex-wrap:wrap;gap:.4rem;}.processing-title-row #processing-title{flex-basis:100%;width:100%;}.processing-title-row #processing-save-name{min-width:64px;}}
