@@ -18,6 +18,8 @@ const selectionKey = "alsvoice-selected-mic-v1";
 let stream = null, selected = null, devices = [], generation = 0, busy = false, leaving = false;
 let permission = null, pendingRefresh = false;
 let pendingStream = null;
+let preferred = null;
+try { preferred = sessionStorage.getItem(selectionKey); } catch {}
 const trackNow = () => stream?.getAudioTracks()[0];
 function ready() {
   const track = trackNow();
@@ -84,14 +86,15 @@ function syncTrack(track) {
   } else status.textContent = ready() ? "Microphone ready." : "Microphone temporarily unavailable. Try again if needed.";
   render();
 }
-async function openMicrophone(id = null) {
+async function openMicrophone(id = null, automatic = false) {
   if (busy || leaving) return;
   const origin = document.activeElement;
   const token = ++generation;
   attempted = true; failed = false;
-  // Rechecking or changing a microphone invalidates the previous calibration.
-  try { clearNoiseProfile(sessionStorage);clearAmbientGain(sessionStorage);clearGain(sessionStorage); } catch {}
-  busy = true; invalidate(); status.textContent = "Allow microphone access if your browser asks.";
+  // Automatic access is permitted only when the browser confirms an existing grant.
+  if (automatic && permission?.state !== "granted") return;
+  const previous = preferred;
+  busy = true; invalidate(); status.textContent = automatic || permission?.state === "granted" ? "Checking microphone connection…" : "Allow microphone access if your browser asks.";
   render();
   let candidate;
   try {
@@ -113,6 +116,8 @@ async function openMicrophone(id = null) {
     // Successful exact access is authoritative when enumeration is incomplete.
     selected = exact ? id : match?.deviceId || SYSTEM_MIC;
     if (!devices.some(d=>d.deviceId===selected)) devices.unshift({kind:"audioinput",deviceId:selected,label:track.label || "Selected microphone"});
+    if (previous !== selected) { try { clearNoiseProfile(sessionStorage);clearAmbientGain(sessionStorage);clearGain(sessionStorage); } catch {} }
+    preferred = selected;
     stream = candidate; pendingStream = null; candidate = null;
     for (const event of ["ended","mute","unmute"]) track.addEventListener(event,()=>syncTrack(track));
     status.textContent = ready() ? (devices.find(d=>d.deviceId===selected)?.label || "Microphone") + " selected. Next is available." : "Microphone temporarily unavailable.";
@@ -128,7 +133,7 @@ async function openMicrophone(id = null) {
     if (!leaving && token===generation) {
       busy=false; render();
       // Move to recovery only for an explicit failed attempt, never on background refresh.
-      if(failed && document.visibilityState!=="hidden" && (document.activeElement===origin || document.activeElement===document.body || document.activeElement===allow)) document.querySelector("#mic-recovery-title").focus();
+      if(!automatic && failed && document.visibilityState!=="hidden" && (document.activeElement===origin || document.activeElement===document.body || document.activeElement===allow)) document.querySelector("#mic-recovery-title").focus();
       if (pendingRefresh) { pendingRefresh=false; void refreshList(); }
     }
   }
@@ -160,11 +165,11 @@ next.addEventListener("click",()=>{
   try { if(selected===SYSTEM_MIC) sessionStorage.removeItem(selectionKey); else sessionStorage.setItem(selectionKey,selected); } catch {}
   release(); location.href="guide-step-2.html";
 });
-allow.addEventListener("click",()=>openMicrophone(selected));
+allow.addEventListener("click",()=>openMicrophone(selected || preferred));
 refresh.addEventListener("click",()=>{ if(!busy && ready()) void refreshList(); });
 window.addEventListener("pagehide",release);
 window.addEventListener("pageshow",event=>{
-  if(event.persisted && media?.getUserMedia) { leaving=false; busy=false; invalidate(); status.textContent="Select Enable Microphone to continue."; render(); }
+  if(event.persisted && media?.getUserMedia) { leaving=false; busy=false; invalidate(); status.textContent="Checking microphone permission…"; render(); void checkExistingPermission(); }
 });
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState==="hidden") {
@@ -173,27 +178,38 @@ document.addEventListener("visibilitychange",()=>{
     if(pendingStream) { stopStream(pendingStream); pendingStream=null; generation++; busy=false; }
     if(!busy) { invalidate(); devices=[]; status.textContent="Microphone access paused. Enable it again when ready."; render(); }
   }
-  else if(!leaving) { render(); void refreshList(); }
+  else if(!leaving) { render(); if(ready()) void refreshList(); else if(!failed) void checkExistingPermission(); }
 });
 if (!media?.getUserMedia || !window.isSecureContext) {
   status.textContent="Open this page in a supported browser over HTTPS (or localhost) to use your microphone.";
   allow.disabled=true; refresh.disabled=true;
 } else {
   media.addEventListener?.("devicechange",()=>void refreshList());
-  // Permissions API is optional and not uniformly implemented (especially Safari).
-  // Its result never replaces an actual successful getUserMedia call.
-  try {
-    navigator.permissions?.query({name:"microphone"}).then(result=>{
-      permission=result;
-      result.addEventListener("change",()=>{
-        if(result.state==="denied" && !busy && stream) { invalidate(); status.textContent="Microphone permission was removed. Try again."; }
-        render();
-      });
-
-    }).catch(()=>{});
-  } catch {}
-  // Never request permission on page load. A deliberate user activation is required.
   render();
+  void checkExistingPermission();
+}
+
+// Query without prompting. Unsupported browsers retain the explicit enable button.
+async function checkExistingPermission(){
+  if(leaving||busy||ready()||document.visibilityState==="hidden")return;
+  const token=generation;
+  status.textContent="Checking microphone permission…";
+  try {
+    const result=await navigator.permissions?.query({name:"microphone"});
+    if(leaving||busy||token!==generation||document.visibilityState==="hidden")return;
+    if(permission!==result){
+      permission?.removeEventListener?.("change",permissionChanged);
+      permission=result||null;
+      permission?.addEventListener?.("change",permissionChanged);
+    }
+    if(permission?.state==="granted"){await openMicrophone(preferred,true);return;}
+    status.textContent=permission?.state==="denied"?"Microphone access is blocked. Select Enable Microphone for help.":"Select Enable Microphone to get started.";
+  } catch { if(!leaving&&!busy&&token===generation)status.textContent="Select Enable Microphone to get started."; }
+  render();
+}
+function permissionChanged(){
+  if(permission?.state==="granted"){void checkExistingPermission();return;}
+  if(!busy&&stream){invalidate();status.textContent="Microphone permission was removed. Try again.";render();}
 }
 
 // Platform hints are used locally only to tailor recovery advice, never for tracking.
@@ -236,6 +252,3 @@ function recoveryInstructions(nav) {
   ];
 }
 
-try{clearGain(sessionStorage);}catch{}
-
-try{clearNoiseProfile(sessionStorage);clearAmbientGain(sessionStorage);clearGain(sessionStorage);}catch{}
