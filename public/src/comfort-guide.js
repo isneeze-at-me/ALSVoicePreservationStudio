@@ -17,10 +17,11 @@ const segments=Array.from($(ambient?"ambient-segments":"voice-segments").childre
 function segmentedMeter(level){drawDbMeter(segments,level,ambient?"ambient":"voice");}
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
 let restartRequired=false,ambientSaving=false,ambientSaved=false,previewDiscarded=false;
+let ambientCandidate=null;
 let active=null, previewJob=null, previewUrl=null, previewTimeout=null, previewGeneration=0, decodingContext=null;
 const playButton=$("quality-play"), player=$("quality-audio"), playbackStatus=$("playback-status");
 function clearPreview(){
- previewDiscarded=false;
+ previewDiscarded=false;ambientCandidate=null;
  $("quality-next").removeAttribute("aria-disabled");
  if(embedded)$("quality-next").disabled=true;
  if(ambient){$("quality-override").disabled=true;$("quality-override").hidden=true;$("quality-override").removeAttribute("aria-disabled");}
@@ -63,6 +64,20 @@ async function persistVoiceCalibration(job,calibration,result,generation){
  catch{if(previewGeneration===generation)$("voice-save-status").textContent="Voice calibration could not be saved. Repeat the test.";}
  finally{if(previewGeneration===generation){ambientSaving=false;void refreshVoiceSkip();}}
 }
+// Only an accepted result replaces the last saved ambient recording.
+async function commitAmbient(candidate,overridden,generation){
+ ambientSaving=true;
+ try{
+  const result={...candidate.result,overridden};
+  const saved=await saveLatestAmbient(candidate.audio,candidate.profile,candidate.capturedAt,{result,confirmedRecordingId:candidate.confirmedRecordingId});
+  if(previewGeneration!==generation)return false;
+  ambientSaved=saved;
+  $("ambient-save-status").textContent=saved?"":"A newer ambient sample is already saved.";
+  if(saved){$("quality-next").removeAttribute("aria-disabled");if(embedded)$("quality-next").disabled=false;}
+  return saved;
+ }catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test.";return false;}
+ finally{if(previewGeneration===generation)ambientSaving=false;}
+}
 function preparePreview(job,calibration,result){
  const capture=job.preview;job.preview=null;
  if(!capture){playbackStatus.textContent="Playback is unavailable in this browser.";if(ambient){ambientSaving=false;$("ambient-save-status").textContent="Ambient audio could not be captured in this browser.";}else void persistVoiceCalibration(job,calibration,result,previewGeneration);return;}
@@ -76,7 +91,9 @@ function preparePreview(job,calibration,result){
   clearTimeout(previewTimeout);previewTimeout=null;
   previewJob=null;
   if(ambient&&blob&&job.savedAmbientProfile){
-   try{const saved=await saveLatestAmbient(blob,job.savedAmbientProfile,job.capturedAt,{result,confirmedRecordingId:job.confirmedRecordingId});if(previewGeneration===generation){void refreshAmbientSkip();$("ambient-save-status").textContent=saved?"":"A newer ambient sample is already saved.";ambientSaved=saved;if(saved){if(embedded)$("quality-next").disabled=false;$("quality-override").disabled=false;}}}catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test before using noise reduction.";}
+   ambientCandidate={audio:blob,profile:job.savedAmbientProfile,capturedAt:job.capturedAt,result,confirmedRecordingId:job.confirmedRecordingId};
+   if(result.pass)await commitAmbient(ambientCandidate,false,generation);
+   else if(previewGeneration===generation){$("ambient-save-status").textContent="";$("quality-override").disabled=false;}
   }
   if(previewGeneration!==generation)return;
   if(ambient)ambientSaving=false;
@@ -185,7 +202,7 @@ function finish(job,message,complete=false){
   job.capturedAt=Date.now();
   if(!ambient)$("voice-save-status").textContent=calibration?.status==="good"?"Saving latest voice test…":"No usable voice calibration saved.";
   if(ambient&&result&&!result.uncertain&&job.deviceId){job.savedAmbientProfile=buildProfile(job.spectra,result.start,result.end,job.sampleRate,job.deviceId);job.capturedAt=Date.now();}
-  if(ambient)$("ambient-save-status").textContent=job.savedAmbientProfile?"Saving latest ambient sample…":"No usable ambient sample saved.";
+  if(ambient)$("ambient-save-status").textContent=job.savedAmbientProfile?(result.pass?"Saving latest ambient sample…":""):"No usable ambient sample saved.";
   // Stop the encoder before releasing microphone tracks.
   if(result)preparePreview(job,calibration,result);else {job.preview?.discard();job.preview=null;}
   cleanup(job);
@@ -313,6 +330,8 @@ stopButton.addEventListener("click",()=>{if(active)finish(active,"Test cancelled
  // and also handles browser navigation, BFCache, reload and tab hiding.
 function leaveTest(message){
  if(active)finish(active,message);
+ // A completed accepted ambient result survives tab switches and navigation.
+ if(ambient&&(ambientSaved||ambientSaving)&&!$("quality-result").hidden){player.pause();return;}
  clearPreview();
  if(!$("quality-result").hidden){
   previewDiscarded=true;
@@ -337,8 +356,9 @@ window.addEventListener("pageshow",event=>{if(event.persisted)leaveTest("Test st
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")leaveTest("Test paused when you left the page. Try again.");});
 
 // Override accepts a saved noisy sample, never a missing or uncertain sample.
-if(ambient)$("quality-override").addEventListener("click",()=>{
- if(ambientSaving||!ambientSaved||$("quality-override").disabled||$("quality-override").hidden||$("quality-override").getAttribute("aria-disabled")==="true")return;
+if(ambient)$("quality-override").addEventListener("click",async()=>{
+ if(ambientSaving||!ambientCandidate||$("quality-override").disabled||$("quality-override").hidden||$("quality-override").getAttribute("aria-disabled")==="true")return;
+ if(!await commitAmbient(ambientCandidate,true,previewGeneration))return;
  $("quality-verdict").textContent="Override Results";
  $("quality-verdict").dataset.result="override";
  $("quality-override").setAttribute("aria-disabled","true");
@@ -348,7 +368,7 @@ if(ambient)$("quality-override").addEventListener("click",()=>{
 });
 // The embedded test uses the same capture, permission, graph and save flow as the guide.
 // Continue only after IndexedDB has committed the sample. Stop temporary playback.
-if(embedded){for(const id of ["quality-next"]){$(id).addEventListener("click",()=>{if(ambientSaving||!ambientSaved||$(id).disabled)return;clearPreview();embedded.dispatchEvent(new Event("ambient-test-complete"));});}embedded.addEventListener("ambient-test-reset",()=>{leaveTest("Test stopped.");$("quality-result").hidden=true;$("quality-active").hidden=true;$("quality-instructions").hidden=false;status.classList.remove("sr-only");status.textContent="Ready to begin.";});}
+if(embedded){for(const id of ["quality-next"]){$(id).addEventListener("click",()=>{if(ambientSaving||!ambientSaved||$(id).disabled)return;clearPreview();embedded.dispatchEvent(new Event("ambient-test-complete"));});}embedded.addEventListener("ambient-test-reset",()=>{if(active)finish(active,"Test stopped.");clearPreview();$("quality-result").hidden=true;$("quality-active").hidden=true;$("quality-instructions").hidden=false;status.classList.remove("sr-only");status.textContent="Ready to begin.";});}
 
 // Never expose the skip link until a real, usable ambient sample is found in local storage.
 const ambientSkip=$("ambient-skip");
@@ -393,3 +413,28 @@ if(voiceSkip){
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void refreshVoiceSkip();});
  void refreshVoiceSkip();
 }
+
+// Restore a previously accepted result for the same explicitly selected microphone.
+// Never restore an unaccepted failed test or an unrelated embedded recording.
+async function restoreAmbientResult(){
+ if(!ambient||embedded||active||ambientSaving||ambientSaved||!$("quality-result").hidden)return;
+ const generation=previewGeneration;
+ try{
+  const {ambient:sample}=await readCalibrationTests();
+  if(generation!==previewGeneration||active||!$("quality-result").hidden||!hasUsableAmbientSample(sample))return;
+  const id=selectedId(),result=sample.result;
+  if(!id||id!==sample.profile.deviceId||!Array.isArray(result?.levels)||result.levels.length!==10||!(result.pass||result.overridden===true)||result.uncertain)return;
+  ambientSaved=true;previewDiscarded=false;
+  graph(result);showAmbientFailureAdvice(result);
+  $("quality-verdict").textContent=result.overridden?"Override Results":"Pass";
+  $("quality-verdict").dataset.result=result.overridden?"override":"pass";
+  $("quality-override").hidden=true;
+  $("quality-next").hidden=false;$("quality-next").removeAttribute("aria-disabled");
+  $("quality-instructions").hidden=true;$("quality-result").hidden=false;
+  repeat.classList.remove("primary");
+  $("ambient-save-status").textContent="";
+  previewUrl=URL.createObjectURL(sample.audio);player.src=previewUrl;playButton.disabled=false;
+  status.textContent=$("quality-verdict").textContent;status.classList.add("sr-only");
+ }catch{/* Keep the record button available if saved data cannot be restored. */}
+}
+void restoreAmbientResult();
