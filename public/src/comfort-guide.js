@@ -1,5 +1,5 @@
 import {saveLatestAmbient} from "./ambient-sample.js?v=3";
-import {readCalibrationTests,ambientLimitFor,saveLatestVoice} from "./calibration-tests.js?v=1";
+import {readCalibrationTests,ambientLimitFor,saveLatestVoice} from "./calibration-tests.js?v=2";
 import {boostedPreview} from "./preview-gain.js";
 import {capturePreview} from "./test-playback.js?v=cleanup-2";
 import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus,voiceFailureAdvice} from "./voice-gain.js?v=pause-tolerance";
@@ -57,9 +57,16 @@ function showVoiceFailureAdvice(calibration){
   try{clearAmbientGain(sessionStorage);clearGain(sessionStorage);clearNoiseProfile(sessionStorage);}catch{}
  }
 }
+async function persistVoiceCalibration(job,calibration,result,generation){
+ if(calibration?.status!=="good"){ambientSaving=false;return;}
+ ambientSaving=true;
+ try{const saved=await saveLatestVoice({deviceId:job.deviceId,sampleRate:job.sampleRate,capturedAt:job.capturedAt,ambientCapturedAt:job.ambientCapturedAt,calibration:{...calibration},result});if(previewGeneration===generation)$("voice-save-status").textContent=saved?"Latest voice calibration saved.":"Voice calibration could not be matched to the latest ambient test. Repeat both tests.";}
+ catch{if(previewGeneration===generation)$("voice-save-status").textContent="Voice calibration could not be saved. Repeat the test.";}
+ finally{if(previewGeneration===generation)ambientSaving=false;}
+}
 function preparePreview(job,calibration,result){
  const capture=job.preview;job.preview=null;
- if(!capture){ambientSaving=false;playbackStatus.textContent="Playback is unavailable in this browser.";$(ambient?"ambient-save-status":"voice-save-status").textContent="Test audio could not be captured in this browser.";return;}
+ if(!capture){playbackStatus.textContent="Playback is unavailable in this browser.";if(ambient){ambientSaving=false;$("ambient-save-status").textContent="Ambient audio could not be captured in this browser.";}else void persistVoiceCalibration(job,calibration,result,previewGeneration);return;}
  previewJob=capture;
  if((ambient&&job.savedAmbientProfile)||(!ambient&&calibration?.status==="good"))ambientSaving=true;
  playbackStatus.textContent="Preparing playback…";
@@ -74,9 +81,8 @@ function preparePreview(job,calibration,result){
   }
   if(previewGeneration!==generation)return;
   if(ambient)ambientSaving=false;
-  if(!blob||document.visibilityState==="hidden"){ambientSaving=false;playbackStatus.textContent="Test audio is unavailable.";if(!blob)$(ambient?"ambient-save-status":"voice-save-status").textContent="Test audio could not be saved.";return;}
+  if(!blob||document.visibilityState==="hidden"){playbackStatus.textContent="Test audio is unavailable.";if(!ambient&&document.visibilityState!=="hidden")await persistVoiceCalibration(job,calibration,result,generation);else{ambientSaving=false;if(ambient&&!blob)$("ambient-save-status").textContent="Test audio could not be saved.";}return;}
   const current=()=>previewGeneration===generation&&document.visibilityState!=="hidden";
-  const originalBlob=blob;
   let context=null;
   try{
    if(!ambient&&calibration&&calibration.gainDb!==0){
@@ -105,9 +111,7 @@ function preparePreview(job,calibration,result){
     $("voice-max-boost").hidden=calibration.gainDb<=0;
    }
    if(!current())return;
-   if(!ambient&&calibration?.status==="good"){
-    try{const saved=await saveLatestVoice({audio:originalBlob,deviceId:job.deviceId,sampleRate:job.sampleRate,capturedAt:job.capturedAt,ambientCapturedAt:job.ambientCapturedAt,calibration:{...calibration},result});if(current())$("voice-save-status").textContent=saved?"Latest voice test and calibration saved.":"Voice test could not be matched to the latest ambient test. Repeat both tests."; }catch{if(current())$("voice-save-status").textContent="Voice test could not be saved. Repeat the test.";}
-   }
+   if(!ambient)await persistVoiceCalibration(job,calibration,result,generation);
    if(!current())return;
    previewUrl=URL.createObjectURL(blob);player.src=previewUrl;playButton.disabled=false;playbackStatus.textContent="";
   }catch{if(current()){clearPreview();playbackStatus.textContent="Unable to prepare test playback.";}}

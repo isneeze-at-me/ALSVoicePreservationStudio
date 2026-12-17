@@ -1,8 +1,8 @@
 import {hasUsableAmbientSample} from "./ambient-sample.js?v=2";
 import {ambientGainLimit} from "./voice-gain.js";
-import {openRecordingStore} from "./recording-storage.js?v=tests-1";
+import {openRecordingStore} from "./recording-storage.js?v=metadata-only";
 export function hasVoiceSample(v){
- return Boolean(v&&v.audio instanceof Blob&&v.audio.size>0&&v.audio.size<=16*1024*1024&&Number.isFinite(v.capturedAt)&&typeof v.deviceId==="string"&&v.deviceId.length>0&&Number.isInteger(v.sampleRate)&&v.sampleRate>=8000&&v.sampleRate<=192000&&v.calibration?.status==="good"&&Number.isFinite(v.calibration.gainDb)&&v.calibration.gainDb>=-24&&v.calibration.gainDb<=18&&Number.isFinite(v.ambientCapturedAt)&&v.ambientCapturedAt<=v.capturedAt);
+ return Boolean(v&&Number.isFinite(v.capturedAt)&&typeof v.deviceId==="string"&&v.deviceId.length>0&&Number.isInteger(v.sampleRate)&&v.sampleRate>=8000&&v.sampleRate<=192000&&v.calibration?.status==="good"&&Number.isFinite(v.calibration.gainDb)&&v.calibration.gainDb>=-24&&v.calibration.gainDb<=18&&Number.isFinite(v.ambientCapturedAt)&&v.ambientCapturedAt<=v.capturedAt);
 }
 export function ambientLimitFor(sample,deviceId,rate){
  return hasUsableAmbientSample(sample)&&sample.profile.deviceId===deviceId&&sample.profile.sampleRate===rate?ambientGainLimit(sample.result):0;

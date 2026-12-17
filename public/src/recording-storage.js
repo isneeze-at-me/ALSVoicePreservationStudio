@@ -1,11 +1,11 @@
 /**
- * Local recording store, schema v1. IndexedDB is the common denominator across
+ * Local recording store, schema v2. IndexedDB is the common denominator across
  * supported browsers; no OPFS, Web Locks, filesystem permissions or network.
  * PCM chunks and manifest counters commit atomically. All transaction requests
  * are queued from IDB callbacks (no asynchronous gaps inside transactions).
  */
 export const DATABASE_NAME="alsvoice-recordings";
-export const SCHEMA_VERSION=1;
+export const SCHEMA_VERSION=2;
 export const LEASE_MS=30000;
 export const MAX_CHUNK_BYTES=1024*1024;
 const LOCK="capture";
@@ -45,6 +45,11 @@ export function editRecordingManifest(m,patch){
  if(Object.hasOwn(patch,"approved")){if(typeof patch.approved!=="boolean"||(patch.approved&&!m.frames))throw fail("invalid","Only recordings with audio can be approved.");next.approved=patch.approved;}
  return next;
 }
+/** Explicit field whitelist: never persist voice-test audio or unexpected payloads. */
+export function voiceCalibrationRecord(v){
+ const c=v.calibration||{},r=v.result||{};
+ return {id:"latest-voice",capturedAt:v.capturedAt,ambientCapturedAt:v.ambientCapturedAt,deviceId:v.deviceId,sampleRate:v.sampleRate,calibration:{status:c.status,gainDb:c.gainDb,peak:c.peak,typical:c.typical,adjusted:c.adjusted,requiredActivePeak:c.requiredActivePeak},result:{levels:Array.isArray(r.levels)?r.levels.filter(x=>x===null||Number.isFinite(x)).slice(0,40):[],peak:r.peak,typical:r.typical,clipped:r.clipped,verdict:r.verdict}};
+}
 export function leaseIsLive(lock,now){return Boolean(lock&&Number.isFinite(lock.expiresAt)&&lock.expiresAt>now);}
 export function openRecordingStore({indexedDB=globalThis.indexedDB,name=DATABASE_NAME,clock=Date.now,crypto=globalThis.crypto,onVersionChange=()=>{}}={}){
  return new Promise((resolve,reject)=>{
@@ -57,6 +62,9 @@ export function openRecordingStore({indexedDB=globalThis.indexedDB,name=DATABASE
    if(!db.objectStoreNames.contains("recordings"))db.createObjectStore("recordings",{keyPath:"id"});
    if(!db.objectStoreNames.contains("chunks"))db.createObjectStore("chunks",{keyPath:["recordingId","sequence"]}).createIndex("recordingId","recordingId",{unique:false});
    if(!db.objectStoreNames.contains("control"))db.createObjectStore("control",{keyPath:"id"});
+   // v2 removes only the obsolete test-audio field; keep calibration and all recordings.
+   const control=request.transaction.objectStore("control"),legacy=control.get("latest-voice");
+   legacy.onsuccess=()=>{if(legacy.result&&Object.hasOwn(legacy.result,"audio"))control.put(voiceCalibrationRecord(legacy.result));};
   };
   request.onblocked=()=>{abandoned=true;reject(fail("blocked","Close other studio tabs and try again."));};
   request.onerror=()=>reject(request.error||fail("storage","Unable to open local storage."));
@@ -110,8 +118,8 @@ function makeStore(db,clock,crypto){
    });
   }),
   saveVoiceSample:sample=>run(["control"],"readwrite",({tx,get,set})=>{
-   if(!sample||!(sample.audio instanceof Blob)||!sample.audio.size||sample.audio.size>16*1024*1024||!Number.isFinite(sample.capturedAt)||!sample.deviceId||!sample.calibration)throw fail("invalid","Invalid voice test sample.");
-   get("control","latest-voice",previous=>{if(previous&&previous.capturedAt>sample.capturedAt){set(false);return;}tx.objectStore("control").put({...sample,id:"latest-voice"});set(true);});
+   if(!sample||!Number.isFinite(sample.capturedAt)||!sample.deviceId||!sample.calibration)throw fail("invalid","Invalid voice calibration.");
+   get("control","latest-voice",previous=>{if(previous&&previous.capturedAt>sample.capturedAt){set(false);return;}tx.objectStore("control").put(voiceCalibrationRecord(sample));set(true);});
   }),
   getVoiceSample:()=>run(["control"],"readonly",({get,set})=>get("control","latest-voice",value=>set(value||null))),
   getCalibrationTests:()=>run(["control"],"readonly",({get,set})=>get("control","latest-ambient",ambient=>get("control","latest-voice",voice=>set({ambient:ambient||null,voice:voice||null})))),

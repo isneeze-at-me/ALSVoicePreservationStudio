@@ -1,5 +1,5 @@
-import {openRecordingStore} from "./recording-storage.js?v=tests-1";
-import {testsReady} from "./calibration-tests.js?v=1";
+import {openRecordingStore} from "./recording-storage.js?v=metadata-only";
+import {testsReady} from "./calibration-tests.js?v=2";
 // Update the actual link; record.html independently checks direct visits and
 // clicks before storage lookup finishes. No microphone access on Home.
 const link=document.getElementById("home-record");
