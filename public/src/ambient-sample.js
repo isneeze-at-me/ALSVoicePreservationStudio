@@ -1,5 +1,5 @@
-import {validProfile} from "./noise-reduction.js";
-import {openRecordingStore} from "./recording-storage.js?v=metadata-only";
+import {validProfile} from "./noise-reduction.js?v=mic-repair-1";
+import {openRecordingStore} from "./recording-storage.js?v=mic-repair-1";
 /** The raw Blob is retained locally; DSP uses the unencoded spectral profile
  * measured during the quietest continuous ten seconds of that same test. */
 export function hasUsableAmbientSample(sample){

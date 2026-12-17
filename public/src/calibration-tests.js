@@ -1,6 +1,6 @@
-import {hasUsableAmbientSample} from "./ambient-sample.js?v=4";
-import {ambientGainLimit} from "./voice-gain.js";
-import {openRecordingStore} from "./recording-storage.js?v=metadata-only";
+import {hasUsableAmbientSample} from "./ambient-sample.js?v=mic-repair-1";
+import {ambientGainLimit} from "./voice-gain.js?v=mic-repair-1";
+import {openRecordingStore} from "./recording-storage.js?v=mic-repair-1";
 export function hasVoiceSample(v){
  return Boolean(v&&Number.isFinite(v.capturedAt)&&typeof v.deviceId==="string"&&v.deviceId.length>0&&Number.isInteger(v.sampleRate)&&v.sampleRate>=8000&&v.sampleRate<=192000&&v.calibration?.status==="good"&&Number.isFinite(v.calibration.gainDb)&&v.calibration.gainDb>=-24&&v.calibration.gainDb<=18&&Number.isFinite(v.ambientCapturedAt)&&v.ambientCapturedAt<=v.capturedAt);
 }
