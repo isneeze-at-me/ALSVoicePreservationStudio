@@ -1,12 +1,12 @@
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=1";
 import {recordingReadiness} from "./record-readiness.js";
 import {createPCMRecorder} from "./pcm-recorder.js?v=recovery-3";
-import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=recovery-3";
+import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=folder-1";
 import {recordingDuration,recoverySnapshot,recoverInterruptedAudio} from "./recovery.js?v=recovery-3";
 import {createLastPlayback} from "./last-playback.js?v=2";
 import {playbackTime} from "./playback-meter.js?v=2";
 const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),library=$("record-library");
-import {createDeviceSavePanel} from "./device-save.js?v=1";
+import {createDeviceSavePanel} from "./device-save.js?v=2";
 import {storageRisk,storageRiskMessage} from "./storage-protection.js?v=1";
 const segments=[...$("record-meter").children];
 drawDbMeter(segments,-90);
