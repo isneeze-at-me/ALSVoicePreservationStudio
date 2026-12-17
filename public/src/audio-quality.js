@@ -45,7 +45,7 @@ export function advice(noise,voice) {
  * Use half-open intervals [start,end); evaluate at observed sample boundaries.
  * -35 dBFS is an advisory digital threshold, not calibrated room SPL.
  */
-export const AMBIENT_LIMIT=-35;
+export const AMBIENT_LIMIT=-38;
 export const TEST_SECONDS=10;
 export const AMBIENT_SECONDS=15;
 export function ambientResult(points) {
@@ -102,7 +102,7 @@ export function voiceResult(points){
 }
 
 // Visual zones are independent of the inclusive -35 dBFS passing criterion.
-export function ambientZone(level){return level<-40?"green":level<-30?"yellow":"red";}
+export function ambientZone(level){return level<-39?"green":level<-30?"yellow":"red";}
 
 // Voice meter uses the existing advisory peak target; clipping is a separate warning.
 export function voiceZone(level){return level<VOICE_LOW?"yellow":level<=VOICE_HIGH?"green":"red";}

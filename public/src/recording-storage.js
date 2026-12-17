@@ -1,0 +1,217 @@
+/**
+ * Local recording store, schema v2. IndexedDB is the common denominator across
+ * supported browsers; no OPFS, Web Locks, filesystem permissions or network.
+ * PCM chunks and manifest counters commit atomically. All transaction requests
+ * are queued from IDB callbacks (no asynchronous gaps inside transactions).
+ */
+export const DATABASE_NAME="alsvoice-recordings";
+export const SCHEMA_VERSION=2;
+export const LEASE_MS=30000;
+export const MAX_CHUNK_BYTES=1024*1024;
+const LOCK="capture";
+const validId=x=>typeof x==="string"&&/^[a-f0-9]{32}$/.test(x);
+const fail=(code,message)=>Object.assign(new Error(message),{code});
+export function newLocalId(crypto=globalThis.crypto){
+ const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);
+ return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+}
+export function recordingManifest({id,title="Untitled recording",sampleRate,gainDb=0,microphoneId=null,now=Date.now()}){
+ if(!validId(id)||typeof title!=="string"||!title.trim()||title.length>160||
+ !Number.isInteger(sampleRate)||sampleRate<8000||sampleRate>192000||
+ !Number.isFinite(gainDb)||gainDb< -24||gainDb>18||!Number.isFinite(now))throw fail("invalid","Invalid recording settings.");
+ return {id,title:title.trim(),schemaVersion:1,createdAt:now,updatedAt:now,
+  sampleRate,channels:1,bitDepth:16,encoding:"pcm-s16le",gainDb,
+  microphoneId:typeof microphoneId==="string"&&microphoneId.length<=1024?microphoneId:null,
+  status:"recording",chunkCount:0,frames:0,bytes:0,approved:false,exportedAt:null};
+}
+export function validateChunk(buffer,sequence){
+ if(!(buffer instanceof ArrayBuffer)||!Number.isSafeInteger(sequence)||sequence<0||
+ !buffer.byteLength||buffer.byteLength>MAX_CHUNK_BYTES||buffer.byteLength%2)throw fail("invalid","Invalid PCM chunk.");
+ return buffer.byteLength/2;
+}
+export function nextManifest(manifest,sequence,buffer,now){
+ const frames=validateChunk(buffer,sequence);
+ if(!manifest||manifest.status!=="recording"||manifest.chunkCount!==sequence||
+ !Number.isSafeInteger(manifest.frames+frames)||!Number.isSafeInteger(manifest.bytes+buffer.byteLength))throw fail("sequence","Recording chunk is out of sequence.");
+ return {...manifest,chunkCount:sequence+1,frames:manifest.frames+frames,bytes:manifest.bytes+buffer.byteLength,updatedAt:now};
+}
+/** Library edits are intentionally limited to finalized manifests. Preserve
+ * updatedAt (finalization time), PCM counters, format and original samples. */
+export function editRecordingManifest(m,patch){
+ if(!m||!["completed","interrupted"].includes(m.status))throw fail("invalid","Only saved recordings can be changed.");
+ if(!patch||Object.keys(patch).some(k=>!["title","approved"].includes(k)))throw fail("invalid","Invalid library edit.");
+ const next={...m};
+ if(Object.hasOwn(patch,"title")){if(typeof patch.title!=="string"||!patch.title.trim()||patch.title.length>160)throw fail("invalid","Enter a recording name of up to 160 characters.");next.title=patch.title.trim();}
+ if(Object.hasOwn(patch,"approved")){if(typeof patch.approved!=="boolean"||(patch.approved&&!m.frames))throw fail("invalid","Only recordings with audio can be approved.");next.approved=patch.approved;}
+ return next;
+}
+/** Explicit field whitelist: never persist voice-test audio or unexpected payloads. */
+export function voiceCalibrationRecord(v){
+ const c=v.calibration||{},r=v.result||{};
+ return {id:"latest-voice",capturedAt:v.capturedAt,ambientCapturedAt:v.ambientCapturedAt,deviceId:v.deviceId,sampleRate:v.sampleRate,calibration:{status:c.status,gainDb:c.gainDb,peak:c.peak,typical:c.typical,adjusted:c.adjusted,requiredActivePeak:c.requiredActivePeak},result:{levels:Array.isArray(r.levels)?r.levels.filter(x=>x===null||Number.isFinite(x)).slice(0,40):[],peak:r.peak,typical:r.typical,clipped:r.clipped,verdict:r.verdict}};
+}
+export function leaseIsLive(lock,now){return Boolean(lock&&Number.isFinite(lock.expiresAt)&&lock.expiresAt>now);}
+export function openRecordingStore({indexedDB=globalThis.indexedDB,name=DATABASE_NAME,clock=Date.now,crypto=globalThis.crypto,onVersionChange=()=>{}}={}){
+ return new Promise((resolve,reject)=>{
+  if(!indexedDB){reject(fail("unsupported","Local recording storage is unavailable."));return;}
+  let request;try{request=indexedDB.open(name,SCHEMA_VERSION);}catch(e){reject(e);return;}
+  let abandoned=false;
+  request.onupgradeneeded=()=>{
+   const db=request.result;
+   // Additive migrations only. Never drop a store or overwrite user records.
+   if(!db.objectStoreNames.contains("recordings"))db.createObjectStore("recordings",{keyPath:"id"});
+   if(!db.objectStoreNames.contains("chunks"))db.createObjectStore("chunks",{keyPath:["recordingId","sequence"]}).createIndex("recordingId","recordingId",{unique:false});
+   if(!db.objectStoreNames.contains("control"))db.createObjectStore("control",{keyPath:"id"});
+   // v2 removes only the obsolete test-audio field; keep calibration and all recordings.
+   const control=request.transaction.objectStore("control"),legacy=control.get("latest-voice");
+   legacy.onsuccess=()=>{if(legacy.result&&Object.hasOwn(legacy.result,"audio"))control.put(voiceCalibrationRecord(legacy.result));};
+  };
+  request.onblocked=()=>{abandoned=true;reject(fail("blocked","Close other studio tabs and try again."));};
+  request.onerror=()=>reject(request.error||fail("storage","Unable to open local storage."));
+  request.onsuccess=()=>{
+   const db=request.result;if(abandoned){db.close();return;}
+   db.onversionchange=()=>{db.close();onVersionChange();};
+   resolve(makeStore(db,clock,crypto));
+  };
+ });
+}
+/** Transaction callback API. Resolve only on transaction completion, not on
+ * individual request success. Abort on validation errors or quota failures. */
+function transaction(db,names,mode,work){
+ return new Promise((resolve,reject)=>{
+  let tx,result,error;
+  try{tx=db.transaction(names,mode);}catch(e){reject(e);return;}
+  const abort=e=>{error=e;try{tx.abort();}catch{}};
+  tx.oncomplete=()=>resolve(result);
+  tx.onabort=()=>reject(error||tx.error||fail("storage","Local save did not complete."));
+  tx.onerror=()=>{}; // Default IDB error handling aborts the whole transaction.
+  const get=(store,key,fn)=>{
+   const req=tx.objectStore(store).get(key);
+   req.onsuccess=()=>{try{fn(req.result);}catch(e){abort(e);}};
+  };
+  const set=value=>{result=value;};
+  try{work({tx,get,set});}catch(e){abort(e);}
+ });
+}
+function makeStore(db,clock,crypto){
+ const run=(stores,mode,fn)=>transaction(db,stores,mode,fn);
+ const write=["recordings","chunks","control"];
+ const owned=(get,recordingId,owner,now,fn)=>get("control",LOCK,lock=>{
+  if(!lock||lock.recordingId!==recordingId||lock.owner!==owner||!leaseIsLive(lock,now))throw fail("lease","Recording ownership expired. Recover the saved recording before continuing.");
+  fn(lock);
+ });
+ return {
+  close:()=>db.close(),
+  /** Actual write/read/delete probe, without creating a recording. */
+  probe:()=>run(["control"],"readwrite",({tx,set})=>{
+   const store=tx.objectStore("control"),id="probe-"+newLocalId(crypto);
+   store.add({id,value:new ArrayBuffer(4096)});
+   const req=store.get(id);
+   req.onsuccess=()=>{if(req.result?.value?.byteLength===4096){store.delete(id);set(true);}else{tx.abort();}};
+  }),
+  /** One singleton ambient sample, atomically replaced by a newer usable test. */
+  saveAmbientSample:sample=>run(["control"],"readwrite",({tx,get,set})=>{
+   if(!sample||!(sample.audio instanceof Blob)||!sample.audio.size||sample.audio.size>16*1024*1024||!Number.isFinite(sample.capturedAt)||!sample.profile?.deviceId)throw fail("invalid","Invalid ambient sample.");
+   get("control","latest-ambient",previous=>{
+    if(previous&&previous.capturedAt>sample.capturedAt){set(false);return;}
+    tx.objectStore("control").put({...sample,id:"latest-ambient"});set(true);
+   });
+  }),
+  saveVoiceSample:sample=>run(["control"],"readwrite",({tx,get,set})=>{
+   if(!sample||!Number.isFinite(sample.capturedAt)||!sample.deviceId||!sample.calibration)throw fail("invalid","Invalid voice calibration.");
+   get("control","latest-voice",previous=>{if(previous&&previous.capturedAt>sample.capturedAt){set(false);return;}tx.objectStore("control").put(voiceCalibrationRecord(sample));set(true);});
+  }),
+  getVoiceSample:()=>run(["control"],"readonly",({get,set})=>get("control","latest-voice",value=>set(value||null))),
+  getCalibrationTests:()=>run(["control"],"readonly",({get,set})=>get("control","latest-ambient",ambient=>get("control","latest-voice",voice=>set({ambient:ambient||null,voice:voice||null})))),
+  getAmbientSample:()=>run(["control"],"readonly",({get,set})=>get("control","latest-ambient",value=>set(value||null))),
+  clearAmbientSample:()=>run(["control"],"readwrite",({tx,set})=>{tx.objectStore("control").delete("latest-ambient");set(true);}),
+  list:()=>run(["recordings"],"readonly",({tx,set})=>{
+   const req=tx.objectStore("recordings").getAll();req.onsuccess=()=>set(req.result.sort((a,b)=>b.createdAt-a.createdAt));
+  }),
+  get:id=>run(["recordings"],"readonly",({get,set})=>get("recordings",id,set)),
+  updateRecording:(id,patch)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
+   if(lock?.recordingId===id)throw fail("busy","This recording is still active.");
+   get("recordings",id,m=>{const updated=editRecordingManifest(m,patch);tx.objectStore("recordings").put(updated);set(updated);});
+  })),
+  /** Explicit confirmed deletion only. Metadata and all audio chunks are
+   * removed in one transaction; failure rolls back the entire deletion. */
+  deleteRecording:id=>run(write,"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
+   if(lock?.recordingId===id)throw fail("busy","This recording is still active.");
+   get("recordings",id,m=>{
+    if(!m||!["completed","interrupted"].includes(m.status))throw fail("invalid","Only saved recordings can be deleted.");
+    const cursor=tx.objectStore("chunks").index("recordingId").openCursor(id);
+    cursor.onsuccess=()=>{try{const c=cursor.result;if(c){c.delete();c.continue();}else{tx.objectStore("recordings").delete(id);set(true);}}catch{tx.abort();}};
+   });
+  })),
+  /** Acquire exclusive capture lease and create manifest in one transaction.
+   * A stale lease must be explicitly recovered first, never silently replaced. */
+  begin:settings=>{
+   const now=clock(),id=newLocalId(crypto),owner=newLocalId(crypto);
+   const manifest=recordingManifest({...settings,id,now});
+   return run(["recordings","control"],"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
+    if(lock)throw fail(leaseIsLive(lock,now)?"busy":"recovery-required","Another recording must finish or be recovered first.");
+    tx.objectStore("recordings").add(manifest);
+    tx.objectStore("control").add({id:LOCK,recordingId:id,owner,expiresAt:now+LEASE_MS});
+    set({manifest,owner});
+   }));
+  },
+  /** Append exactly one sequential mono PCM chunk; caller must await commit.
+   * Use <=1 MiB chunks. No retry with a different sequence after uncertain
+   * failure: read manifest first to determine what actually committed. */
+  append:(id,owner,sequence,buffer)=>{
+   validateChunk(buffer,sequence);
+   const pcm=buffer.slice(0); // Own input while transaction is queued.
+   const now=clock();
+   return run(write,"readwrite",({tx,get,set})=>owned(get,id,owner,now,lock=>get("recordings",id,manifest=>{
+    const updated=nextManifest(manifest,sequence,pcm,now);
+    tx.objectStore("chunks").add({recordingId:id,sequence,frames:pcm.byteLength/2,pcm});
+    tx.objectStore("recordings").put(updated);
+    tx.objectStore("control").put({...lock,expiresAt:now+LEASE_MS});
+    set(updated);
+   })));
+  },
+  heartbeat:(id,owner)=>run(["control"],"readwrite",({tx,get,set})=>{
+   const now=clock();owned(get,id,owner,now,lock=>{tx.objectStore("control").put({...lock,expiresAt:now+LEASE_MS});set(true);});
+  }),
+  finish:(id,owner)=>run(["recordings","control"],"readwrite",({tx,get,set})=>{
+   const now=clock();owned(get,id,owner,now,()=>get("recordings",id,manifest=>{
+    if(!manifest||manifest.status!=="recording")throw fail("invalid","Recording not found.");
+    const updated={...manifest,status:"completed",updatedAt:now};
+    tx.objectStore("recordings").put(updated);tx.objectStore("control").delete(LOCK);set(updated);
+   }));
+  }),
+  /** Recover only after lease expires. Committed audio is retained exactly;
+   * the old writer is fenced out. No uncommitted tail can be reconstructed. */
+  recover:()=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
+   const now=clock();
+   if(!lock){set(null);return;}
+   if(leaseIsLive(lock,now))throw fail("busy","Recording may still be active in another tab.");
+   get("recordings",lock.recordingId,manifest=>{
+    if(!manifest||manifest.status!=="recording")throw fail("corrupt","Recovery metadata is inconsistent. No data was deleted.");
+    const updated={...manifest,status:"interrupted",updatedAt:now};
+    tx.objectStore("recordings").put(updated);tx.objectStore("control").delete(LOCK);set(updated);
+   });
+  })),
+  /** Inspect without stealing ownership. Useful before showing recovery UI. */
+  captureState:()=>run(["control"],"readonly",({get,set})=>get("control",LOCK,lock=>set(lock?{recordingId:lock.recordingId,live:leaseIsLive(lock,clock()),expiresAt:lock.expiresAt}:null))),
+  /** Fetch one bounded chunk per transaction to avoid loading a large recording. */
+  readChunk:(id,sequence)=>run(["chunks"],"readonly",({get,set})=>get("chunks",[id,sequence],set))
+ };
+}
+/** Estimate is advisory; only a completed write confirms actual capacity. */
+export async function storageEstimate(storage=globalThis.navigator?.storage){
+ try{
+  if(!storage?.estimate)return {usage:null,quota:null,available:null};
+  const {usage,quota}=await storage.estimate();
+  if(!Number.isFinite(usage)||!Number.isFinite(quota)||usage<0||quota<0)return {usage:null,quota:null,available:null};
+  return {usage,quota,available:Math.max(0,quota-usage)};
+ }catch{return {usage:null,quota:null,available:null};}
+}
+/** Call only from explicit user action, never assume permission or permanence. */
+export async function requestStoragePersistence(storage=globalThis.navigator?.storage){
+ try{
+  if(await storage?.persisted?.())return "granted";
+  if(!storage?.persist)return "unsupported";
+  return await storage.persist()?"granted":"denied";
+ }catch{return "unavailable";}
+}

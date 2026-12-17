@@ -1,0 +1,18 @@
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../public/"+p,import.meta.url),"utf8");
+test("recording requires explicit action and starts disabled until storage check",()=>{const h=read("record.html"),s=read("src/record-page.js");assert.match(h,/id="record-start"[^>]*aria-disabled="true"/);assert.match(s,/await db.probe\(\)/);assert.match(s,/start.addEventListener\("click"/);assert.match(h,/id="record-status" role="status"/);assert.match(h,/href="recordings.html"/);});
+test("completed audio remains accessible after navigation",()=>{assert.match(read("recordings.html"),/src\/library-page.js/);assert.match(read("src/library-page.js"),/await db.list\(\)/);assert.match(read("src/library-page.js"),/buildOriginalWav/);});
+
+test("Pause and Resume share one stable button; redundant home link removed",()=>{const h=read("record.html"),s=read("src/record-page.js");assert.match(h,/id="record-pause"/);assert.doesNotMatch(h,/id="record-resume"|>Back to home</);assert.match(s,/pause.textContent=.*"Resume":"Pause"/);assert.match(s,/transition\("pause",pause\)/);assert.match(s,/transition\("resume",pause\)/);});
+
+test("save confirmation follows committed stop and remains separate from storage readiness",()=>{const h=read("record.html"),s=read("src/record-page.js");assert.match(h,/id="record-save-confirmation"[^>]*role="status"[^>]*hidden/);assert.match(s,/const m=await recorder.stop\(\);[^\n]*if\(m.frames\)\{showSaveConfirmation\(m\)/);assert.match(s,/clearSaveConfirmation\(\);busy=true/);});
+
+test("record page sends review to library and blocks library navigation during capture",()=>{const h=read("record.html"),s=read("src/record-page.js");assert.doesNotMatch(h,/id="record-cancel"|id="record-review"/);assert.match(h,/id="record-library"[^>]*href="recordings.html"/);assert.match(s,/enabled\(library,!active&&!busy\)/);assert.doesNotMatch(s,/buildOriginalWav|clearReview/);});
+
+test("quick playback has separate stable control without inline review",()=>{const h=read("record.html"),s=read("src/record-page.js");assert.match(h,/id="record-playback"[^>]*aria-disabled="true">Playback/);assert.match(h,/media-src blob:/);assert.match(s,/playback.setAllowed\(!active&&!busy&&!closed\)/);assert.match(s,/void playback.prepare\(db\)/);});
+
+test("live recording meter is independent of storage commits",()=>{const p=read("src/record-page.js"),r=read("src/pcm-recorder.js"),w=read("src/pcm-capture-worklet.js");assert.match(p,/onLevel:peak=>/);assert.match(r,/m.type==="level"/);assert.match(w,/Math.round\(sampleRate\/20\)/);assert.doesNotMatch(p,/recordingDuration\(p.manifest\);meter\(p.peak\)/);});
+
+test("recording playback UI uses current versioned dependency and renders progress",()=>{const p=read("src/record-page.js");assert.match(p,/last-playback\.js\?v=2/);assert.match(p,/onState:showPlaybackState/);assert.match(p,/saved.textContent=playbackTime\(seconds\);meter\(peak\)/);assert.match(p,/indicator.textContent="Playback"/);});
+
+test("record entry and direct record page route missing ambient samples through Getting Started",()=>{const s=read("src/record-page.js"),e=read("src/record-entry.js"),p=read("src/pcm-recorder.js");assert.match(s,/await recordingReadiness\(db\)/);assert.match(s,/window.location.replace\("help.html\?ambient=required"\)/);assert.match(s,/requireAmbient:true/);assert.match(p,/if\(requireAmbient\)/);assert.match(e,/recordingReadiness/);assert.match(e,/link.removeAttribute\("href"\)/);});

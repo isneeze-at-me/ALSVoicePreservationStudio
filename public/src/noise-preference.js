@@ -1,4 +1,4 @@
-import {validProfile} from "./noise-reduction.js";
+import {validProfile} from "./noise-reduction.js?v=mic-repair-1";
 const KEY="alsvoice-noise-calibration-v2";
 const LEGACY_KEY="alsvoice-gentle-noise-v1";
 // Calibration data only, not an enhancement preference. A future post-production
