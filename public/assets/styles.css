@@ -420,7 +420,8 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 @media(max-width:42rem){.library-actions{grid-template-columns:repeat(2,minmax(0,1fr));}.library-actions > :last-child{grid-column:auto;}}
 
 .processing-analysis { border-top:1px solid var(--line);padding-top:1rem;margin:1.5rem 0; }
-#analysis-run { width:100%;min-height:64px; }
+#analysis-heading { margin:0 0 .65rem; }
+#analysis-status[hidden] { display:none!important; }
 #analysis-progress { width:100%;height:1.2rem;accent-color:var(--accent); }
 #analysis-progress[hidden],#analysis-results[hidden] { display:none!important; }
 #analysis-verdict { font-size:1.3rem;margin:1rem 0 .4rem; }
