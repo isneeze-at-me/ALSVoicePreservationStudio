@@ -1,4 +1,4 @@
-import {ambientZone,voiceZone} from "./audio-quality.js?v=mic-repair-1";
+import {ambientZone,voiceZone} from "./audio-quality.js?v=ambient-38";
 /** Display only: 24 segments across -60..0 dBFS. No filtering or gain. */
 export const METER_SEGMENTS=24;
 export const METER_STEP=2.5;
