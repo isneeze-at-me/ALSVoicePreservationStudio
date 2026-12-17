@@ -83,7 +83,7 @@ stop.addEventListener("click",async()=>{
  catch(e){if(!closed)status.textContent=e.message+" Check Recover Recordings for committed audio.";}
  finally{if(!closed){const message=status.textContent;await checkStorage();busy=false;state(recorder.state);if(ready)status.textContent=message;}else busy=false;}
 });
-$("record-persist").addEventListener("click",async()=>{const result=await requestStoragePersistence();$("record-storage-status").textContent=result==="granted"?"Persistent storage granted. Still keep downloaded backups.":"Persistent storage not granted or unavailable. Keep downloaded backups.";});
+$("record-persist").addEventListener("click",async()=>{const result=await requestStoragePersistence();$("record-storage-status").textContent=result==="granted"?"Persistent storage granted. Still keep backup copies saved to your device.":"Persistent storage not granted or unavailable. Keep backup copies saved to your device.";});
 window.addEventListener("pagehide",()=>{closed=true;playback.clear();recorder?.dispose();db?.close();db=null;});
 window.addEventListener("pageshow",e=>{if(e.persisted){previousDisplay=null;saved.textContent="00:00";saved.setAttribute("aria-label","Saved recording duration");$("record-duration-label").textContent="Saved recording duration";clearSaveConfirmation();closed=false;busy=false;recorder=null;state("idle");void checkStorage();}});
 state("idle");void checkStorage();
