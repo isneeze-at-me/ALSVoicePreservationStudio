@@ -1,4 +1,4 @@
-import "./comfort-guide.js?v=32";
+import "./comfort-guide.js?v=33";
 import {openRecordingStore} from "./recording-storage.js?v=metadata-only";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";

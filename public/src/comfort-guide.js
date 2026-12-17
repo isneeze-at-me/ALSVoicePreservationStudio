@@ -1,5 +1,5 @@
-import {saveLatestAmbient} from "./ambient-sample.js?v=3";
-import {readCalibrationTests,ambientLimitFor,saveLatestVoice} from "./calibration-tests.js?v=2";
+import {saveLatestAmbient} from "./ambient-sample.js?v=4";
+import {readCalibrationTests,ambientLimitFor,saveLatestVoice} from "./calibration-tests.js?v=3";
 import {boostedPreview} from "./preview-gain.js";
 import {capturePreview} from "./test-playback.js?v=cleanup-2";
 import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus,voiceFailureAdvice} from "./voice-gain.js?v=pause-tolerance";
@@ -251,13 +251,13 @@ async function start(){
   $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-60;segmentedMeter(-60);
   $("quality-live").textContent="Waiting for microphone access.";status.textContent="Allow microphone access if asked. Cancel at any time.";
   if(doneButton){doneButton.disabled=true;$("voice-gain-status").textContent="Listening for enough natural speech to calibrate.";}
-  showPanel($("quality-active"),stopButton);
-  job.setupLimit=setTimeout(()=>finish(job,"Microphone setup timed out. Try again."),30000);
   try{
-    job.context=new Audio(embedded&&Number(embedded.dataset.sampleRate)>=8000?{sampleRate:Number(embedded.dataset.sampleRate)}:undefined);
+    showPanel($("quality-active"),stopButton);
+    job.setupLimit=setTimeout(()=>finish(job,"Microphone setup timed out. Try again."),30000);
+    job.context=embedded&&Number(embedded.dataset.sampleRate)>=8000?new Audio({sampleRate:Number(embedded.dataset.sampleRate)}):new Audio();
     const resumed=job.context.resume().catch(()=>{});
     const id=selectedId(),audio={echoCancellation:false,noiseSuppression:false,autoGainControl:false};
-    if(id)audio.deviceId={exact:id};
+    if(id&&!["default","communications","alsvoice:system-input"].includes(id))audio.deviceId={exact:id};
     const stream=await navigator.mediaDevices.getUserMedia({audio,video:false});
     if(active!==job||document.visibilityState==="hidden"){stopStream(stream);if(active===job)finish(job,"Check interrupted. Try again.");return;}
     job.stream=stream;
@@ -307,8 +307,10 @@ async function start(){
   }catch(error){if(active===job)finish(job,permissionMessage(error)+(embedded?" Allow microphone access in your browser settings and select Record again.":" Return to Step 1 for microphone permissions, or skip this check."));}
 }
 if(doneButton)doneButton.addEventListener("click",()=>{if(active&&!doneButton.disabled)finish(active,null,true);});
-startButton.addEventListener("click",()=>void start());
-repeat.addEventListener("click",()=>void start());
+function beginTest(){void start().catch(error=>{if(active)finish(active,permissionMessage(error));else{status.classList.remove("sr-only");status.textContent=permissionMessage(error);}});}
+startButton.addEventListener("click",beginTest);
+repeat.addEventListener("click",beginTest);
+startButton.disabled=false;repeat.disabled=false;status.textContent="Ready to begin.";
 stopButton.addEventListener("click",()=>{if(active)finish(active,"Test cancelled. No result saved.");});
 // Navigation cleanup runs synchronously before following a same-tab link,
  // and also handles browser navigation, BFCache, reload and tab hiding.

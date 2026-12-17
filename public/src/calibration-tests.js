@@ -1,4 +1,4 @@
-import {hasUsableAmbientSample} from "./ambient-sample.js?v=2";
+import {hasUsableAmbientSample} from "./ambient-sample.js?v=4";
 import {ambientGainLimit} from "./voice-gain.js";
 import {openRecordingStore} from "./recording-storage.js?v=metadata-only";
 export function hasVoiceSample(v){
