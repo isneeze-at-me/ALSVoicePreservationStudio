@@ -20,11 +20,11 @@ function segmentedMeter(level){
  });
 }
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
-let restartRequired=false;
+let restartRequired=false,ambientSaving=false;
 let active=null, previewJob=null, previewUrl=null, previewTimeout=null, previewGeneration=0, decodingContext=null;
 const playButton=$("quality-play"), player=$("quality-audio"), playbackStatus=$("playback-status");
 function clearPreview(){
- previewGeneration++;
+ previewGeneration++;ambientSaving=false;
  if(decodingContext){void decodingContext.close().catch(()=>{});decodingContext=null;}
  clearTimeout(previewTimeout);previewTimeout=null;
  const capture=previewJob;previewJob=null;capture?.discard();
@@ -58,8 +58,9 @@ function showVoiceFailureAdvice(calibration){
 }
 function preparePreview(job,calibration,result){
  const capture=job.preview;job.preview=null;
- if(!capture){playbackStatus.textContent="Playback is unavailable in this browser.";if(ambient)$("ambient-save-status").textContent="Ambient audio could not be captured in this browser.";return;}
+ if(!capture){ambientSaving=false;playbackStatus.textContent="Playback is unavailable in this browser.";if(ambient)$("ambient-save-status").textContent="Ambient audio could not be captured in this browser.";return;}
  previewJob=capture;
+ if(ambient&&job.savedAmbientProfile)ambientSaving=true;
  playbackStatus.textContent="Preparing playback…";
  const generation=previewGeneration;
  previewTimeout=setTimeout(()=>capture.discard(),5000);
@@ -71,6 +72,7 @@ function preparePreview(job,calibration,result){
    try{const saved=await saveLatestAmbient(blob,job.savedAmbientProfile,job.capturedAt);if(previewGeneration===generation) $("ambient-save-status").textContent=saved?"Latest ambient sample saved for noise reduction.":"A newer ambient sample is already saved.";}catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test before using noise reduction.";}
   }
   if(previewGeneration!==generation)return;
+  ambientSaving=false;
   if(!blob||document.visibilityState==="hidden"){playbackStatus.textContent="Test audio is unavailable.";if(ambient&&!blob)$("ambient-save-status").textContent="Ambient audio could not be saved.";return;}
   const current=()=>previewGeneration===generation&&document.visibilityState!=="hidden";
   let context=null;
@@ -303,6 +305,7 @@ function leaveTest(message){
 }
 document.addEventListener("click",event=>{
  const link=event.target.closest?.("a[href]");
+ if(ambientSaving&&link&&["quality-next","quality-override"].includes(link.id)){event.preventDefault();$("ambient-save-status").textContent="Saving the ambient sample. Select Next after the save confirmation.";return;}
  if(!link||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||link.hasAttribute("download")||(link.target&&link.target!=="_self"))return;
  const destination=new URL(link.href,location.href);
  if(destination.origin!==location.origin||destination.pathname!==location.pathname||destination.search!==location.search)leaveTest("Test stopped.");

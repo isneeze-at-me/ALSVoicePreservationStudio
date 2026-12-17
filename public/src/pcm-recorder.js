@@ -1,3 +1,4 @@
+import {hasUsableAmbientSample} from "./ambient-sample.js?v=2";
 /** Foreground PCM recording controller. Call start directly from a user gesture.
  * Storage connection is caller-owned. No UI, network, post-processing or export.
  * Callbacks report committed frames, not merely captured audio.
@@ -8,7 +9,7 @@ import {stopStream,SYSTEM_MIC} from "./microphone-selection.js";
 import {pcmMetrics} from "./pcm-format.js";
 const waitLimit=10000;
 const failure=message=>new Error(message);
-export function createPCMRecorder({environment=globalThis,store=null,onState=()=>{},onProgress=()=>{},onLevel=()=>{}}={}){
+export function createPCMRecorder({environment=globalThis,store=null,requireAmbient=false,onState=()=>{},onProgress=()=>{},onLevel=()=>{}}={}){
  let state="idle",session=null,context=null,stream=null,node=null,source=null,silent=null,db=store,ownsDB=false;
  let chain=Promise.resolve(),timer=null,setupTimer=null,commands=new Map(),token=0,version=0,disposed=false;
  let listeners=[],committed=null,queued=0,failed=false;
@@ -96,6 +97,7 @@ export function createPCMRecorder({environment=globalThis,store=null,onState=()=
    const settings=track.getSettings?.()||{};
    const rate=context.sampleRate;
    const known=typeof settings.deviceId==="string"&&settings.deviceId&&!["default","communications"].includes(settings.deviceId)&&![settings.echoCancellation,settings.noiseSuppression,settings.autoGainControl].some(v=>v===true)?settings.deviceId:null;
+   if(requireAmbient){const ambient=await db.getAmbientSample();if(!current())throw failure("Recording setup cancelled.");if(!hasUsableAmbientSample(ambient)){throw Object.assign(failure("Complete Getting Started before recording."),{code:"ambient-required"});}}
    let gainDb=0;try{gainDb=loadGain(env.sessionStorage,known,rate);}catch{}
    // No gain applied to original PCM. Store calibration for separate derivative.
    const created=await db.begin({title,sampleRate:rate,gainDb,microphoneId:known});

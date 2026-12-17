@@ -1,4 +1,5 @@
-import {createPCMRecorder} from "./pcm-recorder.js?v=ambient-1";
+import {hasUsableAmbientSample} from "./ambient-sample.js?v=2";
+import {createPCMRecorder} from "./pcm-recorder.js?v=ambient-required-1";
 import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=ambient-1";
 import {recordingDuration} from "./recovery.js";
 import {createLastPlayback} from "./last-playback.js?v=2";
@@ -37,12 +38,13 @@ function meter(peak){
 }
 function clearSaveConfirmation(){const notice=$("record-save-confirmation");notice.hidden=true;notice.textContent="";}
 function showSaveConfirmation(m){const notice=$("record-save-confirmation");notice.hidden=false;notice.textContent="✓ Recording saved successfully — "+m.title+" ("+recordingDuration(m)+"). Available in My Recordings.";}
+function requireGettingStarted(){ready=false;enabled(start,false);playback.clear();status.textContent="Complete Getting Started and save an ambient noise test before recording.";$("record-setup-required").hidden=false;window.location.replace("help.html?ambient=required");}
 async function checkStorage(){
  if(closed)return;ready=false;enabled(start,false);playback.clear();
  try{
   if(!db)db=await openRecordingStore({onVersionChange:()=>{ready=false;recorder?.dispose();db=null;enabled(start,false);status.textContent="Storage changed. Reload this page.";}});
   if(closed){db.close();db=null;return;}
-  await db.probe();const lock=await db.captureState();const estimate=await storageEstimate();
+  await db.probe();const ambient=await db.getAmbientSample();if(closed)return;if(!hasUsableAmbientSample(ambient)){requireGettingStarted();return;}$("record-setup-required").hidden=true;const lock=await db.captureState();const estimate=await storageEstimate();
   if(closed)return;
   $("record-recovery").hidden=!lock;
   if(lock){status.textContent=lock.live?"Another recording may still be active. Check recovery before recording.":"An interrupted recording needs recovery before starting.";return;}
@@ -56,13 +58,13 @@ function defaultTitle(){return "Recording "+new Date().toLocaleString();}
 start.addEventListener("click",async()=>{
  if(!available(start)||busy||closed)return;
  clearSaveConfirmation();busy=true;playback.clear();ready=false;enabled(start,false);saved.textContent="00:00";meter(0);
- const current=createPCMRecorder({store:db,onState:({state:s,detail})=>{if(!closed&&recorder===current)state(s,detail);},onLevel:peak=>{if(!closed&&recorder===current&&current.state==="recording")meter(peak);},onProgress:p=>{
+ const current=createPCMRecorder({store:db,requireAmbient:true,onState:({state:s,detail})=>{if(!closed&&recorder===current)state(s,detail);},onLevel:peak=>{if(!closed&&recorder===current&&current.state==="recording")meter(peak);},onProgress:p=>{
   if(closed||recorder!==current)return;saved.textContent=recordingDuration(p.manifest);
   $("record-quality").textContent=p.clipped?"Clipping detected in the latest saved audio.":"Original audio saved locally.";
  }});
  recorder=current;
  try{await current.start({title:title.value.trim()||defaultTitle()});if(!closed)status.textContent="Recording. Speak naturally and pause whenever you need a rest.";}
- catch(e){if(!closed){status.textContent=e?.message||"Recording could not start.";if(current.state==="interrupted")status.textContent+=" Use Recover Recordings.";else await checkStorage();}}
+ catch(e){if(!closed){if(e?.code==="ambient-required"){requireGettingStarted();return;}status.textContent=e?.message||"Recording could not start.";if(current.state==="interrupted")status.textContent+=" Use Recover Recordings.";else await checkStorage();}}
  finally{busy=false;if(!closed)state(current.state);}
 });
 async function transition(method,el){
