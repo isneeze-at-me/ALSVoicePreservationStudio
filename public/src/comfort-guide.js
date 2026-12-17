@@ -289,6 +289,7 @@ async function start(){
     const settings=track.getSettings?.()||{};
     // Unknown routing or active browser processing makes a transferable profile unreliable.
     job.deviceId=typeof settings.deviceId==="string"&&settings.deviceId&&!['default','communications'].includes(settings.deviceId)&&![settings.echoCancellation,settings.noiseSuppression,settings.autoGainControl].some(v=>v===true)?settings.deviceId:null;
+    if(ambient&&!embedded&&job.deviceId){try{sessionStorage.setItem("alsvoice-selected-mic-v1",job.deviceId);}catch{}}
     job.maxBoost=0;
     if(!ambient)try{const tests=await readCalibrationTests();if(active!==job)return;const a=tests.ambient;job.maxBoost=ambientLimitFor(a,job.deviceId,job.sampleRate);job.ambientCapturedAt=a?.profile?.deviceId===job.deviceId&&a?.profile?.sampleRate===job.sampleRate?a.capturedAt:null;}catch{}
     job.source=job.context.createMediaStreamSource(stream);
@@ -380,7 +381,20 @@ async function refreshAmbientSkip(){
  if(!ambientSkip)return;
  const v=++skipCheckVersion;
  ambientSkip.hidden=true;
- try{const tests=await readCalibrationTests();if(v===skipCheckVersion){const sample=tests.ambient,id=selectedId();ambientSkip.hidden=Boolean(active)||ambientSaving||!$("quality-result").hidden||!hasUsableAmbientSample(sample)||!id||id!==sample.profile.deviceId||!(sample.result?.pass||sample.result?.overridden===true)||Boolean(sample.result?.uncertain);}}catch{/* Missing or inaccessible storage: remain hidden. */}
+ try{const tests=await readCalibrationTests();const sample=tests.ambient;
+  const id=selectedId();
+  // Older saved passing tests predate the explicit override flag. Default input
+  // aliases must be resolved to the physical microphone rather than compared literally.
+  let matches=Boolean(id&&id===sample?.profile?.deviceId);
+  if(!matches&&hasUsableAmbientSample(sample)&&(!id||["default","communications","alsvoice:system-input"].includes(id))){
+   try{
+    const inputs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="audioinput");
+    const alias=inputs.find(d=>d.deviceId===(id==="communications"?"communications":"default"))||inputs[0];
+    const physical=inputs.find(d=>d.deviceId===sample.profile.deviceId);
+    matches=Boolean(alias&&physical&&(alias.deviceId===physical.deviceId||(alias.groupId&&alias.groupId===physical.groupId)));
+   }catch{}
+  }
+  if(v===skipCheckVersion)ambientSkip.hidden=Boolean(active)||ambientSaving||!$("quality-result").hidden||!hasUsableAmbientSample(sample)||!matches||!(sample.result?.pass===true||sample.result?.overridden===true)||Boolean(sample.result?.uncertain);}catch{/* Missing or inaccessible storage: remain hidden. */}
 }
 if(ambientSkip){
  ambientSkip.addEventListener("click",async event=>{
