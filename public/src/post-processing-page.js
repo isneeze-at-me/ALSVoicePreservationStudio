@@ -33,7 +33,7 @@ async function analyzeOnLoad(){
  if(!record||!db)return;
  if(!record.frames){results.hidden=true;progress.hidden=true;analysisHeading.textContent="Audio File Analysis Unavailable";analysisStatus.hidden=false;analysisStatus.textContent="This recording contains no audio to analyze.";return;}
  clearPreview();const v=version,controller=new AbortController();analysisJob=controller;results.hidden=true;progress.hidden=false;progress.value=0;analysisHeading.textContent="Inspecting Audio File";analysisStatus.textContent="";analysisStatus.hidden=true;
- try{const a=await analyzeRecording(db,record.id,{signal:controller.signal,onProgress:p=>{if(v===version)progress.value=Math.round(p*100);}});if(v!==version||controller.signal.aborted)return;showAnalysis(a);analysisHeading.textContent="Audio File Analysis Complete";}
+ try{const a=await analyzeRecording(db,record.id,{signal:controller.signal,onProgress:p=>{if(v===version)progress.value=Math.round(p*100);}});if(v!==version||controller.signal.aborted)return;showAnalysis(a);analysisHeading.textContent="Audio File Inspection Completed";}
  catch(e){if(v===version){analysisHeading.textContent="Audio File Analysis Unavailable";analysisStatus.hidden=false;analysisStatus.textContent=controller.signal.aborted?"Analysis cancelled.":e.message||"Analysis failed.";}}
  finally{if(v===version&&analysisJob===controller){analysisJob=null;progress.hidden=true;}}
 }
