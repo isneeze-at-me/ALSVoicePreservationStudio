@@ -219,7 +219,7 @@ function finish(job,message,complete=false){
     clearPreview();
     $("quality-instructions").hidden=false;startButton.textContent=embedded?.dataset.legacyRecordingId?"Record using the same microphone":"Record";
     status.textContent=message||"Not enough measurements. Please repeat the test.";
-    if(!ambient)void refreshVoiceSkip();
+    if(ambient)void refreshAmbientSkip();else void refreshVoiceSkip();
     if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===doneButton||focused===document.body))startButton.focus();
     return;
   }
@@ -262,6 +262,7 @@ async function start(){
   try{clearGain(sessionStorage);}catch{}
   const job={frames:[],points:[],spectra:[],stream:null,context:null,confirmedRecordingId:ambient&&embedded?embedded.dataset.legacyRecordingId||undefined:undefined};
   active=job;
+  if(ambient&&$("ambient-skip")){skipCheckVersion++;$("ambient-skip").hidden=true;}
   if(!ambient&&$("voice-skip")){voiceSkipVersion++;$("voice-skip").hidden=true;}
   $("quality-result").hidden=true;$("quality-instructions").hidden=true;$("quality-active").hidden=false;
   $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-60;segmentedMeter(-60);
@@ -379,10 +380,10 @@ async function refreshAmbientSkip(){
  if(!ambientSkip)return;
  const v=++skipCheckVersion;
  ambientSkip.hidden=true;
- try{const tests=await readCalibrationTests();if(v===skipCheckVersion)ambientSkip.hidden=!hasUsableAmbientSample(tests.ambient);}catch{/* Missing or inaccessible storage: remain hidden. */}
+ try{const tests=await readCalibrationTests();if(v===skipCheckVersion){const sample=tests.ambient,id=selectedId();ambientSkip.hidden=Boolean(active)||ambientSaving||!$("quality-result").hidden||!hasUsableAmbientSample(sample)||!id||id!==sample.profile.deviceId||!(sample.result?.pass||sample.result?.overridden===true)||Boolean(sample.result?.uncertain);}}catch{/* Missing or inaccessible storage: remain hidden. */}
 }
 if(ambientSkip){
- ambientSkip.querySelector("a").addEventListener("click",async event=>{
+ ambientSkip.addEventListener("click",async event=>{
   event.preventDefault();
   await refreshAmbientSkip();
   if(!ambientSkip.hidden&&!active&&!ambientSaving){leaveTest("Test stopped.");location.assign("guide-step-4-level.html");}
@@ -439,4 +440,4 @@ async function restoreAmbientResult(){
   status.textContent=$("quality-verdict").textContent;status.classList.add("sr-only");
  }catch{/* Keep the record button available if saved data cannot be restored. */}
 }
-void restoreAmbientResult();
+// Show the normal instructions and bottom Next button on return, rather than opening old results automatically.
