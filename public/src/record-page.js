@@ -46,14 +46,14 @@ async function checkStorage(){
  try{
   if(!db)db=await openRecordingStore({onVersionChange:()=>{ready=false;recorder?.dispose();db=null;enabled(start,false);status.textContent="Storage changed. Reload this page.";}});
   if(closed){db.close();db=null;return;}
-  await db.probe();const snapshot=await recoverySnapshot(db);if(closed)return;
-  if(!snapshot.lock?.live&&(snapshot.lock||snapshot.orphaned.length)){const result=await recoverInterruptedAudio(db);if(closed)return;if(result.invalid.length){$("record-recovery").hidden=false;status.textContent="Some interrupted audio needs recovery attention. No audio was deleted.";return;}if(result.recovered.length){$("record-recovery").hidden=false;status.textContent="Interrupted recordings recovered. Review and save copies in My Recordings.";}}
+  await db.probe();let recoveredCount=0;const snapshot=await recoverySnapshot(db);if(closed)return;
+  if(!snapshot.lock?.live&&(snapshot.lock||snapshot.orphaned.length)){const result=await recoverInterruptedAudio(db);if(closed)return;if(result.invalid.length){$("record-recovery").hidden=false;status.textContent="Some interrupted audio needs recovery attention. No audio was deleted.";return;}recoveredCount=result.recovered.length;}
   const setup=await recordingReadiness(db);if(closed)return;if(!setup.ready){requireGettingStarted();return;}calibratedDevice=setup.deviceId;$("record-setup-required").hidden=true;const lock=await db.captureState();const estimate=await storageEstimate();
   if(closed)return;
   $("record-recovery").hidden=!lock;
   if(lock){status.textContent=lock.live?"Another recording may still be active. Check recovery before recording.":"An interrupted recording needs recovery before starting.";return;}
   if(storageRisk(estimate.available)==="critical"){status.textContent="Not enough available local storage. Free space before recording.";return;}
-  ready=true;status.textContent="Ready to record. Audio is saved automatically in this browser.";
+  ready=true;status.textContent=recoveredCount?"Interrupted recordings recovered. Review and save copies in My Recordings.":"Ready to record. Audio is saved automatically in this browser.";
   $("record-storage-warning").textContent=storageRiskMessage(storageRisk(estimate.available));
   void playback.prepare(db);
  }catch(e){status.textContent=e?.message||"Local storage unavailable. Recording is disabled.";}
