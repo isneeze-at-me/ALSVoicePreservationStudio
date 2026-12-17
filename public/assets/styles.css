@@ -474,3 +474,8 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 
 /* Match the analysis section's upper divider below its heading. */
 #analysis-heading { border-bottom:1px solid var(--line);padding-bottom:1rem; }
+
+/* The embedded ambient test is the sole processing action until a sample exists. */
+#processing-ambient-test[hidden],#processing-ambient-required[hidden]{display:none!important;}
+#processing-start-ambient{width:100%;min-height:64px;}
+#processing-ambient-test{margin:1rem 0;max-width:none;}

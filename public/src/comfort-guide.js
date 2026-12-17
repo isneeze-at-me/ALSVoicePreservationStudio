@@ -9,6 +9,7 @@ import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECOND
 import {stopStream,permissionMessage} from "./microphone-selection.js";
 const $=id=>document.getElementById(id);
 const ambient=Boolean($("quality-graph"));
+const embedded=$("processing-ambient-test");
 const durationSeconds=ambient?AMBIENT_SECONDS:VOICE_SECONDS;
 const doneButton=$("quality-done");
 const segments=Array.from($(ambient?"ambient-segments":"voice-segments").children);
@@ -25,6 +26,7 @@ let restartRequired=false,ambientSaving=false;
 let active=null, previewJob=null, previewUrl=null, previewTimeout=null, previewGeneration=0, decodingContext=null;
 const playButton=$("quality-play"), player=$("quality-audio"), playbackStatus=$("playback-status");
 function clearPreview(){
+ if(embedded){$("quality-next").disabled=true;$("quality-override").disabled=true;}
  previewGeneration++;ambientSaving=false;
  if(decodingContext){void decodingContext.close().catch(()=>{});decodingContext=null;}
  clearTimeout(previewTimeout);previewTimeout=null;
@@ -77,7 +79,7 @@ function preparePreview(job,calibration,result){
   clearTimeout(previewTimeout);previewTimeout=null;
   previewJob=null;
   if(ambient&&blob&&job.savedAmbientProfile){
-   try{const saved=await saveLatestAmbient(blob,job.savedAmbientProfile,job.capturedAt,{result});if(previewGeneration===generation) $("ambient-save-status").textContent=saved?"Latest ambient sample saved for noise reduction.":"A newer ambient sample is already saved.";}catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test before using noise reduction.";}
+   try{const saved=await saveLatestAmbient(blob,job.savedAmbientProfile,job.capturedAt,{result});if(previewGeneration===generation){$("ambient-save-status").textContent=saved?"Latest ambient sample saved for noise reduction.":"A newer ambient sample is already saved.";if(embedded){$("quality-next").disabled=false;$("quality-override").disabled=false;}}}catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test before using noise reduction.";}
   }
   if(previewGeneration!==generation)return;
   if(ambient)ambientSaving=false;
@@ -133,7 +135,7 @@ function showPanel(panel,focusTarget){
   focusTarget.focus({preventScroll:true});
   panel.scrollIntoView({block:"start",inline:"nearest",behavior:"instant"});
 }
-function selectedId(){try{return sessionStorage.getItem("alsvoice-selected-mic-v1");}catch{return null;}}
+function selectedId(){if(embedded)return embedded.dataset.microphoneId||null;try{return sessionStorage.getItem("alsvoice-selected-mic-v1");}catch{return null;}}
 function cleanup(job){
   clearInterval(job.timer);clearTimeout(job.limit);clearTimeout(job.setupLimit);
   stopStream(job.stream);
@@ -240,7 +242,7 @@ async function start(){
   if(!ambient){$("voice-volume-boost").hidden=true;$("voice-volume-boost").textContent="";$("voice-max-boost").textContent="";$("voice-max-boost").hidden=true;}
   status.classList.remove("sr-only");
   const Audio=window.AudioContext||window.webkitAudioContext;
-  if(!Audio||!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){status.textContent="Sound checks are unavailable in this browser. Return to Step 1 or skip this test.";return;}
+  if(!Audio||!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){status.textContent=embedded?"Sound checks are unavailable in this browser. Try a supported browser.":"Sound checks are unavailable in this browser. Return to Step 1 or skip this test.";return;}
   if(ambient){forgetProfile();try{clearAmbientGain(sessionStorage);}catch{}}
   try{clearGain(sessionStorage);}catch{}
   const job={frames:[],points:[],spectra:[],stream:null,context:null};
@@ -252,7 +254,7 @@ async function start(){
   showPanel($("quality-active"),stopButton);
   job.setupLimit=setTimeout(()=>finish(job,"Microphone setup timed out. Try again."),30000);
   try{
-    job.context=new Audio();
+    job.context=new Audio(embedded&&Number(embedded.dataset.sampleRate)>=8000?{sampleRate:Number(embedded.dataset.sampleRate)}:undefined);
     const resumed=job.context.resume().catch(()=>{});
     const id=selectedId(),audio={echoCancellation:false,noiseSuppression:false,autoGainControl:false};
     if(id)audio.deviceId={exact:id};
@@ -302,7 +304,7 @@ async function start(){
       $("quality-countdown").textContent=Math.ceil((duration-elapsed)/1000)+" seconds remaining";
     };
     tick();job.timer=setInterval(tick,50);job.limit=setTimeout(()=>finish(job,null,true),duration);
-  }catch(error){if(active===job)finish(job,permissionMessage(error)+" Return to Step 1 for microphone permissions, or skip this check.");}
+  }catch(error){if(active===job)finish(job,permissionMessage(error)+(embedded?" Allow microphone access in your browser settings and select Record again.":" Return to Step 1 for microphone permissions, or skip this check."));}
 }
 if(doneButton)doneButton.addEventListener("click",()=>{if(active&&!doneButton.disabled)finish(active,null,true);});
 startButton.addEventListener("click",()=>void start());
@@ -325,3 +327,7 @@ document.addEventListener("click",event=>{
 window.addEventListener("pagehide",()=>leaveTest("Test stopped."));
 window.addEventListener("pageshow",event=>{if(event.persisted)leaveTest("Test stopped.");});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")leaveTest("Test paused when you left the page. Try again.");});
+
+// The embedded test uses the same capture, permission, graph and save flow as the guide.
+// Continue only after IndexedDB has committed the sample. Stop temporary playback.
+if(embedded){for(const id of ["quality-next","quality-override"]){$(id).addEventListener("click",()=>{if(ambientSaving||$(id).disabled)return;clearPreview();embedded.dispatchEvent(new Event("ambient-test-complete"));});}embedded.addEventListener("ambient-test-reset",()=>{leaveTest("Test stopped.");$("quality-result").hidden=true;$("quality-active").hidden=true;$("quality-instructions").hidden=false;status.classList.remove("sr-only");status.textContent="Ready to begin.";});}
