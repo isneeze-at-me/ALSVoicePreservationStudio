@@ -199,6 +199,37 @@ function makeStore(db,clock,crypto){
     tx.objectStore("recordings").put(updated);tx.objectStore("control").delete(LOCK);set(updated);
    });
   })),
+  /** Recover every unfinished manifest only when no live writer exists.
+   * Validate committed chunks in the same transaction before changing metadata.
+   * Never repair by truncation or deleting audio. A corrupt draft stays untouched. */
+  recoverInterrupted:()=>run(write,"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
+   const now=clock();
+   if(leaseIsLive(lock,now))throw fail("busy","A recording may still be active in another tab.");
+   const records=tx.objectStore("recordings"),chunks=tx.objectStore("chunks");
+   const req=records.getAll();
+   req.onsuccess=()=>{
+    const pending=req.result.filter(m=>m.status==="recording"),recovered=[],invalid=[];
+    if(lock&&!pending.some(m=>m.id===lock.recordingId)){set({recovered,invalid:[lock.recordingId]});return;}
+    function next(){
+     const m=pending.shift();
+     if(!m){set({recovered,invalid});return;}
+     let count=0,frames=0,bytes=0,valid=true;
+     const cursor=chunks.index("recordingId").openCursor(m.id);
+     cursor.onsuccess=()=>{
+      const item=cursor.result;
+      if(item){const c=item.value;
+       if(c.recordingId!==m.id||c.sequence!==count||!(c.pcm instanceof ArrayBuffer)||!c.pcm.byteLength||c.pcm.byteLength>MAX_CHUNK_BYTES||c.pcm.byteLength%2||c.frames!==c.pcm.byteLength/2)valid=false;
+       count++;frames+=Number(c.frames);bytes+=c.pcm?.byteLength||0;item.continue();return;
+      }
+      if(!valid||count!==m.chunkCount||frames!==m.frames||bytes!==m.bytes||!Number.isInteger(m.sampleRate)||m.sampleRate<8000||m.sampleRate>192000){invalid.push(m.id);next();return;}
+      const updated={...m,status:"interrupted",updatedAt:now};
+      records.put(updated);if(lock?.recordingId===m.id)tx.objectStore("control").delete(LOCK);
+      recovered.push(updated);next();
+     };
+    }
+    next();
+   };
+  })),
   /** Inspect without stealing ownership. Useful before showing recovery UI. */
   captureState:()=>run(["control"],"readonly",({get,set})=>get("control",LOCK,lock=>set(lock?{recordingId:lock.recordingId,live:leaseIsLive(lock,clock()),expiresAt:lock.expiresAt}:null))),
   /** Fetch one bounded chunk per transaction to avoid loading a large recording. */
