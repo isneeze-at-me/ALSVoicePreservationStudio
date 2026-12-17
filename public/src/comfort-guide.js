@@ -21,7 +21,7 @@ let active=null, previewJob=null, previewUrl=null, previewTimeout=null, previewG
 const playButton=$("quality-play"), player=$("quality-audio"), playbackStatus=$("playback-status");
 function clearPreview(){
  if(embedded)$("quality-next").disabled=true;
- if(ambient){$("quality-override").disabled=true;$("quality-override").hidden=true;}
+ if(ambient){$("quality-override").disabled=true;$("quality-override").hidden=true;$("quality-override").removeAttribute("aria-disabled");}
  previewGeneration++;ambientSaving=false;ambientSaved=false;
  if(decodingContext){void decodingContext.close().catch(()=>{});decodingContext=null;}
  clearTimeout(previewTimeout);previewTimeout=null;
@@ -328,15 +328,12 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 
 // Override accepts a saved noisy sample, never a missing or uncertain sample.
 if(ambient)$("quality-override").addEventListener("click",()=>{
- if(ambientSaving||!ambientSaved||$("quality-override").disabled||$("quality-override").hidden)return;
- $("quality-verdict").textContent="Override";
+ if(ambientSaving||!ambientSaved||$("quality-override").disabled||$("quality-override").hidden||$("quality-override").getAttribute("aria-disabled")==="true")return;
+ $("quality-verdict").textContent="Override Results";
  $("quality-verdict").dataset.result="override";
- $("quality-override").hidden=true;
- $("ambient-failure-card").hidden=true;
+ $("quality-override").setAttribute("aria-disabled","true");
  $("quality-next").hidden=false;
- repeat.classList.remove("primary");
  status.textContent="Override accepted. Continue when ready.";
- $("quality-next").focus();
 });
 // The embedded test uses the same capture, permission, graph and save flow as the guide.
 // Continue only after IndexedDB has committed the sample. Stop temporary playback.
