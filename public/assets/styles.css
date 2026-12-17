@@ -467,3 +467,6 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 .processing-title-row [hidden] { display:none!important; }
 .processing-title-row #processing-save-name { flex:none;min-width:76px;min-height:58px; }
 @media(max-width:32rem){.processing-title-row{flex-wrap:wrap;gap:.4rem;}.processing-title-row #processing-title{flex-basis:100%;width:100%;}.processing-title-row #processing-save-name{min-width:64px;}}
+
+/* Space below the inline title editor before recording metadata. */
+.processing-title-row:has(#processing-title:not([hidden])) { padding-bottom: .75rem; }
