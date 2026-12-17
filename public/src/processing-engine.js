@@ -2,7 +2,7 @@
  * An explicit listener-selected noise-only interval supplies the spectral profile.
  * Never infer a noise-only sample from a quiet voice.
  */
-import {FFT_SIZE,noisePower,enhanceMono} from "./noise-reduction.js";
+import {FFT_SIZE,noisePower,enhanceMono,validProfile} from "./noise-reduction.js";
 import {wavHeader,validateWavManifest} from "./wav-export.js";
 import {pcmSample} from "./pcm-format.js";
 export const MAX_PREVIEW_BYTES=16*1024*1024;
@@ -71,14 +71,15 @@ export function encodePreview(samples,rate){
  for(let i=0;i<samples.length;i++)v.setInt16(i*2,pcmSample(samples[i]),true);
  return new Blob([wavHeader(rate,pcm.byteLength),pcm],{type:"audio/wav"});
 }
-export async function renderEnhanced(samples,rate,choices,{noiseStart,noiseEnd,signal,onStage=()=>{}}={}){
+export async function renderEnhanced(samples,rate,choices,{noiseStart,noiseEnd,ambientProfile=null,signal,onStage=()=>{}}={}){
  check(signal);let work=new Float32Array(samples.length),removed=0,gainDb=0;
  work.set(samples);
  // Preserve exact-zero evidence by shortening gaps before filtering.
  if(choices.silence){onStage("Shortening digital silence…");await yieldUI();check(signal);const s=shortenSilence(work,rate);work=s.samples;removed=s.removed;}
  if(choices.noise){
   onStage("Measuring selected background noise…");await yieldUI();check(signal);
-  const profile=profileFromSelection(samples,rate,noiseStart,noiseEnd);
+  const profile=ambientProfile?{...ambientProfile,deviceId:"same-recording"}:profileFromSelection(samples,rate,noiseStart,noiseEnd);
+  if(!validProfile(profile)||profile.sampleRate!==rate)throw Error("Ambient sample is incompatible with this recording.");
   onStage("Reducing background noise…");
   // Process overlapping 2-second blocks, crossfade overlaps; bounded FFT
   // allocations and cooperative cancellation, without resetting at hard cuts.

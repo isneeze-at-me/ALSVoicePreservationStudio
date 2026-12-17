@@ -2,7 +2,7 @@
  * Storage connection is caller-owned. No UI, network, post-processing or export.
  * Callbacks report committed frames, not merely captured audio.
  */
-import {openRecordingStore} from "./recording-storage.js";
+import {openRecordingStore} from "./recording-storage.js?v=ambient-1";
 import {loadGain} from "./voice-gain.js";
 import {stopStream,SYSTEM_MIC} from "./microphone-selection.js";
 import {pcmMetrics} from "./pcm-format.js";
@@ -98,7 +98,7 @@ export function createPCMRecorder({environment=globalThis,store=null,onState=()=
    const known=typeof settings.deviceId==="string"&&settings.deviceId&&!["default","communications"].includes(settings.deviceId)&&![settings.echoCancellation,settings.noiseSuppression,settings.autoGainControl].some(v=>v===true)?settings.deviceId:null;
    let gainDb=0;try{gainDb=loadGain(env.sessionStorage,known,rate);}catch{}
    // No gain applied to original PCM. Store calibration for separate derivative.
-   const created=await db.begin({title,sampleRate:rate,gainDb});
+   const created=await db.begin({title,sampleRate:rate,gainDb,microphoneId:known});
    session=created;committed=created.manifest;
    if(!current())throw failure("Recording setup cancelled; empty or committed draft recoverable.");
    source=context.createMediaStreamSource(stream);

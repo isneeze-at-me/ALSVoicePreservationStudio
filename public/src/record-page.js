@@ -1,5 +1,5 @@
-import {createPCMRecorder} from "./pcm-recorder.js?v=live-meter-1";
-import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js";
+import {createPCMRecorder} from "./pcm-recorder.js?v=ambient-1";
+import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=ambient-1";
 import {recordingDuration} from "./recovery.js";
 import {createLastPlayback} from "./last-playback.js?v=2";
 import {playbackTime} from "./playback-meter.js?v=2";
