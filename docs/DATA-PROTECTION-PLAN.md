@@ -1,0 +1,38 @@
+# Data protection and loss prevention
+Phase 1 source audit — 2026-12-17. Branch Test. Source review, not physical-device or fault-injection certification.
+
+## Current storage inventory
+- recording-storage.js: IndexedDB alsvoice-recordings schema 2; recordings manifests, chunks keyed by recording ID and sequence, control (capture lease, latest-ambient, latest-voice). Original mono PCM signed 16-bit at native context rate. Chunk and manifest counters commit in one transaction. Version changes close connections; migration v2 intentionally removed legacy voice-test audio.
+- pcm-capture-worklet.js / pcm-recorder.js: one-second chunks; bounded queue, acknowledgement after commit, stop flush, pause/resume. On quota, microphone loss, hidden page, or audio context interruption, stop and retain committed chunks; uncommitted tail can be lost. A 30-second lease renewed every five seconds fences competing captures.
+- recovery.js: explicit stale-lease recovery marks interrupted, without deleting chunks; orphaned recording manifests are reported but not recovered by this helper.
+- ambient-sample.js / calibration-tests.js / comfort-guide.js: singleton accepted ambient Blob, profile and result; voice calibration metadata only (no persistent voice-test waveform). Session storage holds selected mic, temporary gain and noise profile. New ambient sample can replace previous one. Preserve existing accepted sample on failed retest.
+- main.js: localStorage alsvoice-appearance-v1 for accessibility settings.
+- post-processing-page.js: enhanced previews are memory-only; cleared on navigation. No saved enhanced files currently in the database.
+- library-page.js / wav-export.js: validated original WAV assembled from committed chunks; 64 MiB PCM limit per part, large recordings split. Blob URL save via native browser; no confirmation of disk write. Manifest exportedAt exists but cannot prove saving.
+- record-page.js: write/read/delete probe, estimate check (1 MiB), manual persistence request. No independent backup or continuous quota warning.
+
+## Risks and priority
+P0: All durable studio data is origin-bound; site data deletion, profile loss or device failure can destroy everything. Persistent storage helps eviction only. Build external ZIP backup and safe restore before expanding enhancement.
+P0: User-visible recording saved means browser commit, not external file. Distinguish these states; offer immediate device copy.
+P1: Normal IDB completion is not a universal physical disk flush. Evaluate strict durability for critical writes with fallback, and test performance. Interruption can lose queued/uncommitted audio; do not promise zero loss.
+P1: Explicit stale-lease recovery and orphan detection need end-to-end validation; never discard or auto-delete partial recordings. Check capture conflicts before backup/restore.
+P1: Storage estimate is advisory; monitor during recording and retain committed chunks on failure.
+P1: Latest-only calibration replacement can lose history and old recordings may no longer match. Backup current accepted sample and metadata; consider versioned calibration separately.
+P1: Microphone IDs can change after site-data deletion or across devices; restore calibration as historical until compatibility is verified.
+P1: Existing WAV export parts and mobile memory limits require bounded ZIP writing; no silent truncation or omitted files.
+P2: Existing enhanced previews and voice-test audio are transient; backup must describe what's actually included. If persistent derivatives or voice-test audio are added, explicitly define retention/privacy first.
+
+## Execution order
+2. Persistence request in explicit setup gesture; truthful status; quota monitoring; durability and migration tests.
+3. Recovery and interruption tests, orphan recovery and non-destructive integrity checks.
+4. Immediate original WAV save; feature-detected direct device writing and verified close/readback when available; native save fallback explicitly unverified.
+5. Standard ZIP: original WAV files (ordered parts for large recordings), actual ambient audio format, calibration JSON, recording metadata, settings, manifest, SHA-256 checksums and README. Include enhanced files only when actually saved. Do not invent voice-test waveform. Preserve raw PCM and filenames with collision-safe IDs. Local-only processing, no remote libraries; bounded memory, ZIP64 or explicit multi-archive strategy for large data.
+6. Restore: validate paths, size, schema, checksum and WAV format; stage before commit; merge without overwriting existing recordings, no delete of source; reject active capture conflicts; revalidate hardware; preserve existing data on failure.
+7. Backup management: track changes and distinguish prepared/requested/verified backup; never overwrite last good archive; optional folder permission on supported browsers, manual native fallback on mobile.
+8. Accessible Backup & Restore UI, setup restore entry, post-record reminder, Save terminology and no unexpected scrolling.
+9. Privacy review: no server audio, no telemetry, local libraries; explain ZIP is not encrypted by default and may be copied by OS cloud sync.
+10. Automated tests and real desktop/mobile tests: interruption, quota, migration, duplicate restore, corrupt ZIP, cache vs site-data clear, independent extraction, permission denial and large archives.
+11. Commit to Test, validate CI and Hostinger, user approval before main merge.
+
+## Release gates
+No destructive database migration; no production recordings used in test fixtures. Keep standard WAV independently playable. Never claim a save is verified from a browser download event. Never delete the last good backup. No mandatory accounts/cloud. Current audit does not certify browser behavior or CI. Existing failing legacy expectations need reconciliation before release.
