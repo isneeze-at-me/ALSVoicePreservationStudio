@@ -219,6 +219,7 @@ function finish(job,message,complete=false){
     clearPreview();
     $("quality-instructions").hidden=false;startButton.textContent=embedded?.dataset.legacyRecordingId?"Record using the same microphone":"Record";
     status.textContent=message||"Not enough measurements. Please repeat the test.";
+    if(!ambient)void refreshVoiceSkip();
     if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===doneButton||focused===document.body))startButton.focus();
     return;
   }
@@ -261,6 +262,7 @@ async function start(){
   try{clearGain(sessionStorage);}catch{}
   const job={frames:[],points:[],spectra:[],stream:null,context:null,confirmedRecordingId:ambient&&embedded?embedded.dataset.legacyRecordingId||undefined:undefined};
   active=job;
+  if(!ambient&&$("voice-skip")){voiceSkipVersion++;$("voice-skip").hidden=true;}
   $("quality-result").hidden=true;$("quality-instructions").hidden=true;$("quality-active").hidden=false;
   $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-60;segmentedMeter(-60);
   $("quality-live").textContent="Waiting for microphone access.";status.textContent="Allow microphone access if asked. Cancel at any time.";
@@ -400,11 +402,11 @@ async function refreshVoiceSkip(){
  try{
   const tests=await readCalibrationTests();
   const selected=selectedId();
-  if(v===voiceSkipVersion)voiceSkip.hidden=restartRequired||!testsReady(tests)||Boolean(selected&&!["default","communications","alsvoice:system-input"].includes(selected)&&selected!==tests.voice.deviceId);
+  if(v===voiceSkipVersion)voiceSkip.hidden=restartRequired||Boolean(active)||ambientSaving||!$("quality-result").hidden||!testsReady(tests)||Boolean(selected&&!["default","communications","alsvoice:system-input"].includes(selected)&&selected!==tests.voice.deviceId);
  }catch{/* No valid calibration: keep the link hidden. */}
 }
 if(voiceSkip){
- voiceSkip.querySelector("a").addEventListener("click",async event=>{
+ voiceSkip.addEventListener("click",async event=>{
   event.preventDefault();
   await refreshVoiceSkip();
   if(!voiceSkip.hidden&&!active&&!ambientSaving){leaveTest("Test stopped.");location.assign("guide-step-5.html");}
