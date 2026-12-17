@@ -501,3 +501,9 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 
 /* Hide an accepted override without collapsing the result header. */
 .ambient-result-heading #quality-override[aria-disabled="true"] { visibility:hidden; pointer-events:none; }
+
+/* Empty live status messages must not add vertical gaps between test controls. */
+#quality-result #playback-status:empty,#quality-result #ambient-save-status:empty,#quality-result #voice-save-status:empty { display:none; }
+#quality-result > .quality-action { margin-block:0; }
+#quality-result > .quality-action + .quality-action { margin-top:.75rem; }
+#quality-result #quality-next[aria-disabled="true"] { opacity:.45; cursor:default; }
