@@ -1,5 +1,5 @@
-import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-green-39";
-import "./comfort-loader.js?v=ambient-green-39";
+import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=test-actions-1";
+import "./comfort-loader.js?v=test-actions-1";
 import {openRecordingStore} from "./recording-storage.js?v=metadata-only";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";
