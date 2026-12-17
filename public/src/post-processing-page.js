@@ -1,5 +1,5 @@
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=1";
-import "./comfort-loader.js?v=ambient-match-1";
+import "./comfort-loader.js?v=ambient-save-2";
 import {openRecordingStore} from "./recording-storage.js?v=metadata-only";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";
@@ -103,12 +103,12 @@ function setAmbientReadiness(sample,m){
  ambientReason=ambientAvailable?"":!hasUsableAmbientSample(sample)?"No usable ambient recording is saved.":!m.microphoneId?"An ambient recording is saved, but this older recording has no microphone identification. Confirm the same microphone by running the test here.":sample.profile.deviceId!==m.microphoneId?"An ambient recording is saved, but it was made with a different microphone.":"An ambient recording is saved, but its sample rate differs from this recording.";
 }
 function showAmbientRequired(){
- clearPreview();results.hidden=true;progress.hidden=true;analysisHeading.textContent="Audio File Inspection Pending";analysisStatus.hidden=true;$("processing-ambient-reason").textContent=ambientReason;ambientRequired.hidden=false;ambientPanel.hidden=true;
+ clearPreview();results.hidden=true;progress.hidden=true;analysisHeading.textContent="Audio File Inspection Incomplete";analysisStatus.hidden=true;$("processing-ambient-reason").textContent=ambientReason;ambientRequired.hidden=false;ambientPanel.hidden=true;
 }
 function openAmbientTest(){
  if(!record||!db)return;
  analysisJob?.abort();analysisJob=null;clearPreview();results.hidden=true;progress.hidden=true;
- ambientAvailable=false;render();analysisHeading.textContent="Audio File Inspection Pending";ambientRequired.hidden=true;ambientPanel.hidden=false;
+ ambientAvailable=false;render();analysisHeading.textContent="Audio File Inspection Incomplete";ambientRequired.hidden=true;ambientPanel.hidden=false;
  // Request the original recording microphone where known; never silently associate a different mic.
  ambientPanel.dataset.microphoneId=record.microphoneId||"";ambientPanel.dataset.sampleRate=String(record.sampleRate);
  ambientPanel.dataset.legacyRecordingId=record.microphoneId?"":record.id;
