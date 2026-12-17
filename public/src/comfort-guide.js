@@ -1,4 +1,4 @@
-import {drawDbMeter} from "./db-meter.js?v=ambient-38";
+import {drawDbMeter} from "./db-meter.js?v=ambient-green-39";
 import {saveLatestAmbient,hasUsableAmbientSample} from "./ambient-sample.js?v=ambient-match-1";
 import {readCalibrationTests,ambientLimitFor,saveLatestVoice,testsReady} from "./calibration-tests.js?v=mic-repair-1";
 import {boostedPreview} from "./preview-gain.js?v=mic-repair-1";
@@ -6,7 +6,7 @@ import {capturePreview} from "./test-playback.js?v=mic-repair-1";
 import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus,voiceFailureAdvice} from "./voice-gain.js?v=mic-repair-1";
 import {noisePower,buildProfile} from "./noise-reduction.js?v=mic-repair-1";
 import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js?v=mic-repair-1";
-import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult,ambientZone,voiceZone} from "./audio-quality.js?v=ambient-38";
+import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult,ambientZone,voiceZone} from "./audio-quality.js?v=ambient-green-39";
 import {stopStream,permissionMessage} from "./microphone-selection.js?v=mic-repair-1";
 const $=id=>document.getElementById(id);
 const ambient=Boolean($("quality-graph"));
