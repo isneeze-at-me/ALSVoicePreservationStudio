@@ -87,7 +87,7 @@ audio.addEventListener("timeupdate",tickPreview);audio.addEventListener("ended",
 generate.addEventListener("click",async()=>{
  if(renderJob){renderJob.abort();renderJob=null;updatePreviewButtons();previewStatus.textContent="Preparation cancelled.";return;}
  if(!record||!db||!ambientAvailable||results.hidden||!Object.keys(choices).length)return;
- if(record.bytes>MAX_PREVIEW_BYTES){previewStatus.textContent="This recording exceeds the current enhanced-preview memory limit. Original playback and downloads remain available.";return;}
+ if(record.bytes>MAX_PREVIEW_BYTES){previewStatus.textContent="This recording exceeds the current enhanced-preview memory limit. Original playback and saving remain available.";return;}
  const selection={...choices};
  if(selection.noise&&!ambientProfile){previewStatus.textContent="A matching ambient sample is required.";return;}
  invalidateEnhanced();const controller=new AbortController(),v=version;renderJob=controller;updatePreviewButtons();
