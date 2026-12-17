@@ -137,7 +137,8 @@ summary { cursor:pointer; min-height:48px; padding-block:.7rem; }
 .mic-selected { display:inline-flex; align-items:center; justify-content:center; padding:.4rem .75rem; border-radius:.5rem; background:var(--on-accent); color:var(--accent); font-weight:800; font-size:.95rem; white-space:nowrap; }
 #mic-refresh, #mic-allow { width:100%; min-height:64px; margin:0; }
 #mic-allow[hidden] { display:none; }
-.guide-nav button { min-height:64px; }
+.guide-nav > :is(button, .button) { display:flex; align-items:center; justify-content:center; min-height:64px; padding:.7rem 1rem; line-height:1.3; text-align:center; }
+.guide-nav { grid-auto-rows:1fr; align-items:stretch; }
 button:disabled { opacity:.55; cursor:not-allowed; outline:none; }
 button:disabled:hover { outline:none; }
 @media(max-width:42rem) {
