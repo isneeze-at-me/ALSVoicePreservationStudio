@@ -440,3 +440,11 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 .processing-toggle { min-height:64px;width:100%; }
 .processing-toggle[aria-pressed="true"] { background:var(--accent);color:var(--on-accent);border-color:var(--accent); }
 .analysis-technical { margin-top:1rem; }
+
+.processing-preview,.processing-noise-selection { border-top:1px solid var(--line);padding-top:.8rem;margin-top:1rem; }
+.processing-preview h4 { margin:.3rem 0; }
+#processing-generate { width:100%;min-height:60px;margin-top:.5rem; }
+#processing-play-row[hidden],#processing-noise-selection[hidden] { display:none!important; }
+.processing-noise-selection input[type="number"] { width:100%;min-height:52px;padding:.5rem;font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:.5rem; }
+.processing-noise-selection label:last-child { display:flex;align-items:center;gap:.6rem;min-height:48px; }
+.processing-noise-selection input[type="checkbox"] { width:26px;height:26px;flex:none; }
