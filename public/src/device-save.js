@@ -27,9 +27,53 @@ export async function savePreparedWav(blob,filename,env=globalThis){
  catch(e){if(e?.name==="AbortError")return "cancelled";throw e;}
  return writeVerifiedFile(handle,blob);
 }
+// Load permission state before the Save gesture, so the picker can run immediately.
+export function createFolderSaver(getStore,env=globalThis){
+ let folder=null,permission="unknown",generation=0;
+ const supported=typeof env.showDirectoryPicker==="function";
+ async function load(){
+  const v=++generation;let found=null,state="unknown";
+  try{found=await getStore()?.getSaveFolder();if(found)state=await found.queryPermission({mode:"readwrite"});}catch{}
+  if(v===generation){folder=found;permission=state;}
+ }
+ async function choose(){
+  const chosen=await env.showDirectoryPicker({mode:"readwrite",id:"alsvoice-save"});
+  folder=chosen;permission="granted";generation++;
+  try{await getStore()?.setSaveFolder(chosen);}catch{/* current session still usable */}
+  return chosen;
+ }
+ async function save(blob,filename){
+  if(!supported)return "unsupported";
+  try{
+   let target=folder;
+   if(!target)target=await choose();
+   else if(permission!=="granted"){
+    const result=await target.requestPermission({mode:"readwrite"});
+    if(result!=="granted"){permission=result;return "permission-required";}
+    permission=result;
+   }
+   // Random suffix avoids collisions across tabs and repeated saves. Never
+   // intentionally overwrite a preexisting file; retry if a name exists.
+   const stem=filename.replace(/\.wav$/i,"");
+   let name;
+   for(let i=0;i<8;i++){
+    const random=Array.from(env.crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,"0")).join("");
+    name=stem+"_"+random+".wav";
+    try{await target.getFileHandle(name);continue;}catch(e){if(e?.name!=="NotFoundError")throw e;break;}
+   }
+   // Check again; API has no exclusive create primitive, random names minimize race.
+   try{await target.getFileHandle(name);throw Error("File name already exists.");}catch(e){if(e?.name!=="NotFoundError")throw e;}
+   const handle=await target.getFileHandle(name,{create:true});
+   await writeVerifiedFile(handle,blob);
+   return "verified";
+  }catch(e){if(e?.name==="AbortError")return "cancelled";if(e?.name==="NotAllowedError"||e?.name==="NotFoundError"){permission="unknown";folder=null;}throw e;}
+ }
+ return {supported,load,save,choose};
+}
 // Shared panel: one bounded WAV part at a time, native anchor always available.
 // Preparation is separate from the explicit save gesture for mobile browsers.
 export function createDeviceSavePanel({panel,prepare,link,direct,select,status,getStore,env=globalThis}){
+ const folderSaver=createFolderSaver(getStore,env);
  let manifest=null,plan=[],blob=null,filename=null,url=null,job=null,version=0,saving=false;
  function clearPart(){job?.abort();job=null;version++;blob=null;filename=null;link.hidden=true;link.removeAttribute("href");link.removeAttribute("download");direct.hidden=true;if(url)env.URL.revokeObjectURL(url);url=null;}
  function clear(){clearPart();manifest=null;plan=[];panel.hidden=true;select.replaceChildren();status.textContent="";}
@@ -41,19 +85,25 @@ export function createDeviceSavePanel({panel,prepare,link,direct,select,status,g
    }
    const i=Number(select.value)||0;const result=await buildOriginalWav(getStore(),manifest.id,{...plan[i],signal:job.signal});if(v!==version)return;
    blob=result.blob;filename=wavFilename(manifest.title,manifest.id,plan.length>1?i+1:undefined);url=env.URL.createObjectURL(blob);
-   link.href=url;link.download=filename;link.hidden=false;direct.hidden=!canPickFile(env);
+   link.href=url;link.download=filename;link.hidden=false;direct.hidden=true;
    status.textContent=plan.length>1?"Save every part to keep the complete recording.":"Original WAV ready to save to your device.";
   }catch(e){if(v===version)status.textContent=e.message||"Could not prepare the audio. The browser copy is unchanged.";}
   finally{if(v===version)prepare.disabled=false;}
  }
  prepare.addEventListener("click",()=>void preparePart());
  select.addEventListener("change",()=>{if(!saving)void preparePart();});
- link.addEventListener("click",()=>{status.textContent="Save requested. Open the saved file on your device to verify it.";});
+ link.addEventListener("click",async event=>{
+  if(!folderSaver.supported){status.textContent="Save requested. Open the saved file on your device to verify it.";return;}
+  event.preventDefault();if(!blob||saving)return;saving=true;const v=version;prepare.disabled=select.disabled=true;
+  try{const result=await folderSaver.save(blob,filename);if(v===version)status.textContent=result==="verified"?"WAV saved and verified in your selected folder.":result==="cancelled"?"Saving cancelled. The browser copy is unchanged.":"Folder access is needed. Select Save WAV to try again.";}
+  catch(e){if(v===version){status.textContent="Folder saving failed. Your browser copy is unchanged. Use the alternative save option or try again.";direct.hidden=false;}}
+  finally{saving=false;prepare.disabled=select.disabled=false;}
+ });
  direct.addEventListener("click",async()=>{
   if(!blob||saving)return;saving=true;const v=version;direct.disabled=prepare.disabled=select.disabled=true;
   try{const result=await savePreparedWav(blob,filename,env);if(v===version)status.textContent=result==="verified"?"This WAV copy was saved and verified.":result==="cancelled"?"Saving cancelled. The browser copy is unchanged.":"Use Save WAV instead.";}
   catch(e){if(v===version)status.textContent="Could not verify the device copy. Use Save WAV or try again. The browser copy is unchanged.";}
   finally{saving=false;direct.disabled=prepare.disabled=select.disabled=false;}
  });
- return {clear,show(m){clear();manifest=m;panel.hidden=false;select.hidden=true;prepare.disabled=false;status.textContent="Keep a copy outside the browser to protect this recording.";void preparePart();}};
+ return {clear,loadFolder:()=>folderSaver.load(),show(m){clear();void folderSaver.load();manifest=m;panel.hidden=false;select.hidden=true;prepare.disabled=false;status.textContent="Keep a copy outside the browser to protect this recording.";void preparePart();}};
 }
