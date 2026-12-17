@@ -39,3 +39,6 @@ No destructive database migration; no production recordings used in test fixture
 
 ## Phase 2 implementation — 2026-12-17
 Implemented strict durability hint for readwrite transactions with unsupported-options fallback; schema unchanged. Setup start requests persistence with a bounded navigation delay; Settings offers status and retry. Recorder checks advisory quota at readiness and every five seconds during capture/paused state, warning without discarding audio. Thresholds: critical below max(1 MiB, ten seconds PCM); low below max(16 MiB, 120 seconds PCM). Existing quota failure recovery and capture lease retained. Added unit tests for thresholds and status. Physical-device, migration, strict-write throughput and CI validation pending. ZIP backups remain unimplemented.
+
+## Phase 3 implementation
+Added transactional recovery of stale-lease and orphaned drafts with sequential PCM chunk, byte and frame count checks before marking interrupted. No audio deleted; invalid drafts left untouched. Automatic recovery on record-page readiness, manual recovery retained. Already received chunks drain on interruption when the database remains writable; a failed append blocks later writes. Browser termination can still lose uncommitted data. No schema changes. Physical interruption, quota, concurrency and automated regression validation remain pending.
