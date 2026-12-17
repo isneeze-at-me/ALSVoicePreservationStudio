@@ -15,15 +15,15 @@ export async function analyzeRecording(store,id,{signal,onProgress=()=>{}}={}){
  requireValid(m&&["completed","interrupted"].includes(m.status)&&m.encoding==="pcm-s16le"&&m.channels===1&&m.bitDepth===16,"Saved original PCM audio is unavailable.");
  requireValid(Number.isInteger(m.sampleRate)&&m.sampleRate>=8000&&m.sampleRate<=192000&&Number.isSafeInteger(m.frames)&&m.frames>0&&m.bytes===m.frames*2&&Number.isSafeInteger(m.chunkCount)&&m.chunkCount>0&&m.chunkCount<=m.frames,"Invalid or empty recording.");
  const size=Math.max(1,Math.round(m.sampleRate*ANALYSIS_WINDOW_MS/1000)),hist=new Float64Array(BINS+1),activePeaks=new Float64Array(BINS+1),quietHist=new Float64Array(BINS+1),wave=new Float32Array(Math.min(120,m.frames));
- let frames=0,energy=0,peak=0,clipped=0,quietFrames=0,zero=0,wCount=0,wEnergy=0,wPeak=0;
- function finishWindow(){if(!wCount)return;const rms=dbfs(Math.sqrt(wEnergy/wCount));add(hist,rms);if(rms<=QUIET_DB){quietFrames+=wCount;add(quietHist,rms);}else add(activePeaks,dbfs(wPeak));wCount=wEnergy=wPeak=0;}
+ let frames=0,energy=0,peak=0,clipped=0,quietFrames=0,zero=0,wCount=0,wEnergy=0,wPeak=0,activeFrames=0,activeEnergy=0,quietRun=0,longestQuiet=0,exactRun=0,longestExact=0;
+ function finishWindow(){if(!wCount)return;const rms=dbfs(Math.sqrt(wEnergy/wCount));add(hist,rms);if(rms<=QUIET_DB){quietFrames+=wCount;add(quietHist,rms);}else {add(activePeaks,dbfs(wPeak));activeFrames+=wCount;activeEnergy+=wEnergy;}if(rms<=QUIET_DB){quietRun+=wCount;longestQuiet=Math.max(longestQuiet,quietRun);}else quietRun=0;wCount=wEnergy=wPeak=0;}
  for(let seq=0;seq<m.chunkCount;seq++){
   check();const c=await store.readChunk(id,seq);check();
   requireValid(c&&c.recordingId===id&&c.sequence===seq&&c.pcm instanceof ArrayBuffer&&c.pcm.byteLength>0&&c.pcm.byteLength<=1048576&&Number.isSafeInteger(c.frames)&&c.frames*2===c.pcm.byteLength&&frames+c.frames<=m.frames,"Missing or invalid original audio chunk.");
   const v=new DataView(c.pcm);
   for(let i=0;i<v.byteLength;i+=2){
    const raw=v.getInt16(i,true),x=raw/(raw<0?32768:32767),a=Math.abs(x),power=x*x;
-   peak=Math.max(peak,a);energy+=power;if(a>=.999)clipped++;if(raw===0)zero++;
+   peak=Math.max(peak,a);energy+=power;if(a>=.999)clipped++;if(raw===0){zero++;exactRun++;longestExact=Math.max(longestExact,exactRun);}else exactRun=0;
    wCount++;wEnergy+=power;wPeak=Math.max(wPeak,a);
    const bin=Math.min(wave.length-1,Math.floor(frames/m.frames*wave.length));wave[bin]=Math.max(wave[bin],a);frames++;
    if(wCount===size)finishWindow();
@@ -33,7 +33,7 @@ export async function analyzeRecording(store,id,{signal,onProgress=()=>{}}={}){
  finishWindow();check();requireValid(frames===m.frames,"Original audio length mismatch.");
  const current=await store.get(id);check();requireValid(current&&current.frames===m.frames&&current.chunkCount===m.chunkCount&&current.bytes===m.bytes&&current.status===m.status,"Recording changed during analysis.");
  const peakDb=dbfs(peak),rmsDb=dbfs(Math.sqrt(energy/frames)),typicalPeakDb=histQuantile(activePeaks,.9),quietRmsDb=quietFrames>=m.sampleRate*.5?histQuantile(quietHist,.5):null;
- return {frames,sampleRate:m.sampleRate,seconds:frames/m.sampleRate,peakDb,rmsDb,typicalPeakDb,quietRmsDb,quietPercent:quietFrames/frames*100,clippedSamples:clipped,clippedPercent:clipped/frames*100,zeroPercent:zero/frames*100,wave:Array.from(wave)};
+ return {frames,sampleRate:m.sampleRate,seconds:frames/m.sampleRate,peakDb,rmsDb,typicalPeakDb,quietRmsDb,activeRmsDb:activeFrames?dbfs(Math.sqrt(activeEnergy/activeFrames)):null,activeSeconds:activeFrames/m.sampleRate,activePeakSpread:activeFrames?histQuantile(activePeaks,.9)-histQuantile(activePeaks,.1):null,longestQuietSeconds:longestQuiet/m.sampleRate,longestDigitalSilence:longestExact/m.sampleRate,quietPercent:quietFrames/frames*100,clippedSamples:clipped,clippedPercent:clipped/frames*100,zeroPercent:zero/frames*100,wave:Array.from(wave)};
 }
 export function analysisAdvice(a){
  if(a.zeroPercent===100)return {label:"No audio signal",detail:"The saved samples are all zero. Check the microphone and listen to another recording."};

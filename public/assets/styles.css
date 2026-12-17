@@ -433,3 +433,10 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 .analysis-metrics > div { padding:.75rem;background:var(--surface);border:1px solid var(--line);border-radius:.5rem;overflow-wrap:anywhere; }
 .analysis-metrics dt { color:var(--muted);font-size:.9rem; }.analysis-metrics dd { margin:.35rem 0 0;font-weight:700;font-variant-numeric:tabular-nums; }
 @media(max-width:42rem){.analysis-metrics{grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+.processing-options { display:grid;gap:.5rem;margin:1rem 0; }
+.processing-option { display:grid;grid-template-columns:minmax(0,1fr) minmax(88px,7rem);align-items:center;gap:.75rem;padding:.65rem .8rem;border:1px solid var(--line);border-radius:.6rem; }
+.processing-option p { margin:.25rem 0 0;font-size:.9rem;line-height:1.4; }
+.processing-toggle { min-height:64px;width:100%; }
+.processing-toggle[aria-pressed="true"] { background:var(--accent);color:var(--on-accent);border-color:var(--accent); }
+.analysis-technical { margin-top:1rem; }
