@@ -6,11 +6,13 @@ import {recordingDuration,recoverySnapshot,recoverInterruptedAudio} from "./reco
 import {createLastPlayback} from "./last-playback.js?v=2";
 import {playbackTime} from "./playback-meter.js?v=2";
 const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),library=$("record-library");
+import {createDeviceSavePanel} from "./device-save.js?v=1";
 import {storageRisk,storageRiskMessage} from "./storage-protection.js?v=1";
 const segments=[...$("record-meter").children];
 drawDbMeter(segments,-90);
 const playback=createLastPlayback({audio:$("record-last-audio"),button:$("record-playback"),onError:message=>{if(!closed)status.textContent=message;},onState:showPlaybackState,onProgress:({seconds,peak})=>{if(!closed){saved.textContent=playbackTime(seconds);meter(peak);}}});
 let recorder=null,db=null,closed=false,busy=false,ready=false,previousDisplay=null,calibratedDevice=null;
+const deviceSave=createDeviceSavePanel({panel:$("device-save-panel"),prepare:$("device-save-prepare"),link:$("device-save-link"),direct:$("device-save-direct"),select:$("device-save-part"),status:$("device-save-status"),getStore:()=>db});
 function showPlaybackState(playing){
  if(closed)return;
  const indicator=$("record-state"),label=$("record-duration-label");
@@ -38,8 +40,8 @@ function meter(peak){
  drawDbMeter(segments,dbfs);
  $("record-level-text").textContent=peak===0?"No signal":dbfs> -6?"Too loud":dbfs< -24?"Too quiet":"In range";
 }
-function clearSaveConfirmation(){const notice=$("record-save-confirmation");notice.hidden=true;notice.textContent="";}
-function showSaveConfirmation(m){const notice=$("record-save-confirmation");notice.hidden=false;notice.textContent="✓ Recording saved successfully — "+m.title+" ("+recordingDuration(m)+"). Available in My Recordings.";}
+function clearSaveConfirmation(){deviceSave.clear();const notice=$("record-save-confirmation");notice.hidden=true;notice.textContent="";}
+function showSaveConfirmation(m){const notice=$("record-save-confirmation");notice.hidden=false;notice.textContent="✓ Recording saved in this browser — "+m.title+" ("+recordingDuration(m)+"). Available in My Recordings.";}
 function requireGettingStarted(){ready=false;enabled(start,false);playback.clear();status.textContent="Complete Getting Started and save both microphone tests before recording.";$("record-setup-required").hidden=false;window.location.replace("help.html?ambient=required");}
 async function checkStorage(){
  if(closed)return;ready=false;enabled(start,false);playback.clear();
@@ -83,11 +85,11 @@ library.addEventListener("click",event=>{if(!available(library)||busy)event.prev
 stop.addEventListener("click",async()=>{
  if(!available(stop)||busy||closed)return;busy=true;status.textContent="Saving recording…";
  let finalized=null;
- try{const m=await recorder.stop();if(closed)return;finalized=m;saved.textContent=recordingDuration(m);if(m.frames){showSaveConfirmation(m);}status.textContent=m.frames?"Ready for another recording.":"No audio was captured. Start a new recording when ready.";}
+ try{const m=await recorder.stop();if(closed)return;finalized=m;saved.textContent=recordingDuration(m);if(m.frames){showSaveConfirmation(m);deviceSave.show(m);}status.textContent=m.frames?"Ready for another recording.":"No audio was captured. Start a new recording when ready.";}
  catch(e){if(!closed)status.textContent=e.message+" Check Recover Recordings for committed audio.";}
  finally{if(!closed){const message=status.textContent;await checkStorage();busy=false;state(recorder.state);if(ready)status.textContent=message;}else busy=false;}
 });
 $("record-persist").addEventListener("click",async()=>{const result=await requestStoragePersistence();$("record-storage-status").textContent=result==="granted"?"Persistent storage granted. Still keep backup copies saved to your device.":"Persistent storage not granted or unavailable. Keep backup copies saved to your device.";});
-window.addEventListener("pagehide",()=>{closed=true;playback.clear();recorder?.dispose();db?.close();db=null;});
+window.addEventListener("pagehide",()=>{closed=true;deviceSave.clear();playback.clear();recorder?.dispose();db?.close();db=null;});
 window.addEventListener("pageshow",e=>{if(e.persisted){previousDisplay=null;saved.textContent="00:00";saved.setAttribute("aria-label","Saved recording duration");$("record-duration-label").textContent="Saved recording duration";clearSaveConfirmation();closed=false;busy=false;recorder=null;state("idle");void checkStorage();}});
 state("idle");void checkStorage();
