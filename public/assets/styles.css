@@ -448,3 +448,12 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 .processing-noise-selection input[type="number"] { width:100%;min-height:52px;padding:.5rem;font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:.5rem; }
 .processing-noise-selection label:last-child { display:flex;align-items:center;gap:.6rem;min-height:48px; }
 .processing-noise-selection input[type="checkbox"] { width:26px;height:26px;flex:none; }
+
+/* Approval is always visible beside the page heading, independent of analysis. */
+.processing-heading { display:flex;align-items:flex-start;justify-content:space-between;gap:1rem; }
+.processing-heading h1 { min-width:0;margin-top:0;overflow-wrap:anywhere; }
+.processing-approval-block { display:grid;justify-items:end;gap:.4rem;flex:none;max-width:48%;text-align:right; }
+.processing-approval-block[hidden] { display:none!important; }
+.processing-approval-block .library-approval { margin:0;font-size:1.15rem; }
+#processing-approve { min-height:58px;width:100%; }
+@media(max-width:32rem){.processing-heading{gap:.6rem;}.processing-approval-block{max-width:50%;}#processing-approve{font-size:.9rem;padding:.6rem;}.processing-approval-block .library-approval{font-size:1rem;}}
