@@ -45,7 +45,7 @@ export function advice(noise,voice) {
  * Use half-open intervals [start,end); evaluate at observed sample boundaries.
  * -35 dBFS is an advisory digital threshold, not calibrated room SPL.
  */
-export const AMBIENT_LIMIT=-35;
+export const AMBIENT_LIMIT=-38;
 export const TEST_SECONDS=10;
 export const AMBIENT_SECONDS=15;
 export function ambientResult(points) {
