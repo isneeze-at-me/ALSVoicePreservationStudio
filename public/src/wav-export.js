@@ -21,7 +21,7 @@ export function validateWavManifest(m){
  ensure(m.channels===1&&m.bitDepth===16&&m.encoding==="pcm-s16le","Unsupported original format.");
  ensure(Number.isSafeInteger(m.frames)&&m.frames>0&&m.frames*2===m.bytes,"Invalid recording length.");
  ensure(Number.isSafeInteger(m.chunkCount)&&m.chunkCount>0&&m.chunkCount<=m.frames,"Invalid chunk count.");
- wavHeader(m.sampleRate,m.bytes);
+ wavHeader(m.sampleRate,0);
  return m;
 }
 export async function buildOriginalWav(store,id,{signal,onProgress=()=>{},startChunk=0,endChunk}={}){
@@ -69,3 +69,4 @@ export function createWavPreview(audio,download,urls=globalThis.URL){
  function clear(){audio.pause();audio.removeAttribute("src");audio.load();download.removeAttribute("href");download.removeAttribute("download");download.hidden=true;if(url)urls.revokeObjectURL(url);url=null;}
  return {clear,load(blob,filename){clear();url=urls.createObjectURL(blob);audio.src=url;download.href=url;download.download=filename;download.hidden=false;}};
 }
+
