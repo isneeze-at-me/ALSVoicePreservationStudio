@@ -1,5 +1,5 @@
 import {drawDbMeter} from "./db-meter.js?v=1";
-import {saveLatestAmbient} from "./ambient-sample.js?v=mic-repair-1";
+import {saveLatestAmbient,hasUsableAmbientSample} from "./ambient-sample.js?v=mic-repair-1";
 import {readCalibrationTests,ambientLimitFor,saveLatestVoice} from "./calibration-tests.js?v=mic-repair-1";
 import {boostedPreview} from "./preview-gain.js?v=mic-repair-1";
 import {capturePreview} from "./test-playback.js?v=mic-repair-1";
@@ -73,7 +73,7 @@ function preparePreview(job,calibration,result){
   clearTimeout(previewTimeout);previewTimeout=null;
   previewJob=null;
   if(ambient&&blob&&job.savedAmbientProfile){
-   try{const saved=await saveLatestAmbient(blob,job.savedAmbientProfile,job.capturedAt,{result});if(previewGeneration===generation){$("ambient-save-status").textContent=saved?"Latest ambient sample saved for noise reduction.":"A newer ambient sample is already saved.";if(embedded){$("quality-next").disabled=false;$("quality-override").disabled=false;}}}catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test before using noise reduction.";}
+   try{const saved=await saveLatestAmbient(blob,job.savedAmbientProfile,job.capturedAt,{result});if(previewGeneration===generation){void refreshAmbientSkip();$("ambient-save-status").textContent=saved?"Latest ambient sample saved for noise reduction.":"A newer ambient sample is already saved.";if(embedded){$("quality-next").disabled=false;$("quality-override").disabled=false;}}}catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test before using noise reduction.";}
   }
   if(previewGeneration!==generation)return;
   if(ambient)ambientSaving=false;
@@ -327,3 +327,23 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 // The embedded test uses the same capture, permission, graph and save flow as the guide.
 // Continue only after IndexedDB has committed the sample. Stop temporary playback.
 if(embedded){for(const id of ["quality-next","quality-override"]){$(id).addEventListener("click",()=>{if(ambientSaving||$(id).disabled)return;clearPreview();embedded.dispatchEvent(new Event("ambient-test-complete"));});}embedded.addEventListener("ambient-test-reset",()=>{leaveTest("Test stopped.");$("quality-result").hidden=true;$("quality-active").hidden=true;$("quality-instructions").hidden=false;status.classList.remove("sr-only");status.textContent="Ready to begin.";});}
+
+// Never expose the skip link until a real, usable ambient sample is found in local storage.
+const ambientSkip=$("ambient-skip");
+let skipCheckVersion=0;
+async function refreshAmbientSkip(){
+ if(!ambientSkip)return;
+ const v=++skipCheckVersion;
+ ambientSkip.hidden=true;
+ try{const tests=await readCalibrationTests();if(v===skipCheckVersion)ambientSkip.hidden=!hasUsableAmbientSample(tests.ambient);}catch{/* Missing or inaccessible storage: remain hidden. */}
+}
+if(ambientSkip){
+ ambientSkip.querySelector("a").addEventListener("click",async event=>{
+  event.preventDefault();
+  await refreshAmbientSkip();
+  if(!ambientSkip.hidden&&!active&&!ambientSaving){leaveTest("Test stopped.");location.assign("guide-step-4-level.html");}
+ });
+ window.addEventListener("pageshow",()=>void refreshAmbientSkip());
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void refreshAmbientSkip();});
+ void refreshAmbientSkip();
+}

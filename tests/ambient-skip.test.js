@@ -1,0 +1,2 @@
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";const read=p=>readFileSync(new URL("../public/"+p,import.meta.url),"utf8");
+test("ambient skip is hidden initially and only exposed for saved usable audio",()=>{assert.match(read("guide-step-4-ambient.html"),/<p id="ambient-skip" hidden>/);const s=read("src/comfort-guide.js");assert.match(s,/ambientSkip.hidden=!hasUsableAmbientSample\(tests.ambient\)/);assert.match(s,/await refreshAmbientSkip\(\)/);assert.match(s,/if\(!ambientSkip.hidden&&!active&&!ambientSaving\)/);});
