@@ -80,7 +80,14 @@ export function openRecordingStore({indexedDB=globalThis.indexedDB,name=DATABASE
 function transaction(db,names,mode,work){
  return new Promise((resolve,reject)=>{
   let tx,result,error;
-  try{tx=db.transaction(names,mode);}catch(e){reject(e);return;}
+  // Request a disk-flush durability hint for writes where supported. Older browsers
+  // may reject the options argument; fall back only for unsupported options.
+  try{
+   if(mode==='readwrite'){
+    try{tx=db.transaction(names,mode,{durability:'strict'});}
+    catch(e){if(!(e instanceof TypeError)&&e?.name!=='NotSupportedError')throw e;tx=db.transaction(names,mode);}
+   }else tx=db.transaction(names,mode);
+  }catch(e){reject(e);return;}
   const abort=e=>{error=e;try{tx.abort();}catch{}};
   tx.oncomplete=()=>resolve(result);
   tx.onabort=()=>reject(error||tx.error||fail("storage","Local save did not complete."));
