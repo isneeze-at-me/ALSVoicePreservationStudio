@@ -496,4 +496,5 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 .ambient-result-heading #quality-override { flex:0 0 auto; width:auto; min-height:64px; padding:.65rem 1.25rem; }
 .ambient-result-heading:focus-within { outline:3px solid var(--focus); outline-offset:4px; }
 .ambient-result-heading #quality-result-title:focus { outline:none; }
-.quality-verdict[data-result="override"] { color:var(--ink); }
+.quality-verdict[data-result="override"] { color:#bd3030; }
+@media(forced-colors:active){.quality-verdict[data-result="override"]{color:CanvasText;}}
