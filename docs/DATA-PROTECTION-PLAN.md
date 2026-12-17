@@ -36,3 +36,6 @@ P2: Existing enhanced previews and voice-test audio are transient; backup must d
 
 ## Release gates
 No destructive database migration; no production recordings used in test fixtures. Keep standard WAV independently playable. Never claim a save is verified from a browser download event. Never delete the last good backup. No mandatory accounts/cloud. Current audit does not certify browser behavior or CI. Existing failing legacy expectations need reconciliation before release.
+
+## Phase 2 implementation — 2026-12-17
+Implemented strict durability hint for readwrite transactions with unsupported-options fallback; schema unchanged. Setup start requests persistence with a bounded navigation delay; Settings offers status and retry. Recorder checks advisory quota at readiness and every five seconds during capture/paused state, warning without discarding audio. Thresholds: critical below max(1 MiB, ten seconds PCM); low below max(16 MiB, 120 seconds PCM). Existing quota failure recovery and capture lease retained. Added unit tests for thresholds and status. Physical-device, migration, strict-write throughput and CI validation pending. ZIP backups remain unimplemented.
