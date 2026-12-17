@@ -54,11 +54,12 @@ export function createFolderSaver(getStore,env=globalThis){
    }
    // Random suffix avoids collisions across tabs and repeated saves. Never
    // intentionally overwrite a preexisting file; retry if a name exists.
-   const stem=filename.replace(/\.wav$/i,"");
+   const extension=/\.zip$/i.test(filename)?".zip":".wav";
+   const stem=filename.slice(0,-extension.length);
    let name;
    for(let i=0;i<8;i++){
     const random=Array.from(env.crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,"0")).join("");
-    name=stem+"_"+random+".wav";
+    name=stem+"_"+random+extension;
     try{await target.getFileHandle(name);continue;}catch(e){if(e?.name!=="NotFoundError")throw e;break;}
    }
    // Check again; API has no exclusive create primitive, random names minimize race.
@@ -107,3 +108,4 @@ export function createDeviceSavePanel({panel,prepare,link,direct,select,status,g
  });
  return {clear,loadFolder:()=>folderSaver.load(),show(m){clear();void folderSaver.load();manifest=m;panel.hidden=false;select.hidden=true;prepare.disabled=false;status.textContent="Keep a copy outside the browser to protect this recording.";void preparePart();}};
 }
+
