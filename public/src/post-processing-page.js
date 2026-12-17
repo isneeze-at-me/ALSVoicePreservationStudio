@@ -9,14 +9,14 @@ import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing
 import {matchingAmbientProfile} from "./ambient-sample.js?v=3";
 const $=id=>document.getElementById(id),status=$("processing-status"),approve=$("processing-approve"),name=$("processing-title"),saveName=$("processing-save-name");
 let db=null,record=null,busy=false,editingName=false,version=0,analysisJob=null,choices={},recommendations={},optionButtons=new Map(),ambientProfile=null;
-const run=$("analysis-run"),progress=$("analysis-progress"),results=$("analysis-results"),analysisStatus=$("analysis-status");
+const progress=$("analysis-progress"),results=$("analysis-results"),analysisStatus=$("analysis-status");
 const id=new URLSearchParams(location.search).get("id");
-function render(){ $("processing-name").textContent=record.title;$("processing-details").textContent=recordingDuration(record)+" · "+formatBytes(record.bytes);$("processing-approval").textContent=record.approved?"Approved":"Not approved";$("processing-approval").dataset.approved=String(record.approved===true);$("processing-approval-block").hidden=false;approve.textContent=record.approved?"Remove Approval":"Approve Recording";approve.setAttribute("aria-pressed",String(record.approved===true));approve.disabled=busy||!record.frames;name.disabled=busy;name.hidden=!editingName;$("processing-name").hidden=editingName;saveName.textContent=editingName?"Save":"Edit";saveName.setAttribute("aria-label",editingName?"Save recording name":"Edit recording name");saveName.disabled=busy;run.disabled=!record.frames;$("processing-record").hidden=false;}
-async function load(){const v=++version;record=null;editingName=false;$("processing-approval-block").hidden=true;approve.disabled=true;saveName.disabled=true;$("processing-record").hidden=true;if(!id||!/^[a-f0-9]{32}$/.test(id)){status.textContent="Choose a recording in My Recordings.";return;}try{const connection=await openRecordingStore();if(v!==version){connection.close();return;}db=connection;const m=await db.get(id);if(v!==version)return;if(!m||!["completed","interrupted"].includes(m.status) ){status.textContent="Recording unavailable. Return to My Recordings.";return;}record=m;name.value=m.title;try{ambientProfile=matchingAmbientProfile(await db.getAmbientSample(),m);}catch{ambientProfile=null;}if(v!==version)return;render();status.textContent="Recording ready for review.";}catch(e){if(v===version)status.textContent=e.message||"Recording unavailable.";}}
+function render(){ $("processing-name").textContent=record.title;$("processing-details").textContent=recordingDuration(record)+" · "+formatBytes(record.bytes);$("processing-approval").textContent=record.approved?"Approved":"Not approved";$("processing-approval").dataset.approved=String(record.approved===true);$("processing-approval-block").hidden=false;approve.textContent=record.approved?"Remove Approval":"Approve Recording";approve.setAttribute("aria-pressed",String(record.approved===true));approve.disabled=busy||!record.frames;name.disabled=busy;name.hidden=!editingName;$("processing-name").hidden=editingName;saveName.textContent=editingName?"Save":"Edit";saveName.setAttribute("aria-label",editingName?"Save recording name":"Edit recording name");saveName.disabled=busy;$("processing-record").hidden=false;}
+async function load(){const v=++version;record=null;editingName=false;$("processing-approval-block").hidden=true;approve.disabled=true;saveName.disabled=true;$("processing-record").hidden=true;if(!id||!/^[a-f0-9]{32}$/.test(id)){status.textContent="Choose a recording in My Recordings.";return;}try{const connection=await openRecordingStore();if(v!==version){connection.close();return;}db=connection;const m=await db.get(id);if(v!==version)return;if(!m||!["completed","interrupted"].includes(m.status) ){status.textContent="Recording unavailable. Return to My Recordings.";return;}record=m;name.value=m.title;try{ambientProfile=matchingAmbientProfile(await db.getAmbientSample(),m);}catch{ambientProfile=null;}if(v!==version)return;render();status.textContent="Recording ready for review.";void analyzeOnLoad();}catch(e){if(v===version)status.textContent=e.message||"Recording unavailable.";}}
 approve.addEventListener("click",async()=>{if(busy||!record||!db)return;const v=version;busy=true;render();try{const updated=await db.updateRecording(record.id,{approved:!record.approved});if(v!==version)return;record=updated;status.textContent=record.approved?"Recording approved.":"Approval removed.";}catch(e){if(v===version)status.textContent=e.message;}finally{if(v===version){busy=false;render();}}});
 saveName.addEventListener("click",async()=>{if(busy||!record||!db)return;if(!editingName){editingName=true;name.value=record.title;render();name.focus();name.select();return;}const title=name.value.trim();if(!title){status.textContent="Enter a recording name.";return;}const v=version;busy=true;render();try{const updated=await db.updateRecording(record.id,{title});if(v!==version)return;record=updated;name.value=record.title;editingName=false;status.textContent="Recording renamed.";}catch(e){if(v===version)status.textContent=e.message||"Name not saved.";}finally{if(v===version){busy=false;render();}}});
 name.addEventListener("keydown",event=>{if(!editingName||busy)return;if(event.key==="Enter"){event.preventDefault();saveName.click();}else if(event.key==="Escape"){event.preventDefault();editingName=false;name.value=record.title;render();saveName.focus();}});
-window.addEventListener("pagehide",()=>{version++;editingName=false;clearPreview();analysisJob?.abort();analysisJob=null;run.textContent="Analyze Recording";progress.hidden=true;results.hidden=true;choices={};recommendations={};analysisStatus.textContent="";db?.close();db=null;record=null;busy=false;});window.addEventListener("pageshow",e=>{if(e.persisted)void load();});void load();
+window.addEventListener("pagehide",()=>{version++;editingName=false;clearPreview();analysisJob?.abort();analysisJob=null;progress.hidden=true;results.hidden=true;choices={};recommendations={};analysisStatus.textContent="";db?.close();db=null;record=null;busy=false;});window.addEventListener("pageshow",e=>{if(e.persisted)void load();});
 
 const levelText=n=>n===null?"Not enough data":n.toFixed(1)+" dBFS";
 function showAnalysis(a){
@@ -28,14 +28,15 @@ function showAnalysis(a){
  a.wave.forEach((peak,i)=>{const line=document.createElementNS(ns,"line"),x=(i+.5)*600/a.wave.length,y=Math.max(.4,peak*50);for(const [key,value] of Object.entries({x1:x,x2:x,y1:55-y,y2:55+y,class:"analysis-wave-peak"}))line.setAttribute(key,value);svg.append(line);});
  results.hidden=false;
 }
-run.addEventListener("click",async()=>{
- if(analysisJob){analysisJob.abort();return;}
- if(!record||!db||!record.frames)return;
- clearPreview();const v=version,controller=new AbortController();analysisJob=controller;run.textContent="Cancel Analysis";results.hidden=true;progress.hidden=false;progress.value=0;analysisStatus.textContent="Analyzing original audio…";
+async function analyzeOnLoad(){
+ if(analysisJob)analysisJob.abort();
+ if(!record||!db)return;
+ if(!record.frames){results.hidden=true;progress.hidden=true;analysisStatus.textContent="This recording contains no audio to analyze.";return;}
+ clearPreview();const v=version,controller=new AbortController();analysisJob=controller;results.hidden=true;progress.hidden=false;progress.value=0;analysisStatus.textContent="Analyzing original audio…";
  try{const a=await analyzeRecording(db,record.id,{signal:controller.signal,onProgress:p=>{if(v===version)progress.value=Math.round(p*100);}});if(v!==version||controller.signal.aborted)return;showAnalysis(a);analysisStatus.textContent="Analysis complete.";}
  catch(e){if(v===version)analysisStatus.textContent=controller.signal.aborted?"Analysis cancelled.":e.message||"Analysis failed.";}
- finally{if(v===version&&analysisJob===controller){analysisJob=null;run.textContent="Analyze Recording";progress.hidden=true;}}
-});
+ finally{if(v===version&&analysisJob===controller){analysisJob=null;progress.hidden=true;}}
+}
 
 function renderOptions(){
  const root=$("processing-options");
@@ -91,3 +92,6 @@ generate.addEventListener("click",async()=>{
  catch(e){if(v===version&&renderJob===controller)previewStatus.textContent=controller.signal.aborted?"Preparation cancelled.":e.message;}
  finally{if(renderJob===controller){renderJob=null;updatePreviewButtons();}}
 });
+
+// Analyze once for each page load or BFCache restoration, not after rename or approval.
+void load();
