@@ -1,13 +1,15 @@
 import {drawDbMeter,meterPeakDb,METER_SEGMENTS} from "./db-meter.js?v=1";
-import {openRecordingStore} from "./recording-storage.js?v=metadata-only";
+import {openRecordingStore} from "./recording-storage.js?v=folder-1";
 import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,wavFilename,WAV_MAX_DATA} from "./wav-export.js";
 import {playbackEnvelope,playbackPeak,playbackTime} from "./playback-meter.js?v=2";
-import {canPickFile,savePreparedWav} from "./device-save.js?v=1";
+import {canPickFile,savePreparedWav,createFolderSaver} from "./device-save.js?v=2";
 import {savedRecordings,libraryTotals,sortedRecordings,formatBytes} from "./library-model.js";
 const $=id=>document.getElementById(id),status=$("library-status"),list=$("library-list"),audio=$("library-audio");
 let db=null,closed=false,items=[],busy=false,deletePanel=null,deleteButton=null,loadVersion=0;
 let active=null,playJob=null,playVersion=0,playUrl=null,timer=null,playing=false,started=false,envelope=null,partPlan=[],partIndex=0,offset=0;
+const folderSaver=createFolderSaver(()=>db);
+async function saveReady(event){if(!folderSaver.supported){status.textContent="Save requested. Verify the saved file.";return;}event.preventDefault();if(busy||closed||!preparedWav)return;busy=true;try{const result=await folderSaver.save(preparedWav,preparedName);if(!closed)status.textContent=result==="verified"?"WAV saved and verified in your selected folder.":result==="cancelled"?"Saving cancelled. The browser copy is unchanged.":"Folder access is needed. Select the WAV again.";}catch{if(!closed)status.textContent="Folder saving failed. Use Choose Location & Verify or try again. The browser copy is unchanged.";}finally{busy=false;}}
 let preparedWav=null,preparedName=null;
 let downloadJob=null,downloadVersion=0,downloadUrl=null,downloadLink=null,formatPanel=null,formatButton=null;
 const button=(label,action)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",action);return b;};
@@ -61,7 +63,7 @@ async function prepareDownload(m,link,partBox){
  link.textContent="Preparing…";status.textContent="Preparing original WAV…";
  try{const plan=await ranges(m,signal);if(v!==downloadVersion)return;
   if(plan.length>1){partBox.replaceChildren();partBox.hidden=false;const label=document.createElement("span");label.textContent="Save each part:";partBox.append(label);
-   for(let i=0;i<plan.length;i++){const a=document.createElement("a");a.className="button";a.href="#";a.textContent="Part "+(i+1);a.dataset.label=a.textContent;a.addEventListener("click",e=>{if(a.hasAttribute("download")){status.textContent="Save requested. Verify the saved file.";return;}e.preventDefault();void downloadPart(m,a,plan[i],i+1);});partBox.append(a);}
+   for(let i=0;i<plan.length;i++){const a=document.createElement("a");a.className="button";a.href="#";a.textContent="Part "+(i+1);a.dataset.label=a.textContent;a.addEventListener("click",e=>{if(a.hasAttribute("download")){void saveReady(e);return;}e.preventDefault();void downloadPart(m,a,plan[i],i+1);});partBox.append(a);}
    link.textContent=link.dataset.label||"Original WAV";status.textContent="Choose each WAV part to save the complete recording.";return;
   }
   await readyDownload(m,link,plan[0],undefined,v,signal);
@@ -86,7 +88,7 @@ function render(){
   const player=createCardPlayback(m,play),partBox=document.createElement("div");partBox.className="library-download-parts";partBox.hidden=true;
   const formats=document.createElement("div");formats.className="library-download-options";formats.hidden=true;formats.id="download-options-"+m.id;
   const wav=document.createElement("a");wav.className="button";wav.href="#";wav.textContent="Original WAV";wav.dataset.label=wav.textContent;
-  wav.addEventListener("click",e=>{if(wav.hasAttribute("download")){status.textContent="Save requested. Verify the saved file.";return;}e.preventDefault();if(!busy&&!closed&&m.frames)void prepareDownload(m,wav,partBox);});
+  wav.addEventListener("click",e=>{if(wav.hasAttribute("download")){void saveReady(e);return;}e.preventDefault();if(!busy&&!closed&&m.frames)void prepareDownload(m,wav,partBox);});
   // MP3 is deliberately unavailable until a real post-processed derivative exists.
   const mp3=button("Post-processed MP3",()=>{});mp3.disabled=true;mp3.setAttribute("aria-describedby","mp3-note-"+m.id);
   const note=document.createElement("p");note.id="mp3-note-"+m.id;note.className="muted";note.textContent="MP3 will be available after post-processing is implemented.";
@@ -109,7 +111,7 @@ function render(){
 async function refresh(){const rows=await db.list();if(closed)return;items=savedRecordings(rows);render();}
 async function load(){
  const version=++loadVersion;
- try{const connection=await openRecordingStore({onVersionChange:()=>{closePanels();db=null;status.textContent="Storage changed. Reload this page.";}});if(closed||version!==loadVersion){connection.close();return;}db?.close();db=connection;await refresh();}catch(e){if(!closed&&version===loadVersion)status.textContent=e.message||"Cannot open local storage.";}
+ try{const connection=await openRecordingStore({onVersionChange:()=>{closePanels();db=null;status.textContent="Storage changed. Reload this page.";}});if(closed||version!==loadVersion){connection.close();return;}db?.close();db=connection;await folderSaver.load();await refresh();}catch(e){if(!closed&&version===loadVersion)status.textContent=e.message||"Cannot open local storage.";}
 }
 async function mutate(action){
  if(busy||closed||!db)return;busy=true;
