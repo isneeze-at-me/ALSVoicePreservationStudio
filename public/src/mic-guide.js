@@ -34,6 +34,8 @@ function invalidate() {
 // Reuse device buttons so screen reader virtual cursors and keyboard focus survive refresh.
 const deviceButtons = new Map();
 function render() {
+  // Keep success announcements accessible without repeating the selected microphone visually.
+  status.classList.toggle("sr-only",ready() && !busy);
   const focused = document.activeElement;
   const available = new Set(devices.map(d=>d.deviceId));
   for (const [id, button] of deviceButtons) {
