@@ -109,6 +109,8 @@ function makeStore(db,clock,crypto){
  });
  return {
   close:()=>db.close(),
+  getSaveFolder:()=>run(["control"],"readonly",({get,set})=>get("control","save-folder",v=>set(v?.handle||null))),
+  setSaveFolder:handle=>run(["control"],"readwrite",({tx,set})=>{if(!handle||handle.kind!=="directory")throw fail("invalid","Choose a folder.");tx.objectStore("control").put({id:"save-folder",handle});set(true);}),
   /** Actual write/read/delete probe, without creating a recording. */
   probe:()=>run(["control"],"readwrite",({tx,set})=>{
    const store=tx.objectStore("control"),id="probe-"+newLocalId(crypto);
