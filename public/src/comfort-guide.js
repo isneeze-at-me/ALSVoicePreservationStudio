@@ -365,7 +365,7 @@ if(voiceSkip){
  voiceSkip.querySelector("a").addEventListener("click",async event=>{
   event.preventDefault();
   await refreshVoiceSkip();
-  if(!voiceSkip.hidden&&!active&&!ambientSaving){leaveTest("Test stopped.");location.assign("guide-step-4.html");}
+  if(!voiceSkip.hidden&&!active&&!ambientSaving){leaveTest("Test stopped.");location.assign("guide-step-5.html");}
  });
  window.addEventListener("pageshow",()=>void refreshVoiceSkip());
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void refreshVoiceSkip();});
