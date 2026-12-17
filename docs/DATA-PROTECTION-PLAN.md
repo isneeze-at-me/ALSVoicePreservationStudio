@@ -42,3 +42,6 @@ Implemented strict durability hint for readwrite transactions with unsupported-o
 
 ## Phase 3 implementation
 Added transactional recovery of stale-lease and orphaned drafts with sequential PCM chunk, byte and frame count checks before marking interrupted. No audio deleted; invalid drafts left untouched. Automatic recovery on record-page readiness, manual recovery retained. Already received chunks drain on interruption when the database remains writable; a failed append blocks later writes. Browser termination can still lose uncommitted data. No schema changes. Physical interruption, quota, concurrency and automated regression validation remain pending.
+
+## Phase 4 implementation
+Immediate original WAV preparation after recording; explicit native save link and feature-detected file picker on recording and library pages. Picker writes, closes, then compares bytes in 1 MiB slices. Native save requests are not verified. Large recordings retain existing bounded WAV parts. No automatic folder writing yet; defer to Phase 7 after ZIP safety. No persistent external-copy flag; verified status applies to current file/part only. Added verification tests; CI and physical mobile/desktop testing pending.
