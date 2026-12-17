@@ -109,6 +109,12 @@ function makeStore(db,clock,crypto){
     tx.objectStore("control").put({...sample,id:"latest-ambient"});set(true);
    });
   }),
+  saveVoiceSample:sample=>run(["control"],"readwrite",({tx,get,set})=>{
+   if(!sample||!(sample.audio instanceof Blob)||!sample.audio.size||sample.audio.size>16*1024*1024||!Number.isFinite(sample.capturedAt)||!sample.deviceId||!sample.calibration)throw fail("invalid","Invalid voice test sample.");
+   get("control","latest-voice",previous=>{if(previous&&previous.capturedAt>sample.capturedAt){set(false);return;}tx.objectStore("control").put({...sample,id:"latest-voice"});set(true);});
+  }),
+  getVoiceSample:()=>run(["control"],"readonly",({get,set})=>get("control","latest-voice",value=>set(value||null))),
+  getCalibrationTests:()=>run(["control"],"readonly",({get,set})=>get("control","latest-ambient",ambient=>get("control","latest-voice",voice=>set({ambient:ambient||null,voice:voice||null})))),
   getAmbientSample:()=>run(["control"],"readonly",({get,set})=>get("control","latest-ambient",value=>set(value||null))),
   clearAmbientSample:()=>run(["control"],"readwrite",({tx,set})=>{tx.objectStore("control").delete("latest-ambient");set(true);}),
   list:()=>run(["recordings"],"readonly",({tx,set})=>{

@@ -1,6 +1,6 @@
-import {hasUsableAmbientSample} from "./ambient-sample.js?v=2";
-import {createPCMRecorder} from "./pcm-recorder.js?v=ambient-required-1";
-import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=ambient-1";
+import {testsReady} from "./calibration-tests.js?v=1";
+import {createPCMRecorder} from "./pcm-recorder.js?v=tests-1";
+import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=tests-1";
 import {recordingDuration} from "./recovery.js";
 import {createLastPlayback} from "./last-playback.js?v=2";
 import {playbackTime} from "./playback-meter.js?v=2";
@@ -38,13 +38,13 @@ function meter(peak){
 }
 function clearSaveConfirmation(){const notice=$("record-save-confirmation");notice.hidden=true;notice.textContent="";}
 function showSaveConfirmation(m){const notice=$("record-save-confirmation");notice.hidden=false;notice.textContent="✓ Recording saved successfully — "+m.title+" ("+recordingDuration(m)+"). Available in My Recordings.";}
-function requireGettingStarted(){ready=false;enabled(start,false);playback.clear();status.textContent="Complete Getting Started and save an ambient noise test before recording.";$("record-setup-required").hidden=false;window.location.replace("help.html?ambient=required");}
+function requireGettingStarted(){ready=false;enabled(start,false);playback.clear();status.textContent="Complete Getting Started and save both microphone tests before recording.";$("record-setup-required").hidden=false;window.location.replace("help.html?ambient=required");}
 async function checkStorage(){
  if(closed)return;ready=false;enabled(start,false);playback.clear();
  try{
   if(!db)db=await openRecordingStore({onVersionChange:()=>{ready=false;recorder?.dispose();db=null;enabled(start,false);status.textContent="Storage changed. Reload this page.";}});
   if(closed){db.close();db=null;return;}
-  await db.probe();const ambient=await db.getAmbientSample();if(closed)return;if(!hasUsableAmbientSample(ambient)){requireGettingStarted();return;}$("record-setup-required").hidden=true;const lock=await db.captureState();const estimate=await storageEstimate();
+  await db.probe();const tests=await db.getCalibrationTests();if(closed)return;if(!testsReady(tests)){requireGettingStarted();return;}$("record-setup-required").hidden=true;const lock=await db.captureState();const estimate=await storageEstimate();
   if(closed)return;
   $("record-recovery").hidden=!lock;
   if(lock){status.textContent=lock.live?"Another recording may still be active. Check recovery before recording.":"An interrupted recording needs recovery before starting.";return;}

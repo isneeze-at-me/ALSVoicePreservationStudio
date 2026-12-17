@@ -1,4 +1,5 @@
-import {saveLatestAmbient} from "./ambient-sample.js?v=1";
+import {saveLatestAmbient} from "./ambient-sample.js?v=3";
+import {readCalibrationTests,ambientLimitFor,saveLatestVoice} from "./calibration-tests.js?v=1";
 import {boostedPreview} from "./preview-gain.js";
 import {capturePreview} from "./test-playback.js?v=cleanup-2";
 import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus,voiceFailureAdvice} from "./voice-gain.js?v=pause-tolerance";
@@ -58,9 +59,9 @@ function showVoiceFailureAdvice(calibration){
 }
 function preparePreview(job,calibration,result){
  const capture=job.preview;job.preview=null;
- if(!capture){ambientSaving=false;playbackStatus.textContent="Playback is unavailable in this browser.";if(ambient)$("ambient-save-status").textContent="Ambient audio could not be captured in this browser.";return;}
+ if(!capture){ambientSaving=false;playbackStatus.textContent="Playback is unavailable in this browser.";$(ambient?"ambient-save-status":"voice-save-status").textContent="Test audio could not be captured in this browser.";return;}
  previewJob=capture;
- if(ambient&&job.savedAmbientProfile)ambientSaving=true;
+ if((ambient&&job.savedAmbientProfile)||(!ambient&&calibration?.status==="good"))ambientSaving=true;
  playbackStatus.textContent="Preparing playback…";
  const generation=previewGeneration;
  previewTimeout=setTimeout(()=>capture.discard(),5000);
@@ -69,12 +70,13 @@ function preparePreview(job,calibration,result){
   clearTimeout(previewTimeout);previewTimeout=null;
   previewJob=null;
   if(ambient&&blob&&job.savedAmbientProfile){
-   try{const saved=await saveLatestAmbient(blob,job.savedAmbientProfile,job.capturedAt);if(previewGeneration===generation) $("ambient-save-status").textContent=saved?"Latest ambient sample saved for noise reduction.":"A newer ambient sample is already saved.";}catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test before using noise reduction.";}
+   try{const saved=await saveLatestAmbient(blob,job.savedAmbientProfile,job.capturedAt,{result});if(previewGeneration===generation) $("ambient-save-status").textContent=saved?"Latest ambient sample saved for noise reduction.":"A newer ambient sample is already saved.";}catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test before using noise reduction.";}
   }
   if(previewGeneration!==generation)return;
-  ambientSaving=false;
-  if(!blob||document.visibilityState==="hidden"){playbackStatus.textContent="Test audio is unavailable.";if(ambient&&!blob)$("ambient-save-status").textContent="Ambient audio could not be saved.";return;}
+  if(ambient)ambientSaving=false;
+  if(!blob||document.visibilityState==="hidden"){ambientSaving=false;playbackStatus.textContent="Test audio is unavailable.";if(!blob)$(ambient?"ambient-save-status":"voice-save-status").textContent="Test audio could not be saved.";return;}
   const current=()=>previewGeneration===generation&&document.visibilityState!=="hidden";
+  const originalBlob=blob;
   let context=null;
   try{
    if(!ambient&&calibration&&calibration.gainDb!==0){
@@ -103,9 +105,13 @@ function preparePreview(job,calibration,result){
     $("voice-max-boost").hidden=calibration.gainDb<=0;
    }
    if(!current())return;
+   if(!ambient&&calibration?.status==="good"){
+    try{const saved=await saveLatestVoice({audio:originalBlob,deviceId:job.deviceId,sampleRate:job.sampleRate,capturedAt:job.capturedAt,ambientCapturedAt:job.ambientCapturedAt,calibration:{...calibration},result});if(current())$("voice-save-status").textContent=saved?"Latest voice test and calibration saved.":"Voice test could not be matched to the latest ambient test. Repeat both tests."; }catch{if(current())$("voice-save-status").textContent="Voice test could not be saved. Repeat the test.";}
+   }
+   if(!current())return;
    previewUrl=URL.createObjectURL(blob);player.src=previewUrl;playButton.disabled=false;playbackStatus.textContent="";
   }catch{if(current()){clearPreview();playbackStatus.textContent="Unable to prepare test playback.";}}
-  finally{if(context){if(decodingContext===context)decodingContext=null;if(context.state!=="closed")void context.close().catch(()=>{});}}
+  finally{if(previewGeneration===generation)ambientSaving=false;if(context){if(decodingContext===context)decodingContext=null;if(context.state!=="closed")void context.close().catch(()=>{});}}
  });
 }
 playButton.addEventListener("click",()=>{
@@ -173,6 +179,8 @@ function finish(job,message,complete=false){
   active=null;
   const result=complete?(ambient?ambientResult(job.points):voiceResult(job.points)):null;
   const calibration=!ambient&&result?calibrateGain(job.points,job.maxBoost):null;
+  job.capturedAt=Date.now();
+  if(!ambient)$("voice-save-status").textContent=calibration?.status==="good"?"Saving latest voice test…":"No usable voice calibration saved.";
   if(ambient&&result&&!result.uncertain&&job.deviceId){job.savedAmbientProfile=buildProfile(job.spectra,result.start,result.end,job.sampleRate,job.deviceId);job.capturedAt=Date.now();}
   if(ambient)$("ambient-save-status").textContent=job.savedAmbientProfile?"Saving latest ambient sample…":"No usable ambient sample saved.";
   // Stop the encoder before releasing microphone tracks.
@@ -259,7 +267,7 @@ async function start(){
     // Unknown routing or active browser processing makes a transferable profile unreliable.
     job.deviceId=typeof settings.deviceId==="string"&&settings.deviceId&&!['default','communications'].includes(settings.deviceId)&&![settings.echoCancellation,settings.noiseSuppression,settings.autoGainControl].some(v=>v===true)?settings.deviceId:null;
     job.maxBoost=0;
-    if(!ambient)try{job.maxBoost=loadAmbientGain(sessionStorage,job.deviceId,job.sampleRate);}catch{}
+    if(!ambient)try{const tests=await readCalibrationTests();if(active!==job)return;const a=tests.ambient;job.maxBoost=ambientLimitFor(a,job.deviceId,job.sampleRate);job.ambientCapturedAt=a?.profile?.deviceId===job.deviceId&&a?.profile?.sampleRate===job.sampleRate?a.capturedAt:null;}catch{}
     job.source=job.context.createMediaStreamSource(stream);
     job.analyser=job.context.createAnalyser();job.analyser.fftSize=2048;
     job.source.connect(job.analyser);job.samples=new Float32Array(job.analyser.fftSize);
@@ -305,7 +313,7 @@ function leaveTest(message){
 }
 document.addEventListener("click",event=>{
  const link=event.target.closest?.("a[href]");
- if(ambientSaving&&link&&["quality-next","quality-override"].includes(link.id)){event.preventDefault();$("ambient-save-status").textContent="Saving the ambient sample. Select Next after the save confirmation.";return;}
+ if(ambientSaving&&link&&["quality-next","quality-override"].includes(link.id)){event.preventDefault();$(ambient?"ambient-save-status":"voice-save-status").textContent="Saving the test. Select Next after the save confirmation.";return;}
  if(!link||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||link.hasAttribute("download")||(link.target&&link.target!=="_self"))return;
  const destination=new URL(link.href,location.href);
  if(destination.origin!==location.origin||destination.pathname!==location.pathname||destination.search!==location.search)leaveTest("Test stopped.");

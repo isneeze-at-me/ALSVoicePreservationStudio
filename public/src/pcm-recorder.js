@@ -1,9 +1,9 @@
-import {hasUsableAmbientSample} from "./ambient-sample.js?v=2";
+import {testsReady} from "./calibration-tests.js?v=1";
 /** Foreground PCM recording controller. Call start directly from a user gesture.
  * Storage connection is caller-owned. No UI, network, post-processing or export.
  * Callbacks report committed frames, not merely captured audio.
  */
-import {openRecordingStore} from "./recording-storage.js?v=ambient-1";
+import {openRecordingStore} from "./recording-storage.js?v=tests-1";
 import {loadGain} from "./voice-gain.js";
 import {stopStream,SYSTEM_MIC} from "./microphone-selection.js";
 import {pcmMetrics} from "./pcm-format.js";
@@ -97,8 +97,8 @@ export function createPCMRecorder({environment=globalThis,store=null,requireAmbi
    const settings=track.getSettings?.()||{};
    const rate=context.sampleRate;
    const known=typeof settings.deviceId==="string"&&settings.deviceId&&!["default","communications"].includes(settings.deviceId)&&![settings.echoCancellation,settings.noiseSuppression,settings.autoGainControl].some(v=>v===true)?settings.deviceId:null;
-   if(requireAmbient){const ambient=await db.getAmbientSample();if(!current())throw failure("Recording setup cancelled.");if(!hasUsableAmbientSample(ambient)){throw Object.assign(failure("Complete Getting Started before recording."),{code:"ambient-required"});}}
-   let gainDb=0;try{gainDb=loadGain(env.sessionStorage,known,rate);}catch{}
+   let gainDb=0;
+   if(requireAmbient){const tests=await db.getCalibrationTests();if(!current())throw failure("Recording setup cancelled.");if(!testsReady(tests,known,rate)){throw Object.assign(failure("Complete both microphone tests in Getting Started."),{code:"ambient-required"});}gainDb=tests.voice.calibration.gainDb;}else try{gainDb=loadGain(env.sessionStorage,known,rate);}catch{}
    // No gain applied to original PCM. Store calibration for separate derivative.
    const created=await db.begin({title,sampleRate:rate,gainDb,microphoneId:known});
    session=created;committed=created.manifest;

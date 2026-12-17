@@ -1,5 +1,5 @@
 import {validProfile} from "./noise-reduction.js";
-import {openRecordingStore} from "./recording-storage.js?v=ambient-1";
+import {openRecordingStore} from "./recording-storage.js?v=tests-1";
 /** The raw Blob is retained locally; DSP uses the unencoded spectral profile
  * measured during the quietest continuous ten seconds of that same test. */
 export function hasUsableAmbientSample(sample){
@@ -10,7 +10,7 @@ export function matchingAmbientProfile(sample,record){
  if(!hasUsableAmbientSample(sample)||!record?.microphoneId||p.deviceId!==record.microphoneId||p.sampleRate!==record.sampleRate)return null;
  return p;
 }
-export async function saveLatestAmbient(audio,profile,capturedAt,{open=openRecordingStore}={}){
+export async function saveLatestAmbient(audio,profile,capturedAt,{open=openRecordingStore,result}={}){
  if(!validProfile(profile)||!profile.deviceId||!(audio instanceof Blob)||!audio.size)return false;
- const db=await open();try{return await db.saveAmbientSample({audio,profile,capturedAt});}finally{db.close();}
+ const db=await open();try{return await db.saveAmbientSample({audio,profile,capturedAt,...(result?{result}: {})});}finally{db.close();}
 }
