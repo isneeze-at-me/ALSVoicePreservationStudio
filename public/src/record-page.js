@@ -1,3 +1,4 @@
+import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=1";
 import {recordingReadiness} from "./record-readiness.js";
 import {createPCMRecorder} from "./pcm-recorder.js?v=metadata-only";
 import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=metadata-only";
@@ -6,7 +7,7 @@ import {createLastPlayback} from "./last-playback.js?v=2";
 import {playbackTime} from "./playback-meter.js?v=2";
 const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),library=$("record-library");
 const segments=[...$("record-meter").children];
-segments.forEach((el,i)=>{const low=-60+i*2.5,high=low+2.5;el.dataset.zone=high<=-24?"yellow":low>=-6?"red":"green";});
+drawDbMeter(segments,-90);
 const playback=createLastPlayback({audio:$("record-last-audio"),button:$("record-playback"),onError:message=>{if(!closed)status.textContent=message;},onState:showPlaybackState,onProgress:({seconds,peak})=>{if(!closed){saved.textContent=playbackTime(seconds);meter(peak);}}});
 let recorder=null,db=null,closed=false,busy=false,ready=false,previousDisplay=null,calibratedDevice=null;
 function showPlaybackState(playing){
@@ -32,8 +33,8 @@ function state(s,detail=""){
  if(s==="interrupted"){ready=false;enabled(start,false);$("record-recovery").hidden=false;status.textContent=(detail||"Recording interrupted.")+" Saved audio may be recovered from Recover Recordings.";}
 }
 function meter(peak){
- const dbfs=peak>0?Math.max(-60,20*Math.log10(peak)):-60;
- segments.forEach((el,i)=>{const low=-60+i*2.5;el.classList.toggle("lit",dbfs>low);});
+ const dbfs=meterPeakDb(peak);
+ drawDbMeter(segments,dbfs);
  $("record-level-text").textContent=peak===0?"No signal":dbfs> -6?"Too loud":dbfs< -24?"Too quiet":"In range";
 }
 function clearSaveConfirmation(){const notice=$("record-save-confirmation");notice.hidden=true;notice.textContent="";}

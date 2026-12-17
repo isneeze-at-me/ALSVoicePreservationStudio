@@ -1,4 +1,5 @@
-import "./comfort-loader.js?v=1";
+import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=1";
+import "./comfort-loader.js?v=meter-24";
 import {openRecordingStore} from "./recording-storage.js?v=metadata-only";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";
@@ -61,13 +62,13 @@ function updateOptions(){
 }
 
 const original=$("processing-original"),enhanced=$("processing-enhanced"),generate=$("processing-generate"),audio=$("processing-audio"),previewStatus=$("processing-preview-status"),playRow=$("processing-play-row"),meter=[...$("processing-meter").children];
-meter.forEach((e,i)=>{const low=-60+i*2.5;e.dataset.zone=low+2.5<=-24?"yellow":low>=-6?"red":"green";});
+drawDbMeter(meter,-90);
 let renderJob=null,playJob=null,playVersion=0,playTimer=null,activePreview=null,playing=false,started=false,previewUrl=null,originalWav=null,enhancedWav=null,originalLevels=null,enhancedLevels=null;
 function updatePreviewButtons(){original.textContent=activePreview==="original"&&playing?"Stop Playback":"Original Playback";enhanced.textContent=activePreview==="enhanced"&&playing?"Stop Playback":"Enhanced Playback";enhanced.disabled=!enhancedWav;generate.textContent=renderJob?"Cancel Preparation":"Prepare Enhanced Audio";}
 function stopPreview(){playVersion++;playJob?.abort();playJob=null;playing=false;started=false;clearInterval(playTimer);playTimer=null;audio.pause();audio.removeAttribute("src");audio.load();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;activePreview=null;playRow.hidden=true;updatePreviewButtons();}
 function invalidateEnhanced(){renderJob?.abort();renderJob=null;if(activePreview==="enhanced")stopPreview();enhancedWav=enhancedLevels=null;updatePreviewButtons();previewStatus.textContent="Prepare enhanced audio using the current selections.";}
 function clearPreview(){stopPreview();renderJob?.abort();renderJob=null;originalWav=originalLevels=enhancedWav=enhancedLevels=null;previewStatus.textContent="";updatePreviewButtons();}
-function tickPreview(){if(!playing||!activePreview)return;const w=activePreview==="original"?originalWav:enhancedWav,e=activePreview==="original"?originalLevels:enhancedLevels;if(!w)return;const peak=playbackPeak(e,audio.currentTime),level=peak>0?20*Math.log10(peak):-90;meter.forEach((s,i)=>s.classList.toggle("lit",level>-60+i*2.5));$("processing-time").textContent=playbackTime(audio.currentTime)+" / "+playbackTime(w.frames/w.sampleRate);}
+function tickPreview(){if(!playing||!activePreview)return;const w=activePreview==="original"?originalWav:enhancedWav,e=activePreview==="original"?originalLevels:enhancedLevels;if(!w)return;const peak=playbackPeak(e,audio.currentTime),level=meterPeakDb(peak);drawDbMeter(meter,level);$("processing-time").textContent=playbackTime(audio.currentTime)+" / "+playbackTime(w.frames/w.sampleRate);}
 async function playPreview(kind){
  if(!record||!db||!ambientAvailable||results.hidden)return;
  if(activePreview===kind&&playing){stopPreview();return;}

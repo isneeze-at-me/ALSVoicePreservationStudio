@@ -1,4 +1,5 @@
-import {openRecordingStore} from "./recording-storage.js?v=library-1";
+import {drawDbMeter,meterPeakDb,METER_SEGMENTS} from "./db-meter.js?v=1";
+import {openRecordingStore} from "./recording-storage.js?v=metadata-only";
 import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,wavFilename,WAV_MAX_DATA} from "./wav-export.js";
 import {playbackEnvelope,playbackPeak,playbackTime} from "./playback-meter.js?v=2";
@@ -9,8 +10,7 @@ let active=null,playJob=null,playVersion=0,playUrl=null,timer=null,playing=false
 let downloadJob=null,downloadVersion=0,downloadUrl=null,downloadLink=null,formatPanel=null,formatButton=null;
 const button=(label,action)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",action);return b;};
 function meterLevel(card,peak){
- const level=peak>0?Math.max(-60,20*Math.log10(peak)):-60;
- card.meter.forEach((e,i)=>e.classList.toggle("lit",level>-60+i*2.5));
+ drawDbMeter(card.meter,meterPeakDb(peak));
 }
 function tick(){if(active&&playing){active.time.textContent=playbackTime(offset+audio.currentTime)+" / "+recordingDuration(active.m);meterLevel(active,playbackPeak(envelope,audio.currentTime));}}
 function releaseAudio(){clearInterval(timer);timer=null;started=false;audio.pause();audio.removeAttribute("src");audio.load();if(playUrl)URL.revokeObjectURL(playUrl);playUrl=null;envelope=null;}
@@ -23,7 +23,7 @@ function createCardPlayback(m,play){
  const row=document.createElement("div"),meterBox=document.createElement("div"),time=document.createElement("span");
  row.className="library-playback-row";row.hidden=true;
  meterBox.className="record-meter";meterBox.setAttribute("aria-hidden","true");
- const meter=Array.from({length:24},(_,i)=>{const e=document.createElement("span"),low=-60+i*2.5;e.dataset.zone=low+2.5<=-24?"yellow":low>=-6?"red":"green";meterBox.append(e);return e;});
+ const meter=Array.from({length:METER_SEGMENTS},()=>{const e=document.createElement("span");meterBox.append(e);return e;});drawDbMeter(meter,-90);
  time.className="library-playback-time";time.setAttribute("aria-label","Elapsed playback time / total recording duration");time.textContent="00:00 / "+recordingDuration(m);row.append(meterBox,time);
  return {m,play,row,meter,time};
 }

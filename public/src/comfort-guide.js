@@ -1,3 +1,4 @@
+import {drawDbMeter} from "./db-meter.js?v=1";
 import {saveLatestAmbient} from "./ambient-sample.js?v=mic-repair-1";
 import {readCalibrationTests,ambientLimitFor,saveLatestVoice} from "./calibration-tests.js?v=mic-repair-1";
 import {boostedPreview} from "./preview-gain.js?v=mic-repair-1";
@@ -13,14 +14,7 @@ const embedded=$("processing-ambient-test");
 const durationSeconds=ambient?AMBIENT_SECONDS:VOICE_SECONDS;
 const doneButton=$("quality-done");
 const segments=Array.from($(ambient?"ambient-segments":"voice-segments").children);
-function segmentedMeter(level){
- const classify=ambient?ambientZone:voiceZone;
- segments.forEach((el,i)=>{
-   const lower=-60+i*5,upper=lower+5;
-   el.dataset.zone=classify(Math.min(upper-.001,Math.max(lower,level)));
-   el.classList.toggle("lit",level>lower);
- });
-}
+function segmentedMeter(level){drawDbMeter(segments,level,ambient?"ambient":"voice");}
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
 let restartRequired=false,ambientSaving=false;
 let active=null, previewJob=null, previewUrl=null, previewTimeout=null, previewGeneration=0, decodingContext=null;
