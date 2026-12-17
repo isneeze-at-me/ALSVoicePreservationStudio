@@ -489,3 +489,11 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 #ambient-segments.ambient-segments,#voice-segments.ambient-segments { gap:clamp(1px,.25vw,4px); }
 #ambient-segments > span,#voice-segments > span { max-width:none;max-height:none; }
 @media(forced-colors:active){.record-meter .lit[data-zone]{background:Highlight;}}
+
+/* Keep the ambient verdict and explicit override in the same result header. */
+.ambient-result-heading { display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; }
+.ambient-result-heading #quality-result-title { flex:1; margin:0; }
+.ambient-result-heading #quality-override { flex:0 0 auto; width:auto; min-height:64px; padding:.65rem 1.25rem; }
+.ambient-result-heading:focus-within { outline:3px solid var(--focus); outline-offset:4px; }
+.ambient-result-heading #quality-result-title:focus { outline:none; }
+.quality-verdict[data-result="override"] { color:var(--ink); }
