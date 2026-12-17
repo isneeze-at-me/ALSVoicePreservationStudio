@@ -20,7 +20,8 @@ let restartRequired=false,ambientSaving=false,ambientSaved=false;
 let active=null, previewJob=null, previewUrl=null, previewTimeout=null, previewGeneration=0, decodingContext=null;
 const playButton=$("quality-play"), player=$("quality-audio"), playbackStatus=$("playback-status");
 function clearPreview(){
- if(embedded){$("quality-next").disabled=true;$("quality-override").disabled=true;}
+ if(embedded)$("quality-next").disabled=true;
+ if(ambient){$("quality-override").disabled=true;$("quality-override").hidden=true;}
  previewGeneration++;ambientSaving=false;ambientSaved=false;
  if(decodingContext){void decodingContext.close().catch(()=>{});decodingContext=null;}
  clearTimeout(previewTimeout);previewTimeout=null;
@@ -73,7 +74,7 @@ function preparePreview(job,calibration,result){
   clearTimeout(previewTimeout);previewTimeout=null;
   previewJob=null;
   if(ambient&&blob&&job.savedAmbientProfile){
-   try{const saved=await saveLatestAmbient(blob,job.savedAmbientProfile,job.capturedAt,{result,confirmedRecordingId:job.confirmedRecordingId});if(previewGeneration===generation){void refreshAmbientSkip();$("ambient-save-status").textContent=saved?"":"A newer ambient sample is already saved.";ambientSaved=saved;if(embedded&&saved){$("quality-next").disabled=false;$("quality-override").disabled=false;}}}catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test before using noise reduction.";}
+   try{const saved=await saveLatestAmbient(blob,job.savedAmbientProfile,job.capturedAt,{result,confirmedRecordingId:job.confirmedRecordingId});if(previewGeneration===generation){void refreshAmbientSkip();$("ambient-save-status").textContent=saved?"":"A newer ambient sample is already saved.";ambientSaved=saved;if(saved){if(embedded)$("quality-next").disabled=false;$("quality-override").disabled=false;}}}catch{if(previewGeneration===generation)$("ambient-save-status").textContent="Ambient sample could not be saved. Repeat the test before using noise reduction.";}
   }
   if(previewGeneration!==generation)return;
   if(ambient)ambientSaving=false;
@@ -209,7 +210,7 @@ function finish(job,message,complete=false){
     $("quality-verdict").textContent=result.pass?"Pass":"Fail";
     $("quality-verdict").dataset.result=result.pass?"pass":"fail";
     $("quality-next").hidden=!result.pass;
-    $("quality-override").hidden=result.pass;
+    $("quality-override").hidden=result.pass||result.uncertain||!job.savedAmbientProfile;
     repeat.classList.toggle("primary",!result.pass);
   }else{
     voiceGraph(result,calibration);
@@ -325,9 +326,21 @@ window.addEventListener("pagehide",()=>leaveTest("Test stopped."));
 window.addEventListener("pageshow",event=>{if(event.persisted)leaveTest("Test stopped.");});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")leaveTest("Test paused when you left the page. Try again.");});
 
+// Override accepts a saved noisy sample, never a missing or uncertain sample.
+if(ambient)$("quality-override").addEventListener("click",()=>{
+ if(ambientSaving||!ambientSaved||$("quality-override").disabled||$("quality-override").hidden)return;
+ $("quality-verdict").textContent="Override";
+ $("quality-verdict").dataset.result="override";
+ $("quality-override").hidden=true;
+ $("ambient-failure-card").hidden=true;
+ $("quality-next").hidden=false;
+ repeat.classList.remove("primary");
+ status.textContent="Override accepted. Continue when ready.";
+ $("quality-next").focus();
+});
 // The embedded test uses the same capture, permission, graph and save flow as the guide.
 // Continue only after IndexedDB has committed the sample. Stop temporary playback.
-if(embedded){for(const id of ["quality-next","quality-override"]){$(id).addEventListener("click",()=>{if(ambientSaving||!ambientSaved||$(id).disabled)return;clearPreview();embedded.dispatchEvent(new Event("ambient-test-complete"));});}embedded.addEventListener("ambient-test-reset",()=>{leaveTest("Test stopped.");$("quality-result").hidden=true;$("quality-active").hidden=true;$("quality-instructions").hidden=false;status.classList.remove("sr-only");status.textContent="Ready to begin.";});}
+if(embedded){for(const id of ["quality-next"]){$(id).addEventListener("click",()=>{if(ambientSaving||!ambientSaved||$(id).disabled)return;clearPreview();embedded.dispatchEvent(new Event("ambient-test-complete"));});}embedded.addEventListener("ambient-test-reset",()=>{leaveTest("Test stopped.");$("quality-result").hidden=true;$("quality-active").hidden=true;$("quality-instructions").hidden=false;status.classList.remove("sr-only");status.textContent="Ready to begin.";});}
 
 // Never expose the skip link until a real, usable ambient sample is found in local storage.
 const ambientSkip=$("ambient-skip");
