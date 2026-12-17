@@ -219,6 +219,7 @@ function finish(job,message,complete=false){
     clearPreview();
     $("quality-instructions").hidden=false;startButton.textContent=embedded?.dataset.legacyRecordingId?"Record using the same microphone":"Record";
     status.textContent=message||"Not enough measurements. Please repeat the test.";
+    if(ambient)void refreshAmbientSkip();else void refreshVoiceSkip();
     if(document.visibilityState!=="hidden"&&(focused===stopButton||focused===doneButton||focused===document.body))startButton.focus();
     return;
   }
@@ -261,6 +262,8 @@ async function start(){
   try{clearGain(sessionStorage);}catch{}
   const job={frames:[],points:[],spectra:[],stream:null,context:null,confirmedRecordingId:ambient&&embedded?embedded.dataset.legacyRecordingId||undefined:undefined};
   active=job;
+  if(ambient&&$("ambient-skip")){skipCheckVersion++;$("ambient-skip").hidden=true;}
+  if(!ambient&&$("voice-skip")){voiceSkipVersion++;$("voice-skip").hidden=true;}
   $("quality-result").hidden=true;$("quality-instructions").hidden=true;$("quality-active").hidden=false;
   $("quality-countdown").textContent="Waiting for microphone";$("quality-meter").value=-60;segmentedMeter(-60);
   $("quality-live").textContent="Waiting for microphone access.";status.textContent="Allow microphone access if asked. Cancel at any time.";
@@ -286,6 +289,7 @@ async function start(){
     const settings=track.getSettings?.()||{};
     // Unknown routing or active browser processing makes a transferable profile unreliable.
     job.deviceId=typeof settings.deviceId==="string"&&settings.deviceId&&!['default','communications'].includes(settings.deviceId)&&![settings.echoCancellation,settings.noiseSuppression,settings.autoGainControl].some(v=>v===true)?settings.deviceId:null;
+    if(ambient&&!embedded&&job.deviceId){try{sessionStorage.setItem("alsvoice-selected-mic-v1",job.deviceId);}catch{}}
     job.maxBoost=0;
     if(!ambient)try{const tests=await readCalibrationTests();if(active!==job)return;const a=tests.ambient;job.maxBoost=ambientLimitFor(a,job.deviceId,job.sampleRate);job.ambientCapturedAt=a?.profile?.deviceId===job.deviceId&&a?.profile?.sampleRate===job.sampleRate?a.capturedAt:null;}catch{}
     job.source=job.context.createMediaStreamSource(stream);
@@ -377,10 +381,23 @@ async function refreshAmbientSkip(){
  if(!ambientSkip)return;
  const v=++skipCheckVersion;
  ambientSkip.hidden=true;
- try{const tests=await readCalibrationTests();if(v===skipCheckVersion)ambientSkip.hidden=!hasUsableAmbientSample(tests.ambient);}catch{/* Missing or inaccessible storage: remain hidden. */}
+ try{const tests=await readCalibrationTests();const sample=tests.ambient;
+  const id=selectedId();
+  // Older saved passing tests predate the explicit override flag. Default input
+  // aliases must be resolved to the physical microphone rather than compared literally.
+  let matches=Boolean(id&&id===sample?.profile?.deviceId);
+  if(!matches&&hasUsableAmbientSample(sample)&&(!id||["default","communications","alsvoice:system-input"].includes(id))){
+   try{
+    const inputs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="audioinput");
+    const alias=inputs.find(d=>d.deviceId===(id==="communications"?"communications":"default"))||inputs[0];
+    const physical=inputs.find(d=>d.deviceId===sample.profile.deviceId);
+    matches=Boolean(alias&&physical&&(alias.deviceId===physical.deviceId||(alias.groupId&&alias.groupId===physical.groupId)));
+   }catch{}
+  }
+  if(v===skipCheckVersion)ambientSkip.hidden=Boolean(active)||ambientSaving||!$("quality-result").hidden||!hasUsableAmbientSample(sample)||!matches||!(sample.result?.pass===true||sample.result?.overridden===true)||Boolean(sample.result?.uncertain);}catch{/* Missing or inaccessible storage: remain hidden. */}
 }
 if(ambientSkip){
- ambientSkip.querySelector("a").addEventListener("click",async event=>{
+ ambientSkip.addEventListener("click",async event=>{
   event.preventDefault();
   await refreshAmbientSkip();
   if(!ambientSkip.hidden&&!active&&!ambientSaving){leaveTest("Test stopped.");location.assign("guide-step-4-level.html");}
@@ -400,11 +417,11 @@ async function refreshVoiceSkip(){
  try{
   const tests=await readCalibrationTests();
   const selected=selectedId();
-  if(v===voiceSkipVersion)voiceSkip.hidden=restartRequired||!testsReady(tests)||Boolean(selected&&!["default","communications","alsvoice:system-input"].includes(selected)&&selected!==tests.voice.deviceId);
+  if(v===voiceSkipVersion)voiceSkip.hidden=restartRequired||Boolean(active)||ambientSaving||!$("quality-result").hidden||!testsReady(tests)||Boolean(selected&&!["default","communications","alsvoice:system-input"].includes(selected)&&selected!==tests.voice.deviceId);
  }catch{/* No valid calibration: keep the link hidden. */}
 }
 if(voiceSkip){
- voiceSkip.querySelector("a").addEventListener("click",async event=>{
+ voiceSkip.addEventListener("click",async event=>{
   event.preventDefault();
   await refreshVoiceSkip();
   if(!voiceSkip.hidden&&!active&&!ambientSaving){leaveTest("Test stopped.");location.assign("guide-step-5.html");}
@@ -437,4 +454,4 @@ async function restoreAmbientResult(){
   status.textContent=$("quality-verdict").textContent;status.classList.add("sr-only");
  }catch{/* Keep the record button available if saved data cannot be restored. */}
 }
-void restoreAmbientResult();
+// Show the normal instructions and bottom Next button on return, rather than opening old results automatically.
