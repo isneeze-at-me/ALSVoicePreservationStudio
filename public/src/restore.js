@@ -19,7 +19,7 @@ function ambientHistory(a,audio){
  ensure(object(a)&&Number.isFinite(a.capturedAt)&&validProfile(a.profile)&&device(a.profile.deviceId)&&typeof a.audioType==="string"&&a.audioType.length<=128&&!/[^\x20-\x7e]/.test(a.audioType),"Invalid ambient calibration.");
  ensure(a.confirmedRecordingId===undefined||idPattern.test(a.confirmedRecordingId),"Invalid calibration recording ID.");
  const r=a.result;let result;
- if(r!==undefined){ensure(object(r)&&typeof r.pass==="boolean"&&typeof r.uncertain==="boolean","Invalid ambient result.");result={...metricFields(r,["start","end","max","energy"]),levels:levels(r.levels,40),pass:r.pass,uncertain:r.uncertain};}
+ if(r!==undefined){ensure(object(r)&&typeof r.pass==="boolean"&&typeof r.uncertain==="boolean"&&(r.overridden===undefined||typeof r.overridden==="boolean"),"Invalid ambient result.");result={...metricFields(r,["start","end","max","energy"]),levels:levels(r.levels,40),pass:r.pass,uncertain:r.uncertain,...(r.overridden===undefined?{}:{overridden:r.overridden})};}
  // Whitelist only fields understood by the Studio. Restored tests are historical.
  const profile={version:1,sampleRate:a.profile.sampleRate,deviceId:a.profile.deviceId,power:a.profile.power.slice()};
  return {capturedAt:a.capturedAt,profile,result,confirmedRecordingId:a.confirmedRecordingId,audio:audio.slice(0,audio.size,a.audioType)};

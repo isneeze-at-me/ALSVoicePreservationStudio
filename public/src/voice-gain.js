@@ -2,6 +2,7 @@
  * Avoid amplifying pauses, do not conceal raw clipping. Gain is a proposed
  * fixed multiplier for the future recorder, not a change to OS settings.
  */
+import {AMBIENT_LIMIT} from "./audio-quality.js?v=ambient-green-39";
 export const MAX_BOOST=18, MAX_CUT=-24, TARGET=-12, PEAK_CEILING=-6;
 export const MIN_FRAMES=40;
 // Judge one-second peaks shown in the graph. Allow up to 10% quiet active
@@ -57,16 +58,16 @@ export function applyGain(samples,gainDb){
 // Use the maximum measured RMS, not the mean. Round down to a tenth of a dB.
 const AMBIENT_KEY="alsvoice-ambient-gain-limit-v1";
 export function ambientGainLimit(result){
- if(!result||result.uncertain||!result.pass||!Number.isFinite(result.max)||result.max<=-85||result.max>-35)return 0;
- return Math.min(MAX_BOOST,Math.max(0,Math.floor((-35-result.max)*10)/10));
+ if(!result||result.uncertain||!result.pass||!Number.isFinite(result.max)||result.max<=-85||result.max>AMBIENT_LIMIT)return 0;
+ return Math.min(MAX_BOOST,Math.max(0,Math.floor((AMBIENT_LIMIT-result.max)*10)/10));
 }
 export function clearAmbientGain(storage){try{storage.removeItem(AMBIENT_KEY);return true;}catch{return false;}}
 export function saveAmbientGain(storage,deviceId,sampleRate,result){
  if(!deviceId||!Number.isFinite(sampleRate)||!result||result.uncertain||!result.pass)return false;
- try{storage.setItem(AMBIENT_KEY,JSON.stringify({deviceId,sampleRate,maxBoost:ambientGainLimit(result)}));return true;}catch{return false;}
+ try{storage.setItem(AMBIENT_KEY,JSON.stringify({deviceId,sampleRate,maxBoost:ambientGainLimit(result),ambientLimit:AMBIENT_LIMIT}));return true;}catch{return false;}
 }
 export function loadAmbientGain(storage,deviceId,sampleRate){
- try{const p=JSON.parse(storage.getItem(AMBIENT_KEY)||"null");return deviceId&&p?.deviceId===deviceId&&p.sampleRate===sampleRate&&Number.isFinite(p.maxBoost)&&p.maxBoost>=0&&p.maxBoost<=MAX_BOOST?p.maxBoost:0;}catch{return 0;}
+ try{const p=JSON.parse(storage.getItem(AMBIENT_KEY)||"null");return deviceId&&p?.deviceId===deviceId&&p.sampleRate===sampleRate&&p.ambientLimit===AMBIENT_LIMIT&&Number.isFinite(p.maxBoost)&&p.maxBoost>=0&&p.maxBoost<=MAX_BOOST?p.maxBoost:0;}catch{return 0;}
 }
 export function adjustedVoiceLevels(levels,calibration){
  return levels.map(v=>v===null?null:Math.max(-90,Math.min(0,v+(calibration?.gainDb||0))));
@@ -84,3 +85,4 @@ export function voiceFailureAdvice(status){
  default:return "";
  }
 }
+

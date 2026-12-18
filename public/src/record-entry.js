@@ -1,5 +1,5 @@
 import {openRecordingStore} from "./recording-storage.js?v=metadata-only";
-import {recordingReadiness,microphonePermission} from "./record-readiness.js";
+import {recordingReadiness,microphonePermission} from "./record-readiness.js?v=storage-validation-1";
 const link=document.getElementById("home-record"),status=document.getElementById("home-record-status");
 let generation=0,permission=null;
 function disable(message){link.removeAttribute("href");link.setAttribute("aria-disabled","true");status.textContent=message;}
@@ -19,3 +19,4 @@ window.addEventListener("pageshow",()=>void refresh());
 window.addEventListener("focus",()=>void refresh());
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void refresh();});
 void refresh();
+

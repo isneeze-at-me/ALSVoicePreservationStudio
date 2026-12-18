@@ -5,11 +5,11 @@ test("raw near clipping never concealed",()=>{assert.equal(calibrateGain(points(
 test("insufficient and very quiet signals",()=>{assert.equal(calibrateGain(points(-30,5)).status,"uncertain");assert.equal(calibrateGain(points(-50)).status,"quiet");});
 test("preserve headroom across peak outliers",()=>{const p=points(-35);p[0].peak=-5;assert.equal(calibrateGain(p).status,"quiet");assert.ok(calibrateGain(p).gainDb<=-1);});
 test("apply fixed gain without mutating or clipping original",()=>{const a=Float32Array.of(.1,.2);const b=applyGain(a,6);assert.ok(b[0]>.19);assert.equal(a[0],Math.fround(.1));assert.deepEqual(applyGain(a,18),a);});
-test("session gain scoped to mic and rate",()=>{const m=new Map(),s={setItem:(k,v)=>m.set(k,v),getItem:k=>m.get(k),removeItem:k=>m.delete(k)};assert.ok(saveAmbientGain(s,"mic",48000,{max:-55,pass:true,uncertain:false}));assert.ok(saveGain(s,"mic",48000,calibrateGain(points(-30),18)));assert.equal(loadGain(s,"mic",48000),18);assert.equal(loadGain(s,"other",48000),0);clearGain(s);assert.equal(loadGain(s,"mic",48000),0);});
+test("session gain scoped to mic and rate",()=>{const m=new Map(),s={setItem:(k,v)=>m.set(k,v),getItem:k=>m.get(k),removeItem:k=>m.delete(k)};assert.ok(saveAmbientGain(s,"mic",48000,{max:-56,pass:true,uncertain:false}));assert.ok(saveGain(s,"mic",48000,calibrateGain(points(-30),18)));assert.equal(loadGain(s,"mic",48000),18);assert.equal(loadGain(s,"other",48000),0);clearGain(s);assert.equal(loadGain(s,"mic",48000),0);});
 
-test("ambient cap protects measured maximum noise",()=>{for(const [max,expected] of [[-50,15],[-42,7],[-35,0],[-60,18]])assert.equal(ambientGainLimit({max,pass:true,uncertain:false}),expected);assert.equal(ambientGainLimit({max:-90,pass:true,uncertain:true}),0);assert.equal(ambientGainLimit({max:-30,pass:false}),0);});
+test("ambient cap protects measured maximum noise",()=>{for(const [max,expected] of [[-50,12],[-42,4],[-38,0],[-35,0],[-60,18]])assert.equal(ambientGainLimit({max,pass:true,uncertain:false}),expected);assert.equal(ambientGainLimit({max:-90,pass:true,uncertain:true}),0);assert.equal(ambientGainLimit({max:-30,pass:false}),0);});
 test("voice calibration honors ambient cap and refuses unmeasured boost",()=>{assert.equal(calibrateGain(points(-30)).gainDb,0);assert.equal(calibrateGain(points(-30),5).status,"quiet");assert.equal(calibrateGain(points(-30),7).gainDb,7);assert.equal(calibrateGain(points(-30),7).status,"good");assert.equal(calibrateGain(points(-3),0).gainDb,-9);assert.deepEqual(adjustedVoiceLevels([-30,null,-38],{gainDb:7}),[-23,null,-31]);});
-test("ambient limit scoped to mic and rate and invalidated",()=>{const m=new Map(),s={setItem:(k,v)=>m.set(k,v),getItem:k=>m.get(k),removeItem:k=>m.delete(k)};assert.ok(saveAmbientGain(s,"mic",48000,{max:-42,pass:true}));assert.equal(loadAmbientGain(s,"mic",48000),7);assert.equal(loadAmbientGain(s,"mic",44100),0);assert.equal(loadAmbientGain(s,"other",48000),0);assert.ok(!saveGain(s,"mic",48000,calibrateGain(points(-30),18)));clearAmbientGain(s);assert.equal(loadAmbientGain(s,"mic",48000),0);});
+test("ambient limit scoped to mic and rate and invalidated",()=>{const m=new Map(),s={setItem:(k,v)=>m.set(k,v),getItem:k=>m.get(k),removeItem:k=>m.delete(k)};assert.ok(saveAmbientGain(s,"mic",48000,{max:-42,pass:true}));assert.equal(loadAmbientGain(s,"mic",48000),4);assert.equal(loadAmbientGain(s,"mic",44100),0);assert.equal(loadAmbientGain(s,"other",48000),0);assert.ok(!saveGain(s,"mic",48000,calibrateGain(points(-30),18)));clearAmbientGain(s);assert.equal(loadAmbientGain(s,"mic",48000),0);});
 
 test("display volume percentage relative to original amplitude",()=>{assert.equal(boostPercent(0),100);assert.equal(boostPercent(-6),50);assert.equal(boostPercent(6.020599913279624),200);assert.equal(boostPercent(3),141);});
 
@@ -41,3 +41,6 @@ test("allow exactly four of forty quiet seconds, not five",()=>{
 test("pause tolerance never overrides clipping",()=>{
  const p=points(-20,800);p[5].peak=-.5;assert.equal(calibrateGain(p,7).status,"overload");
 });
+
+
+test("legacy ambient gain limit cannot authorize excessive boost",()=>{const s={getItem:()=>JSON.stringify({deviceId:"mic",sampleRate:48000,maxBoost:15})};assert.equal(loadAmbientGain(s,"mic",48000),0);});

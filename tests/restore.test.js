@@ -13,3 +13,13 @@ test("corrupt archive and duplicate volume rejected",async()=>{const zip=await f
 test("payload tampering with valid CRC fails SHA verification",async()=>{const zip=await fixture(),entries=await readStudioZip(zip);entries.set("README.txt",new Blob(["tampered"]));await assert.rejects(inspectBackup([await zipStore([...entries].map(([path,blob])=>({path,blob})))]));});
 test("existing ID skipped; staged write failure cancels",async()=>{const plan=await inspectBackup([await fixture()]);const db={beginRestore:async()=>({owner:"x",ids:[],skipped:[id]}),appendRestore:async()=>assert.fail("Existing audio must not change"),finishRestore:async()=>({imported:0})};assert.deepEqual((await restoreBackup(db,plan)).skipped,[id]);let cancelled=false;db.beginRestore=async()=>({owner:"x",ids:[id],skipped:[]});db.appendRestore=async()=>{throw Error("quota");};db.cancelRestore=async()=>{cancelled=true;};await assert.rejects(restoreBackup(db,plan),/quota/);assert.ok(cancelled);});
 test("missing backup part rejected",async()=>{const zip=await fixture(),entries=await readStudioZip(zip);const m=JSON.parse(await entries.get("manifest.json").text());m.volumes=2;entries.set("manifest.json",new Blob([JSON.stringify(m)]));await assert.rejects(inspectBackup([await zipStore([...entries].map(([path,blob])=>({path,blob})))]),/missing/);});
+
+
+test("accepted ambient override and calibration survive verified ZIP inspection",async()=>{
+ const audio=new Blob(["ambient"],{type:"audio/webm"}),ambient={audio,capturedAt:100,profile:{version:1,deviceId:"mic",sampleRate:48000,power:Array(1025).fill(1)},result:{pass:false,uncertain:false,overridden:true,max:-35}},voice={capturedAt:200,ambientCapturedAt:100,deviceId:"mic",sampleRate:48000,calibration:{status:"good",gainDb:0},result:{levels:[-15]}};
+ const db={captureState:async()=>null,list:async()=>[m],get:async()=>m,readChunk:async()=>({recordingId:id,sequence:0,frames:2,pcm}),getCalibrationTests:async()=>({ambient,voice})};
+ const plan=await inspectBackup([await buildBackupVolume(db,await planBackup(db),0)]);
+ assert.equal(plan.calibration.ambient.result.overridden,true);
+ assert.equal(await plan.calibration.ambient.audio.text(),"ambient");
+ assert.equal(plan.calibration.voice.calibration.gainDb,0);
+});

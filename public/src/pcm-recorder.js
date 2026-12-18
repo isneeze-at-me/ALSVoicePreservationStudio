@@ -1,11 +1,11 @@
-import {testsReady} from "./calibration-tests.js?v=2";
+import {testsReady} from "./calibration-tests.js?v=storage-validation-1";
 /** Foreground PCM recording controller. Call start directly from a user gesture.
  * Storage connection is caller-owned. No UI, network, post-processing or export.
  * Callbacks report committed frames, not merely captured audio.
  */
 import {openRecordingStore,storageEstimate} from "./recording-storage.js?v=recovery-3";
 import {storageRisk} from "./storage-protection.js?v=1";
-import {loadGain} from "./voice-gain.js";
+import {loadGain} from "./voice-gain.js?v=storage-validation-1";
 import {stopStream,SYSTEM_MIC} from "./microphone-selection.js";
 import {pcmMetrics} from "./pcm-format.js";
 const waitLimit=10000;

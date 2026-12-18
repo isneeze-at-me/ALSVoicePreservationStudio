@@ -43,7 +43,7 @@ export function advice(noise,voice) {
  * fifteen-second capture. Minimize the maximum observed short-window RMS,
  * then the mean linear energy of the observations. Never splice quiet seconds.
  * Use half-open intervals [start,end); evaluate at observed sample boundaries.
- * -35 dBFS is an advisory digital threshold, not calibrated room SPL.
+ * -38 dBFS is an advisory digital threshold, not calibrated room SPL.
  */
 export const AMBIENT_LIMIT=-38;
 export const TEST_SECONDS=10;
@@ -101,8 +101,9 @@ export function voiceResult(points){
  return {levels,peak,typical,clipped,verdict};
 }
 
-// Visual zones are independent of the inclusive -35 dBFS passing criterion.
+// Visual zones are independent of the inclusive -38 dBFS passing criterion.
 export function ambientZone(level){return level<-39?"green":level<-30?"yellow":"red";}
 
 // Voice meter uses the existing advisory peak target; clipping is a separate warning.
 export function voiceZone(level){return level<VOICE_LOW?"yellow":level<=VOICE_HIGH?"green":"red";}
+
