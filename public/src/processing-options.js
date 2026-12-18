@@ -6,7 +6,6 @@ export const OPTIONS=[
  {key:"edgeTrim",label:"Trim Beginning and Ending Silence",description:"Keep up to one second of silence at each end without changing pauses within speech."},
  {key:"normalize",label:"Adjust Volume",description:"Bring the recording to a consistent listening level."},
  {key:"noise",label:"Gentle Noise Reduction",description:"Reduce steady background sound while preserving the voice."},
- {key:"silence",label:"Shorten Long Silences",description:"Shorten extended gaps while retaining natural pauses."},
  {key:"compression",label:"Even Out Volume",description:"Reduce large volume differences without flattening natural expression."}
 ];
 export function recommendProcessing(a){
@@ -21,9 +20,7 @@ export function recommendProcessing(a){
  // Quiet audio is not a reliable noise detector for weak speech. Do not
  // recommend removal without a verified noise-only sample.
  const noise=off("Listen for steady background noise; analysis alone cannot reliably separate it from quiet speech.");
- // Digital-zero gaps are strong evidence of silence, not merely low speech.
- const silence=(a.longestInternalDigitalSilence??a.longestDigitalSilence)>=5?on("An extended digital-silence gap was detected."):off("Preserve natural pauses and quiet speech.");
  // Keep compression opt-in: level spread can reflect natural emphasis.
  const compression=off(a.activePeakSpread>=18?"Large level differences detected. Compare by ear before enabling.":"Preserve natural vocal dynamics.");
- return {edgeTrim,normalize,noise,silence,compression};
+ return {edgeTrim,normalize,noise,compression};
 }

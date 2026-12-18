@@ -1,7 +1,6 @@
-import test from "node:test";import assert from "node:assert/strict";import {compressMono,shortenSilence,normalizeMono,renderEnhanced,profileFromSelection,refineNoiseProfile} from "../public/src/processing-engine.js";
+import test from "node:test";import assert from "node:assert/strict";import {compressMono,normalizeMono,renderEnhanced,profileFromSelection,refineNoiseProfile} from "../public/src/processing-engine.js";
 const rate=8000;
 test("compressor attenuates sustained loud audio without modifying source",()=>{const s=new Float32Array(rate).fill(.8),o=compressMono(s,rate);assert.ok(o[rate-1]<.5);assert.ok(o[rate-1]>.39);assert.ok(Math.abs(s[rate-1]-.8)<1e-6);assert.ok(Math.abs(compressMono(new Float32Array(rate).fill(.02),rate)[rate-1]-.02)<1e-6);});
-test("only exact long zero gaps shortened; low-level audio preserved",()=>{const s=new Float32Array(rate*7).fill(.0001);s.fill(0,rate,rate*6);const x=shortenSilence(s,rate);assert.equal(x.removed,rate*3);assert.equal(x.samples.length,rate*4);assert.equal(x.samples[0],s[0]);assert.equal(s.length,rate*7);});
 test("normalization provides bounded gain without clipping",()=>{const s=new Float32Array(rate).fill(.02),x=normalizeMono(s,rate);assert.ok(x.gainDb>0&&x.gainDb<=18);assert.ok(x.samples[0]>s[0]);assert.ok(normalizeMono(new Float32Array(rate).fill(1),rate).gainDb<0);});
 test("noise profile must come from explicit valid interval",()=>{const s=Float32Array.from({length:rate},(_,i)=>.01*Math.sin(i*.1));assert.throws(()=>profileFromSelection(s,rate,0,.1));assert.throws(()=>profileFromSelection(new Float32Array(rate),rate,0,1));assert.equal(profileFromSelection(s,rate,0,1).sampleRate,rate);});
 test("real spectral processing reduces steady tone with selected profile",async()=>{const s=Float32Array.from({length:rate},(_,i)=>.03*Math.sin(i*.1)),before=s.slice();const w=await renderEnhanced(s,rate,{noise:true},{noiseStart:0,noiseEnd:1});const v=new DataView(await w.blob.arrayBuffer());let beforeE=0,afterE=0;for(let i=1000;i<7000;i++){beforeE+=s[i]**2;afterE+=(v.getInt16(44+i*2,true)/32768)**2;}assert.ok(afterE<beforeE*.9);assert.deepEqual(s,before);assert.equal(w.frames,s.length);});
@@ -51,10 +50,10 @@ test("quiet speech near the noise floor is preserved if boundaries are uncertain
  assert.equal(w.frames,s.length);
 });
 
-test("edge trimming off restores original edges even with internal silence shortening enabled",async()=>{
+test("legacy silence option is ignored, preserving internal and edge pauses",async()=>{
  const s=new Float32Array(rate*16);s.fill(.15,rate*6,rate*7);s.fill(.15,rate*12,rate*13);
  const off=await renderEnhanced(s,rate,{edgeTrim:false}),on=await renderEnhanced(s,rate,{edgeTrim:true}),offAgain=await renderEnhanced(s,rate,{edgeTrim:false,silence:true});
- assert.equal(off.frames,s.length);assert.ok(on.frames<s.length);assert.equal(offAgain.frames,s.length-rate*3);
+ assert.equal(off.frames,s.length);assert.ok(on.frames<s.length);assert.equal(offAgain.frames,s.length);assert.equal(on.frames,Math.round(rate*8.7));
  const v=new DataView(await offAgain.blob.arrayBuffer());assert.equal(v.getInt16(44+rate*6*2,true),4915);
 });
 test("ambient distribution avoids mistaking quiet opening speech for silence after a loud calibration transient",async()=>{

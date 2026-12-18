@@ -18,7 +18,7 @@ test("local encoder produces real complete mono MPEG-1 Layer III at 192 kbps",as
  }
 });
 test("processing status only reflects a ready current 192 kbps file; all deselections persist",()=>{
- assert.deepEqual(processingChoices({noise:false,compression:true}),{edgeTrim:false,normalize:false,noise:false,silence:false,compression:true});
+ assert.deepEqual(processingChoices({noise:false,silence:true,compression:true}),{edgeTrim:false,normalize:false,noise:false,compression:true});
  for(const state of ["pending","failed"])assert.equal(recordingStatus({}, {processing:{state,bitrate:192,bytes:100}}).processed,false);
  assert.equal(recordingStatus({}, {processing:{state:"ready",bitrate:192,bytes:100}}).processed,true);
 });
@@ -57,6 +57,14 @@ test("opening a processed recording reads its existing MP3 without inspecting, e
  assert.match(sandbox.renderStatus.textContent,/Repeat Ambient Test/);
  sandbox.ambientAvailable=true;events.length=0;
  assert.equal(await sandbox.restoreProcessedOnLoad(1,{refreshNoise:false}),true);
+ assert.deepEqual(events, [["reuse",artifact.inspection,true],["playback"]]);
+ // Even with no ambient sample, an old shortened MP3 can restore pauses
+ // when noise reduction is off. Current unshortened derivatives stay cached.
+ artifact.inspection.noiseReductionVersion=4;artifact.choices.noise=false;artifact.choices.silence=true;events.length=0;sandbox.ambientAvailable=false;
+ assert.equal(await sandbox.restoreProcessedOnLoad(1),true);
+ assert.deepEqual(events, [["reuse",artifact.inspection,true],["playback"],["upgrade"]]);
+ delete artifact.choices.silence;sandbox.ambientAvailable=true;events.length=0;
+ assert.equal(await sandbox.restoreProcessedOnLoad(1),true);
  assert.deepEqual(events, [["reuse",artifact.inspection,true],["playback"]]);
  // Legacy artifacts without corrected crop settings must regenerate once.
  artifact.inspection.edgeTrim.version=4;artifact.choices.edgeTrim=false;events.length=0;

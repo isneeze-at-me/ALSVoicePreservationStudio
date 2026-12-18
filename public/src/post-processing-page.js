@@ -2,19 +2,19 @@ import {renderStatusRow} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-next-2";
 import {NOISE_REDUCTION_VERSION} from "./noise-reduction.js?v=smooth-noise-4";
 import {runInlineAmbientTest} from "./inline-ambient-test.js?v=1";
-import {openRecordingStore,newLocalId} from "./recording-storage.js?v=spectral-edge-5";
+import {openRecordingStore,newLocalId} from "./recording-storage.js?v=preserve-pauses-1";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";
 import {analyzeRecording,analysisAdvice} from "./recording-analysis.js?v=spectral-edge-5";
-import {OPTIONS,recommendProcessing} from "./processing-options.js?v=edge-option-1";
+import {OPTIONS,recommendProcessing} from "./processing-options.js?v=preserve-pauses-1";
 import {playbackTime,playbackEnvelope,playbackPeak,decodedPlaybackEnvelope} from "./playback-meter.js?v=reuse-processed-1";
 import {buildOriginalWav} from "./wav-export.js";
 import {saveProcessedDevice,processedFilename} from "./processed-device.js?v=audio-folders-1";
 import {createFolderSaver,canVerifySave} from "./device-save.js?v=audio-folders-1";
 import {sha256} from "./zip-store.js";
-import {encodeProcessedMp3,processingChoices} from "./processed-audio.js?v=edge-option-1";
+import {encodeProcessedMp3,processingChoices} from "./processed-audio.js?v=preserve-pauses-1";
 import {findEdgeTrim,currentEdgeTrim} from "./edge-trim.js?v=5";
-import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=smooth-noise-4";
+import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=preserve-pauses-1";
 import {inspectionAmbientProfile,hasUsableAmbientSample,ambientSilenceReference,saveLatestAmbient} from "./ambient-sample.js?v=spectral-edge-5";
 const $=id=>document.getElementById(id),status=$("processing-status"),name=$("processing-title"),saveName=$("processing-save-name");
 let db=null,record=null,busy=false,editingName=false,version=0,analysisJob=null,choices={},recommendations={},optionButtons=new Map(),ambientProfile=null,ambientAvailable=false,ambientReason="",ambientTrimDb,ambientReference=null,inspectionResult=null,resetEdgeRecommendation=false,ambientJob=null;
@@ -74,11 +74,11 @@ async function restoreProcessedOnLoad(v,{refreshNoise=true}={}){
  analysisHeading.textContent="Audio File Inspection Completed";progress.hidden=true;analysisStatus.hidden=true;
  renderStatus.textContent=savedToDevice?"Processed MP3 previously saved to your device (192 kbps).":"Processed MP3 ready (192 kbps).";
  if(!savedToDevice)offerMp3Save(artifact,artifact.token);
- // Upgrade only previously noise-reduced derivatives. Reuse the stored
- // inspection and crop; do not re-inspect or touch the original WAV.
- if(refreshNoise&&artifact.choices.noise&&inspection.noiseReductionVersion!==NOISE_REDUCTION_VERSION){
-  if(ambientAvailable)void generateProcessed();
-  else renderStatus.textContent="Repeat Ambient Test to update noise reduction. Existing MP3 retained.";
+ // Restore internal pauses if an older derivative shortened them.
+ // Reuse the saved inspection and edge crop without changing the WAV.
+ if(refreshNoise&&(artifact.choices.silence===true||(artifact.choices.noise&&inspection.noiseReductionVersion!==NOISE_REDUCTION_VERSION))){
+  if(!artifact.choices.noise||ambientAvailable)void generateProcessed();
+  else renderStatus.textContent="Repeat Ambient Test to update processing. Existing MP3 retained.";
  }
  return true;
 }

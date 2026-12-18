@@ -1,4 +1,4 @@
-import {OPTIONS} from "./processing-options.js?v=edge-option-1";
+import {OPTIONS} from "./processing-options.js?v=preserve-pauses-1";
 export const MP3_BITRATE=192;
 export const MP3_RATES=[32000,44100,48000];
 export const processingChoices=choices=>Object.fromEntries(OPTIONS.map(({key})=>[key,Boolean(choices?.[key])]));

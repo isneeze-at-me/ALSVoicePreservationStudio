@@ -78,16 +78,6 @@ export function compressMono(samples,rate){
  }
  return output;
 }
-export function shortenSilence(samples,rate){
- const minimum=Math.ceil(5*rate),keep=Math.round(2*rate);let at=0,write=0,removed=0;
- const out=new Float32Array(samples.length);
- while(at<samples.length){
-  if(samples[at]!==0){out[write++]=samples[at++];continue;}
-  const start=at;while(at<samples.length&&samples[at]===0)at++;
-  const count=at-start,n=start>0&&at<samples.length&&count>=minimum?Math.min(count,keep):count;write+=n;removed+=count-n;
- }
- return {samples:out.subarray(0,write),removed};
-}
 export function normalizeMono(samples,rate){
  const size=Math.max(1,Math.round(rate*.05));let peak=0,energy=0,count=0,clipped=false;
  for(let start=0;start<samples.length;start+=size){
@@ -109,8 +99,6 @@ export async function renderEnhanced(samples,rate,choices,{noiseStart,noiseEnd,a
  const trim=choices.edgeTrim?(validEdgeTrim(edgeTrim,samples.length,rate)?edgeTrim:findEdgeTrim(samples,rate,ambientDb,ambientReference)):null;
  let work=trim?samples.slice(trim.startFrame,trim.endFrame):new Float32Array(samples),removed=samples.length-work.length,gainDb=0,noiseReduction=null;
  if(removed){onStage("Trimming beginning and ending silence…");await yieldUI();check(signal);}
- // Preserve exact-zero evidence by shortening gaps before filtering.
- if(choices.silence){onStage("Shortening digital silence…");await yieldUI();check(signal);const s=shortenSilence(work,rate);work=s.samples;removed+=s.removed;}
  if(choices.noise){
   onStage("Measuring selected background noise…");await yieldUI();check(signal);
   let profile=ambientProfile?{...ambientProfile,deviceId:"same-recording"}:profileFromSelection(samples,rate,noiseStart,noiseEnd);
