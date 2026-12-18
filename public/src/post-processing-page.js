@@ -1,6 +1,6 @@
 import {renderStatusRow} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-next-2";
-import "./comfort-loader.js?v=storage-validation-1";
+import "./comfort-loader.js?v=record-menu-1";
 import {openRecordingStore,newLocalId} from "./recording-storage.js?v=persistent-crop-1";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";

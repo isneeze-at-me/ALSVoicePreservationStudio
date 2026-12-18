@@ -61,7 +61,7 @@ function showVoiceFailureAdvice(calibration){
 async function persistVoiceCalibration(job,calibration,result,generation){
  if(calibration?.status!=="good"){ambientSaving=false;return;}
  ambientSaving=true;
- try{const saved=await saveLatestVoice({deviceId:job.deviceId,sampleRate:job.sampleRate,capturedAt:job.capturedAt,ambientCapturedAt:job.ambientCapturedAt,calibration:{...calibration},result});if(previewGeneration===generation){voiceSaved=saved;if(saved)$("quality-next").removeAttribute("aria-disabled");$("voice-save-status").textContent=saved?"Latest voice calibration saved.":"Voice calibration could not be matched to the latest ambient test. Repeat both tests.";}}
+ try{const saved=await saveLatestVoice({deviceId:job.deviceId,sampleRate:job.sampleRate,capturedAt:job.capturedAt,ambientCapturedAt:job.ambientCapturedAt,calibration:{...calibration},result});if(saved)window.dispatchEvent(new Event("recording-readiness-change"));if(previewGeneration===generation){voiceSaved=saved;if(saved)$("quality-next").removeAttribute("aria-disabled");$("voice-save-status").textContent=saved?"Latest voice calibration saved.":"Voice calibration could not be matched to the latest ambient test. Repeat both tests.";}}
  catch{if(previewGeneration===generation)$("voice-save-status").textContent="Voice calibration could not be saved. Repeat the test.";}
  finally{if(previewGeneration===generation){ambientSaving=false;void refreshVoiceSkip();}}
 }
@@ -71,6 +71,7 @@ async function commitAmbient(candidate,overridden,generation){
  try{
   const result={...candidate.result,overridden};
   const saved=await saveLatestAmbient(candidate.audio,candidate.profile,candidate.capturedAt,{result,confirmedRecordingId:candidate.confirmedRecordingId});
+  if(saved)window.dispatchEvent(new Event("recording-readiness-change"));
   if(previewGeneration!==generation)return false;
   ambientSaved=saved;
   $("ambient-save-status").textContent=saved?"":"A newer ambient sample is already saved.";

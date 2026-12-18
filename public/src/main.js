@@ -1,3 +1,4 @@
+import "./record-entry.js?v=record-menu-1";
 import { inspectCapabilities } from "./capabilities.js";
 
 // Only initialize controls present on the current page; no microphone or network access.
