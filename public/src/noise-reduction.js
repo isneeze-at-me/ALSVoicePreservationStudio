@@ -3,7 +3,7 @@
  * but comparable for equal FFT size and sample rate. Original PCM is untouched.
  */
 export const FFT_SIZE=2048;
-export const NOISE_REDUCTION_VERSION=2;
+export const NOISE_REDUCTION_VERSION=3;
 export const MIN_GAIN=10**(-18/20);
 const HOP=FFT_SIZE/2;
 const window=Float64Array.from({length:FFT_SIZE},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/FFT_SIZE));

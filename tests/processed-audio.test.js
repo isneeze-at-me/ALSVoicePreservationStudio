@@ -40,15 +40,15 @@ test("processing tries automatic first device save and offers manual Save only w
 test("opening a processed recording reads its existing MP3 without inspecting, encoding or saving",async()=>{
  const source=readFileSync(new URL("../public/src/post-processing-page.js",import.meta.url),"utf8");
  const fn=source.slice(source.indexOf("async function restoreProcessedOnLoad(v,"),source.indexOf("async function analyzeOnLoad()"));
- const artifact={token:"current",state:"ready",bitrate:192,blob:new Blob(["existing"],{type:"audio/mpeg"}),choices:{noise:true,edgeTrim:true},inspection:{peakDb:-12,noiseReductionVersion:2,edgeTrim:{version:5,sourceFrames:100,sampleRate:48000,startFrame:0,endFrame:100,leadingSilenceFrames:0,trailingSilenceFrames:0}},levels:{peaks:new Float32Array([.25])}};
- const events=[],nodes={};const sandbox=vm.createContext({version:1,currentEdgeTrim,record:{id:"story",frames:100,sampleRate:48000,deviceCopy:{processing:{state:"ready"}}},db:{getProcessedAudio:async()=>artifact,getProcessedDevice:async()=>({token:"current"})},showAnalysis:(analysis,opts)=>events.push(["reuse",analysis,opts.reuse]),renderStatusRow(){},$:(id)=>nodes[id]??=( {} ),updatePreviewButtons:()=>events.push(["playback"]),analysisHeading:{},progress:{},analysisStatus:{},renderStatus:{},offerMp3Save:()=>events.push(["offer"]),enhancedWav:null,enhancedLevels:null,resetEdgeRecommendation:false,NOISE_REDUCTION_VERSION:2,ambientAvailable:true,generateProcessed:()=>events.push(["upgrade"])});
+ const artifact={token:"current",state:"ready",bitrate:192,blob:new Blob(["existing"],{type:"audio/mpeg"}),choices:{noise:true,edgeTrim:true},inspection:{peakDb:-12,noiseReductionVersion:3,edgeTrim:{version:5,sourceFrames:100,sampleRate:48000,startFrame:0,endFrame:100,leadingSilenceFrames:0,trailingSilenceFrames:0}},levels:{peaks:new Float32Array([.25])}};
+ const events=[],nodes={};const sandbox=vm.createContext({version:1,currentEdgeTrim,record:{id:"story",frames:100,sampleRate:48000,deviceCopy:{processing:{state:"ready"}}},db:{getProcessedAudio:async()=>artifact,getProcessedDevice:async()=>({token:"current"})},showNoiseMeasurement(){},showAnalysis:(analysis,opts)=>events.push(["reuse",analysis,opts.reuse]),renderStatusRow(){},$:(id)=>nodes[id]??=( {} ),updatePreviewButtons:()=>events.push(["playback"]),analysisHeading:{},progress:{},analysisStatus:{},renderStatus:{},offerMp3Save:()=>events.push(["offer"]),enhancedWav:null,enhancedLevels:null,resetEdgeRecommendation:false,NOISE_REDUCTION_VERSION:3,ambientAvailable:true,generateProcessed:()=>events.push(["upgrade"])});
  vm.runInContext(fn,sandbox);
  assert.equal(await sandbox.restoreProcessedOnLoad(1),true);
  assert.equal(sandbox.enhancedWav,artifact);assert.equal(sandbox.enhancedLevels,artifact.levels);
  assert.deepEqual(events,[["reuse",artifact.inspection,true],["playback"]]);
  assert.equal(sandbox.analysisHeading.textContent,"Audio File Inspection Completed");
  // Old noise reduction is regenerated with saved inspection, not re-cropped.
- artifact.inspection.noiseReductionVersion=1;events.length=0;
+ artifact.inspection.noiseReductionVersion=2;events.length=0;
  assert.equal(await sandbox.restoreProcessedOnLoad(1),true);
  assert.deepEqual(events, [["reuse",artifact.inspection,true],["playback"],["upgrade"]]);
  events.length=0;sandbox.ambientAvailable=false;
