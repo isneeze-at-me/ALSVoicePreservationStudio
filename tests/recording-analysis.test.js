@@ -2,3 +2,11 @@ import test from "node:test";import assert from "node:assert/strict";import {ana
 function fixture(samples,split=400){const id="a",chunks=[];for(let i=0;i<samples.length;i+=split){const a=samples.slice(i,i+split),pcm=new ArrayBuffer(a.length*2),v=new DataView(pcm);a.forEach((s,j)=>v.setInt16(j*2,s,true));chunks.push({recordingId:id,sequence:chunks.length,frames:a.length,pcm});}const m={id,status:"completed",encoding:"pcm-s16le",channels:1,bitDepth:16,sampleRate:8000,frames:samples.length,bytes:samples.length*2,chunkCount:chunks.length};return {id,chunks,get:async()=>m,readChunk:async(_,i)=>chunks[i]};}
 test("analysis measures actual PCM without modifying it; windows cross chunk boundaries",async()=>{const samples=Array.from({length:8000},(_,i)=>i<4000?32:8192),s=fixture(samples,333),before=s.chunks.map(c=>Array.from(new Uint8Array(c.pcm)));const a=await analyzeRecording(s,s.id);assert.equal(a.seconds,1);assert.ok(Math.abs(a.peakDb+12.04)<.02);assert.equal(a.quietPercent,50);assert.ok(Math.abs(a.quietRmsDb+60)<1);assert.equal(a.clippedSamples,0);assert.deepEqual(s.chunks.map(c=>Array.from(new Uint8Array(c.pcm))),before);assert.equal(a.wave.length,120);});
 test("clipped, silent, corrupt and cancelled inputs handled",async()=>{const c=fixture([-32768,32767,0]);const a=await analyzeRecording(c,c.id);assert.equal(a.clippedSamples,2);assert.equal(analysisAdvice(a).label,"Check for clipping");const s=fixture([0,0]);assert.equal(analysisAdvice(await analyzeRecording(s,s.id)).label,"No audio signal");s.chunks[0].frames=1;await assert.rejects(analyzeRecording(s,s.id),/invalid original/);const abort=new AbortController();abort.abort();await assert.rejects(analyzeRecording(c,c.id,{signal:abort.signal}),/cancelled/);});
+
+test("inspection finds edge crop across chunk boundaries without cutting internal pauses",async()=>{
+ const rate=8000,samples=new Int16Array(rate*12);
+ samples.fill(15000,rate*3,rate*4);samples.fill(12000,rate*7,rate*8);
+ const s=fixture(samples,333),a=await analyzeRecording(s,s.id);
+ assert.deepEqual(a.edgeTrim,{sourceFrames:samples.length,sampleRate:rate,startFrame:rate*2+400,endFrame:rate*9-400});
+ assert.equal(a.seconds,12);
+});

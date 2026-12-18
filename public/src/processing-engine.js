@@ -2,6 +2,7 @@
  * An explicit listener-selected noise-only interval supplies the spectral profile.
  * Never infer a noise-only sample from a quiet voice.
  */
+import {findEdgeTrim,validEdgeTrim} from "./edge-trim.js";
 import {FFT_SIZE,noisePower,enhanceMono,validProfile} from "./noise-reduction.js";
 import {wavHeader,validateWavManifest} from "./wav-export.js";
 import {pcmSample} from "./pcm-format.js";
@@ -71,11 +72,13 @@ export function encodePreview(samples,rate){
  for(let i=0;i<samples.length;i++)v.setInt16(i*2,pcmSample(samples[i]),true);
  return new Blob([wavHeader(rate,pcm.byteLength),pcm],{type:"audio/wav"});
 }
-export async function renderEnhanced(samples,rate,choices,{noiseStart,noiseEnd,ambientProfile=null,signal,onStage=()=>{}}={}){
- check(signal);let work=new Float32Array(samples.length),removed=0,gainDb=0;
- work.set(samples);
+export async function renderEnhanced(samples,rate,choices,{noiseStart,noiseEnd,ambientProfile=null,edgeTrim,ambientDb,signal,onStage=()=>{}}={}){
+ check(signal);
+ const trim=validEdgeTrim(edgeTrim,samples.length,rate)?edgeTrim:findEdgeTrim(samples,rate,ambientDb);
+ let work=samples.slice(trim.startFrame,trim.endFrame),removed=samples.length-work.length,gainDb=0;
+ if(removed){onStage("Trimming beginning and ending silence…");await yieldUI();check(signal);}
  // Preserve exact-zero evidence by shortening gaps before filtering.
- if(choices.silence){onStage("Shortening digital silence…");await yieldUI();check(signal);const s=shortenSilence(work,rate);work=s.samples;removed=s.removed;}
+ if(choices.silence){onStage("Shortening digital silence…");await yieldUI();check(signal);const s=shortenSilence(work,rate);work=s.samples;removed+=s.removed;}
  if(choices.noise){
   onStage("Measuring selected background noise…");await yieldUI();check(signal);
   const profile=ambientProfile?{...ambientProfile,deviceId:"same-recording"}:profileFromSelection(samples,rate,noiseStart,noiseEnd);

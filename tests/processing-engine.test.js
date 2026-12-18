@@ -6,3 +6,23 @@ test("normalization provides bounded gain without clipping",()=>{const s=new Flo
 test("noise profile must come from explicit valid interval",()=>{const s=Float32Array.from({length:rate},(_,i)=>.01*Math.sin(i*.1));assert.throws(()=>profileFromSelection(s,rate,0,.1));assert.throws(()=>profileFromSelection(new Float32Array(rate),rate,0,1));assert.equal(profileFromSelection(s,rate,0,1).sampleRate,rate);});
 test("real spectral processing reduces steady tone with selected profile",async()=>{const s=Float32Array.from({length:rate},(_,i)=>.03*Math.sin(i*.1)),before=s.slice();const w=await renderEnhanced(s,rate,{noise:true},{noiseStart:0,noiseEnd:1});const v=new DataView(await w.blob.arrayBuffer());let beforeE=0,afterE=0;for(let i=1000;i<7000;i++){beforeE+=s[i]**2;afterE+=(v.getInt16(44+i*2,true)/32768)**2;}assert.ok(afterE<beforeE*.9);assert.deepEqual(s,before);assert.equal(w.frames,s.length);});
 test("all effects off yields original sample count and PCM",async()=>{const s=Float32Array.of(0,1,-1,.5),w=await renderEnhanced(s,rate,{});const v=new DataView(await w.blob.arrayBuffer());assert.equal(w.frames,4);assert.equal(v.getInt16(46,true),32767);assert.equal(v.getInt16(48,true),-32768);});
+
+test("automatic edge trimming retains speech and internal pauses with all optional effects off",async()=>{
+ const s=new Float32Array(rate*12);s.fill(.15,rate*3,rate*4);s.fill(.2,rate*7,rate*8);
+ const before=s.slice(),w=await renderEnhanced(s,rate,{}),v=new DataView(await w.blob.arrayBuffer());
+ assert.equal(w.frames,rate*7-800);assert.equal(w.removedSeconds,5.1);
+ assert.equal(v.getInt16(44+7599*2,true),0);
+ assert.ok(v.getInt16(44+7600*2,true)>0);
+ assert.equal(v.getInt16(44+(rate*2)*2,true),0);
+ assert.deepEqual(s,before);
+});
+test("edge trimming preserves already-short edges, very quiet unidentified audio and empty-signal recordings",async()=>{
+ for(const s of [new Float32Array(rate*3).fill(.0002),new Float32Array(rate*3),Float32Array.from({length:rate*2},(_,i)=>i>=rate/2&&i<rate*1.5?.08:0)]){
+  const w=await renderEnhanced(s,rate,{});assert.equal(w.frames,s.length);
+ }
+});
+test("matching ambient threshold trims low background at edges and leaves quiet voice",async()=>{
+ const s=new Float32Array(rate*8).fill(.01);s.fill(.06,rate*3,rate*5);
+ const w=await renderEnhanced(s,rate,{},{ambientDb:-39});
+ assert.equal(w.frames,rate*4-800);
+});
