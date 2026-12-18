@@ -1,7 +1,7 @@
-import {openRecordingStore} from "./recording-storage.js?v=device-delete-1";
-import {createFolderSaver,canVerifySave,saveRecordingWav,confirmNativeWav} from "./device-save.js?v=device-delete-1";
+import {openRecordingStore} from "./recording-storage.js?v=clean-wav-name-1";
+import {createFolderSaver,canVerifySave,saveRecordingWav,confirmNativeWav} from "./device-save.js?v=clean-wav-name-1";
 import {recoverySnapshot,recoverInterruptedAudio,recordingDuration} from "./recovery.js?v=recovery-3";
-import {buildOriginalWav,planWavParts,wavFilename,createWavPreview} from "./wav-export.js";
+import {buildOriginalWav,planWavParts,deviceWavFilename,createWavPreview} from "./wav-export.js?v=clean-wav-name-1";
 const $=id=>document.getElementById(id),status=$("recovery-status"),refresh=$("recovery-refresh"),recover=$("recover-recording"),list=$("recovered-list"),panel=$("recovery-player"),audio=$("recovery-audio"),download=$("recovery-download"),play=$("recovery-play"),parts=$("recovery-parts"),partSelect=$("recovery-part"),prepare=$("recovery-prepare");
 const preview=createWavPreview(audio,download);
 const folder=createFolderSaver(()=>db);
@@ -50,7 +50,7 @@ async function build(index,generation,signal){
  status.textContent="Preparing original WAV…";
  const result=await buildOriginalWav(await store(),m.id,{...p,signal});
  if(generation!==epoch||closed)return;
- const copies=await db.getRecordingStatuses([m.id]);if(generation!==epoch||closed)return;knownCopy=copies[m.id];preparedBlob=result.blob;preparedRange={id:m.id,startChunk:result.startChunk,endChunk:result.endChunk};preparedName=wavFilename(m.title,m.id,plan.length>1?index+1:undefined);preview.load(preparedBlob,preparedName);play.disabled=false;
+ const copies=await db.getRecordingStatuses([m.id]);if(generation!==epoch||closed)return;knownCopy=copies[m.id];preparedBlob=result.blob;preparedRange={id:m.id,startChunk:result.startChunk,endChunk:result.endChunk};preparedName=deviceWavFilename(m.title,plan.length>1?index+1:undefined);preview.load(preparedBlob,preparedName);play.disabled=false;
  status.textContent="Recovered audio ready. Save a copy and verify it opens on your device.";
 }
 refresh.addEventListener("click",()=>void action(show));

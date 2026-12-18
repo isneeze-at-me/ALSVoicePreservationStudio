@@ -1,12 +1,12 @@
 import {renderStatusRow,recordingStatus} from "./recording-status.js";
 import {drawDbMeter,meterPeakDb,METER_SEGMENTS} from "./db-meter.js?v=1";
-import {openRecordingStore} from "./recording-storage.js?v=device-delete-1";
+import {openRecordingStore} from "./recording-storage.js?v=clean-wav-name-1";
 import {refreshBackupStatus} from "./backup-history.js";
 import {recordingDuration} from "./recovery.js";
-import {planWavParts,buildOriginalWav,wavFilename,WAV_MAX_DATA} from "./wav-export.js";
+import {planWavParts,buildOriginalWav,deviceWavFilename,WAV_MAX_DATA} from "./wav-export.js?v=clean-wav-name-1";
 import {playbackEnvelope,playbackPeak,playbackTime} from "./playback-meter.js?v=2";
-import {canVerifySave,saveRecordingWav,confirmNativeWav,createFolderSaver} from "./device-save.js?v=device-delete-1";
-import {deleteDeviceWavs,hasDeviceCopy} from "./device-delete.js?v=device-delete-1";
+import {canVerifySave,saveRecordingWav,confirmNativeWav,createFolderSaver} from "./device-save.js?v=clean-wav-name-1";
+import {deleteDeviceWavs,hasDeviceCopy} from "./device-delete.js?v=clean-wav-name-1";
 import {savedRecordings,libraryTotals,sortedRecordings,formatBytes} from "./library-model.js?v=status-pills-1";
 const $=id=>document.getElementById(id),status=$("library-status"),list=$("library-list"),audio=$("library-audio");
 let db=null,closed=false,items=[],busy=false,deletePanel=null,deleteButton=null,loadVersion=0;
@@ -29,6 +29,7 @@ async function saveReady(event){
   if(outcome.result==="verified"){
    if(outcome.statusWarning){status.textContent="WAV saved and verified, but My Recordings could not be updated.";return;}
    if(outcome.duplicate){closePanels();await refresh();if(!closed)status.textContent="Extra WAV saved and added to My Recordings.";return;}
+   if(item&&outcome.copy&&outcome.copy.recordingTitle&&item.title!==outcome.copy.recordingTitle){closePanels();await refresh();if(!closed)status.textContent="WAV saved and verified on your device.";return;}
    if(item&&outcome.copy){item.deviceCopy=outcome.copy;const row=list.querySelector('[data-status-for="'+item.id+'"]');if(row)renderStatusRow(row,item);$("library-saved-time").textContent=playbackTime(libraryTotals(items).savedSeconds);if($("library-filter").value==="unsaved"&&recordingStatus(item).saved){closePanels();render();}}
    status.textContent="WAV saved and verified on your device.";
   }else if(outcome.result==="cancelled")status.textContent="Saving cancelled. The browser copy is unchanged.";
@@ -103,7 +104,7 @@ async function downloadPart(m,link,range,index){
 }
 async function readyDownload(m,link,range,index,v,signal){
  const wav=await buildOriginalWav(db,m.id,{...range,signal});if(v!==downloadVersion||closed)return;
- preparedWav=wav.blob;preparedRange={id:m.id,startChunk:wav.startChunk,endChunk:wav.endChunk};preparedName=wavFilename(m.title,m.id,index);downloadUrl=URL.createObjectURL(wav.blob);link.href=downloadUrl;link.download=wavFilename(m.title,m.id,index);link.removeAttribute("aria-disabled");nativeFallback=fallbackRecordingId===m.id;link.textContent=nativeFallback?"Save WAV to Device":index?"Save Part "+index:(link.dataset.label||"Original WAV");status.textContent="WAV ready. Select the WAV button to save a copy to your device.";
+ preparedWav=wav.blob;preparedRange={id:m.id,startChunk:wav.startChunk,endChunk:wav.endChunk};preparedName=deviceWavFilename(m.title,index);downloadUrl=URL.createObjectURL(wav.blob);link.href=downloadUrl;link.download=deviceWavFilename(m.title,index);link.removeAttribute("aria-disabled");nativeFallback=fallbackRecordingId===m.id;link.textContent=nativeFallback?"Save WAV to Device":index?"Save Part "+index:(link.dataset.label||"Original WAV");status.textContent="WAV ready. Select the WAV button to save a copy to your device.";
 }
 function render(){
  const totals=libraryTotals(items);$("library-total-count").textContent=totals.count;$("library-total-time").textContent=playbackTime(totals.seconds);$("library-saved-time").textContent=playbackTime(totals.savedSeconds);$("library-total-size").textContent=formatBytes(totals.bytes);

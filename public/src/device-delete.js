@@ -1,4 +1,4 @@
-import {verifySavedBlob} from "./device-save.js?v=device-delete-1";
+import {verifySavedBlob} from "./device-save.js?v=clean-wav-name-1";
 import {buildOriginalWav,planWavParts,wavFilename,WAV_MAX_DATA} from "./wav-export.js";
 import {isVerifiedRange} from "./recording-status.js?v=device-delete-1";
 

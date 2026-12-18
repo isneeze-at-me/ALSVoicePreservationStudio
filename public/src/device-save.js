@@ -1,5 +1,5 @@
 import {isVerifiedRange} from "./recording-status.js?v=duplicate-save-1";
-import {buildOriginalWav,planWavParts,wavFilename,WAV_MAX_DATA} from "./wav-export.js";
+import {buildOriginalWav,planWavParts,wavFilename,deviceWavFilename,deviceRecordingTitle,WAV_MAX_DATA} from "./wav-export.js?v=clean-wav-name-1";
 // The picker must be called from a fresh user gesture. No automatic overwrite,
 // server transfer, or claim of verification from an ordinary browser save event.
 export function canPickFile(env=globalThis){return typeof env.showSaveFilePicker==="function";}
@@ -47,12 +47,19 @@ export function wavCopyBase(filename,sourceId){
  base=base.replace(/_[a-f0-9]{8}_copy_[a-f0-9]{24}$/i,"").replace(/_copy_(?:\d+|[a-f0-9]{24})$/i,"");
  return (base||"Recording")+part;
 }
+export function numberedWavFilename(filename,sourceId,number){
+ const suffix="_copy_"+number;
+ return deviceRecordingTitle(wavCopyBase(filename,sourceId),{maxLength:160-suffix.length,maxBytes:230-suffix.length})+suffix+".wav";
+}
 export async function existingWavFile(target,filename,sourceId){
- const stem=filename.slice(0,-4);
+ const stem=filename.slice(0,-4),part=stem.match(/_part_\d+$/)?.[0]||"";
+ const idSuffix=wavFilename("recording",sourceId).slice("recording".length,-4)+part;
+ const legacyPattern=new RegExp(idSuffix+"(?:_[a-f0-9]{24})?\\.wav$","i");
  try{await target.getFileHandle(filename);return true;}catch(e){if(e?.name!=="NotFoundError")throw e;}
  // Recognize older unique filenames and subsequent confirmed copies.
  if(typeof target.keys==="function")for await(const name of target.keys()){
   if(typeof name!=="string")continue;
+  if(sourceId&&legacyPattern.test(name))return true;
   const copyPrefix=wavCopyBase(filename,sourceId)+"_copy_";
   if(name.startsWith(copyPrefix)&&/^\d+\.wav$/i.test(name.slice(copyPrefix.length)))return true;
   if(!name.startsWith(stem+"_"))continue;
@@ -66,7 +73,7 @@ export function confirmNativeWav(copy,range,requested,env=globalThis){
  requested.add(key);return true;
 }
 export async function saveRecordingWav({folder,blob,filename,store,range,copy,env=globalThis}){
- const confirmDuplicate=()=>env.confirm("A copy of this recording already exists or was previously saved. Save another copy and add it to My Recordings?");
+ const confirmDuplicate=()=>env.confirm("A file with this name already exists, or this recording was previously saved. Save another copy and add it to My Recordings?");
  let result;
  if(folder.supported)result=await folder.saveWav(blob,filename,{checkPrevious:async()=>{
   const latest=await store.getRecordingStatuses([range.id]);return isVerifiedRange(latest[range.id],range.startChunk,range.endChunk);
@@ -74,7 +81,7 @@ export async function saveRecordingWav({folder,blob,filename,store,range,copy,en
  else if(canPickFile(env)){
   const duplicate=isVerifiedRange(copy,range.startChunk,range.endChunk);
   if(duplicate&&!confirmDuplicate())return {result:"cancelled"};
-  const name=duplicate?wavCopyBase(filename,range.id)+"_copy_1.wav":filename;
+  const name=duplicate?numberedWavFilename(filename,range.id,1):filename;
   let handle;try{handle=await env.showSaveFilePicker({suggestedName:name,types:[{description:"WAV audio",accept:{"audio/wav":[".wav"]}}]});}catch(e){if(e?.name==="AbortError")return {result:"cancelled"};throw e;}
   if((await handle.getFile()).size!==0)return {result:"existing"};
   await writeNewVerifiedFile(handle,blob);result={result:"verified",duplicate,filename:handle.name||name,handle};
@@ -139,11 +146,9 @@ export function createFolderSaver(getStore,env=globalThis){
    async function saveUnique(){
     const duplicate=await checkPrevious()||await existingWavFile(target,filename,sourceId);
     if(duplicate&&!confirmDuplicate())return {result:"cancelled"};
-    const stem=filename.slice(0,-4),base=wavCopyBase(filename,sourceId);
-    // Check actual device filenames, including files created outside the studio.
-    // Keep the existing unique naming scheme for first saves and ZIP backups.
-    for(let attempt=1;attempt<=(duplicate?100000:8);attempt++){
-     const name=duplicate?base+"_copy_"+attempt+".wav":stem+"_"+Array.from(env.crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,"0")).join("")+".wav";
+    // First saves use the exact prepared title. Number only confirmed extra copies.
+    for(let attempt=1;attempt<=(duplicate?100000:1);attempt++){
+     const name=duplicate?numberedWavFilename(filename,sourceId,attempt):filename;
      try{await target.getFileHandle(name);continue;}catch(e){if(e?.name!=="NotFoundError")throw e;}
      const handle=await target.getFileHandle(name,{create:true});await writeNewVerifiedFile(handle,blob);
      return {result:"verified",duplicate,filename:name,folder:target,handle};
@@ -172,7 +177,7 @@ export function createDeviceSavePanel({panel,prepare,link,select,status,getStore
     select.replaceChildren();for(let i=0;i<plan.length;i++){const option=document.createElement("option");option.value=String(i);option.textContent="Part "+(i+1)+" of "+plan.length;select.append(option);}select.hidden=plan.length===1;
    }
    const copies=await getStore().getRecordingStatuses([manifest.id]);if(v!==version)return;knownCopy=copies[manifest.id];const i=Number(select.value)||0;const result=await buildOriginalWav(getStore(),manifest.id,{...plan[i],signal:job.signal});if(v!==version)return;
-   blob=result.blob;verifiedRange={id:manifest.id,startChunk:result.startChunk,endChunk:result.endChunk};filename=wavFilename(manifest.title,manifest.id,plan.length>1?i+1:undefined);url=env.URL.createObjectURL(blob);
+   blob=result.blob;verifiedRange={id:manifest.id,startChunk:result.startChunk,endChunk:result.endChunk};filename=deviceWavFilename(manifest.title,plan.length>1?i+1:undefined);url=env.URL.createObjectURL(blob);
    link.href=url;link.download=filename;link.hidden=false;
    status.textContent=plan.length>1?"Save every part to keep the complete recording.":"Original WAV ready to save to your device.";
   }catch(e){if(v===version)status.textContent=e.message||"Could not prepare the audio. The browser copy is unchanged.";}

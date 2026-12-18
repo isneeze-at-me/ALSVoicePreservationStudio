@@ -1,4 +1,5 @@
 import {verifiedWavState} from "./recording-status.js?v=device-delete-1";
+import {deviceRecordingTitle} from "./wav-export.js?v=clean-wav-name-1";
 import {applyBackupProgress} from "./backup-history.js";
 /**
  * Local recording store, schema v2. IndexedDB is the common denominator across
@@ -43,7 +44,7 @@ export function editRecordingManifest(m,patch){
  if(!m||!["completed","interrupted"].includes(m.status))throw fail("invalid","Only saved recordings can be changed.");
  if(!patch||Object.keys(patch).some(k=>k!=="title"))throw fail("invalid","Invalid library edit.");
  const next={...m};
- if(Object.hasOwn(patch,"title")){if(typeof patch.title!=="string"||!patch.title.trim()||patch.title.length>160)throw fail("invalid","Enter a recording name of up to 160 characters.");next.title=patch.title.trim();}
+ if(Object.hasOwn(patch,"title")){if(typeof patch.title!=="string"||!patch.title.trim()||patch.title.length>160)throw fail("invalid","Enter a recording name of up to 160 characters.");next.title=deviceRecordingTitle(patch.title);}
  return next;
 }
 /** Explicit field whitelist: never persist voice-test audio or unexpected payloads. */
@@ -213,7 +214,14 @@ function makeStore(db,clock,crypto){
    for(const id of ids)get("control","device-copy-"+id,v=>{if(v)result[id]=v;if(!--remaining)set(result);});
   }),
   recordVerifiedWav:(id,startChunk,endChunk,deviceFile)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("recordings",id,m=>{
-   get("control","device-copy-"+id,previous=>{const next=verifiedWavState(m,previous,startChunk,endChunk,clock(),deviceFile);tx.objectStore("control").put(next);set(next);});
+   get("control","device-copy-"+id,previous=>{
+    const next=verifiedWavState(m,previous,startChunk,endChunk,clock(),deviceFile);
+    // Keep pre-existing titles until a save is actually verified. A complete
+    // single WAV uses the actual device filename (without its extension).
+    const title=startChunk===0&&endChunk===m.chunkCount&&deviceFile?.filename?deviceRecordingTitle(deviceFile.filename):deviceRecordingTitle(m.title);
+    if(title!==m.title)tx.objectStore("recordings").put({...m,title});
+    tx.objectStore("control").put(next);set({...next,recordingTitle:title});
+   });
   })),
   /** An explicitly confirmed extra device WAV is an independent local recording.
    * Copy exactly the exported chunk range in one atomic transaction; original

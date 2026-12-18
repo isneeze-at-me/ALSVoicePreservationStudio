@@ -1,12 +1,13 @@
+import {deviceRecordingTitle,defaultRecordingTitle} from "./wav-export.js?v=clean-wav-name-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=1";
 import {recordingReadiness} from "./record-readiness.js?v=storage-validation-1";
 import {createPCMRecorder} from "./pcm-recorder.js?v=storage-validation-1";
-import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=device-delete-1";
+import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=clean-wav-name-1";
 import {recordingDuration,recoverySnapshot,recoverInterruptedAudio} from "./recovery.js?v=recovery-3";
 import {createLastPlayback} from "./last-playback.js?v=2";
 import {playbackTime} from "./playback-meter.js?v=2";
 const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),library=$("record-library"),backupNav=$("record-backup-nav");
-import {createDeviceSavePanel} from "./device-save.js?v=device-delete-1";
+import {createDeviceSavePanel} from "./device-save.js?v=clean-wav-name-1";
 import {storageRisk,storageRiskMessage} from "./storage-protection.js?v=1";
 const segments=[...$("record-meter").children];
 drawDbMeter(segments,-90);
@@ -61,7 +62,7 @@ async function checkStorage(){
  }catch(e){status.textContent=e?.message||"Local storage unavailable. Recording is disabled.";}
  finally{if(!closed)enabled(start,ready&&!busy);}
 }
-function defaultTitle(){return "Recording "+new Date().toLocaleString();}
+
 start.addEventListener("click",async()=>{
  if(!available(start)||busy||closed)return;
  clearSaveConfirmation();$("record-storage-warning").textContent="";busy=true;playback.clear();ready=false;enabled(start,false);saved.textContent="00:00";meter(0);
@@ -70,7 +71,7 @@ start.addEventListener("click",async()=>{
   $("record-quality").textContent=p.clipped?"Clipping detected in the latest saved audio.":"Original audio saved locally.";
  }});
  recorder=current;
- try{await current.start({title:title.value.trim()||defaultTitle(),deviceId:calibratedDevice});if(!closed)status.textContent="Recording. Speak naturally and pause whenever you need a rest.";}
+ try{await current.start({title:deviceRecordingTitle(title.value.trim()||defaultRecordingTitle()),deviceId:calibratedDevice});if(!closed)status.textContent="Recording. Speak naturally and pause whenever you need a rest.";}
  catch(e){if(!closed){if(e?.code==="ambient-required"||e?.name==="NotAllowedError"||e?.name==="NotFoundError"||e?.name==="OverconstrainedError"){requireGettingStarted();return;}status.textContent=e?.message||"Recording could not start.";if(current.state==="interrupted")status.textContent+=" Use Recover Recordings.";else await checkStorage();}}
  finally{busy=false;if(!closed)state(current.state);}
 });

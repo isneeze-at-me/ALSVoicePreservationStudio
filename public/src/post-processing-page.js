@@ -1,7 +1,7 @@
 import {renderStatusRow} from "./recording-status.js";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-next-2";
 import "./comfort-loader.js?v=storage-validation-1";
-import {openRecordingStore} from "./recording-storage.js?v=status-pills-1";
+import {openRecordingStore} from "./recording-storage.js?v=clean-wav-name-1";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";
 import {analyzeRecording,analysisAdvice} from "./recording-analysis.js?v=2";
