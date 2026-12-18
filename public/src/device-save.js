@@ -25,13 +25,16 @@ export async function writeNewVerifiedFile(handle,blob){
  if(existing.size!==0)throw Error("A file already exists at that location. Choose a new file name.");
  return writeVerifiedFile(handle,blob);
 }
-export async function savePreparedWav(blob,filename,env=globalThis){
+export async function savePreparedFile(blob,filename,env=globalThis){
  if(!canPickFile(env))return "unsupported";
  let handle;
- try{handle=await env.showSaveFilePicker({suggestedName:filename,types:[{description:"WAV audio",accept:{"audio/wav":[".wav"]}}]});}
+ try{handle=await env.showSaveFilePicker({suggestedName:filename,types:/\.zip$/i.test(filename)?[{description:"ZIP archive",accept:{"application/zip":[".zip"]}}]:[{description:"WAV audio",accept:{"audio/wav":[".wav"]}}]});}
  catch(e){if(e?.name==="AbortError")return "cancelled";throw e;}
  return writeNewVerifiedFile(handle,blob);
 }
+export const savePreparedWav=savePreparedFile;
+export function canVerifySave(folder,env=globalThis){return folder.supported||canPickFile(env);}
+export function saveToDevice(folder,blob,filename,env=globalThis){return folder.supported?folder.save(blob,filename):savePreparedFile(blob,filename,env);}
 // Load permission state before the Save gesture, so the picker can run immediately.
 export function createFolderSaver(getStore,env=globalThis){
  let folder=null,permission="unknown",generation=0;
@@ -49,10 +52,10 @@ export function createFolderSaver(getStore,env=globalThis){
  }
  async function ensureFolder(){
   if(!supported)return null;
-  if(!folder)return choose();
+  if(!folder||permission==="denied")return choose();
   if(permission!=="granted"){
    const result=await folder.requestPermission({mode:"readwrite"});permission=result;
-   if(result!=="granted")return null;
+   if(result!=="granted"){folder=null;permission="unknown";if(env.navigator?.userActivation?.isActive===false)return null;return choose();}
   }
   return folder;
  }
@@ -77,16 +80,16 @@ export function createFolderSaver(getStore,env=globalThis){
    const handle=await target.getFileHandle(name,{create:true});
    await writeNewVerifiedFile(handle,blob);
    return "verified";
-  }catch(e){if(e?.name==="AbortError")return "cancelled";if(e?.name==="NotAllowedError"||e?.name==="NotFoundError"){permission="unknown";folder=null;}throw e;}
+  }catch(e){if(e?.name==="AbortError")return "cancelled";if(e?.name==="NotAllowedError"||e?.name==="NotFoundError"){permission="unknown";folder=null;return "permission-required";}throw e;}
  }
  return {supported,load,save,choose,ensureFolder,forget,info:()=>({name:folder?.name||null,permission})};
 }
 // Shared panel: one bounded WAV part at a time, native anchor always available.
 // Preparation is separate from the explicit save gesture for mobile browsers.
-export function createDeviceSavePanel({panel,prepare,link,direct,select,status,getStore,env=globalThis}){
+export function createDeviceSavePanel({panel,prepare,link,select,status,getStore,env=globalThis}){
  const folderSaver=createFolderSaver(getStore,env);
  let manifest=null,plan=[],blob=null,filename=null,url=null,job=null,version=0,saving=false,nativeFallback=false;
- function clearPart(){job?.abort();job=null;version++;blob=null;filename=null;nativeFallback=false;link.textContent="Save WAV";link.hidden=true;link.removeAttribute("href");link.removeAttribute("download");direct.hidden=true;if(url)env.URL.revokeObjectURL(url);url=null;}
+ function clearPart(){job?.abort();job=null;version++;blob=null;filename=null;nativeFallback=false;link.textContent="Save WAV";link.hidden=true;link.removeAttribute("href");link.removeAttribute("download");if(url)env.URL.revokeObjectURL(url);url=null;}
  function clear(){clearPart();manifest=null;plan=[];panel.hidden=true;select.replaceChildren();status.textContent="";}
  async function preparePart(){
   if(!manifest||saving)return;clearPart();const v=version;job=new AbortController();prepare.disabled=true;status.textContent="Preparing original WAV…";
@@ -96,7 +99,7 @@ export function createDeviceSavePanel({panel,prepare,link,direct,select,status,g
    }
    const i=Number(select.value)||0;const result=await buildOriginalWav(getStore(),manifest.id,{...plan[i],signal:job.signal});if(v!==version)return;
    blob=result.blob;filename=wavFilename(manifest.title,manifest.id,plan.length>1?i+1:undefined);url=env.URL.createObjectURL(blob);
-   link.href=url;link.download=filename;link.hidden=false;direct.hidden=true;
+   link.href=url;link.download=filename;link.hidden=false;
    status.textContent=plan.length>1?"Save every part to keep the complete recording.":"Original WAV ready to save to your device.";
   }catch(e){if(v===version)status.textContent=e.message||"Could not prepare the audio. The browser copy is unchanged.";}
   finally{if(v===version)prepare.disabled=false;}
@@ -105,19 +108,13 @@ export function createDeviceSavePanel({panel,prepare,link,direct,select,status,g
  select.addEventListener("change",()=>{if(!saving)void preparePart();});
  link.addEventListener("click",async event=>{
   if(!blob||saving){event.preventDefault();return;}
-  if(!folderSaver.supported||nativeFallback){status.textContent="Save requested. Open the saved file on your device to verify it.";return;}
+  if(!canVerifySave(folderSaver,env)||nativeFallback){status.textContent="Save requested. Open the saved file on your device to verify it.";return;}
   event.preventDefault();if(!blob||saving)return;saving=true;const v=version;prepare.disabled=select.disabled=true;
-  try{const result=await folderSaver.save(blob,filename);if(v===version){status.textContent=result==="verified"?"WAV saved and verified in your selected folder.":result==="cancelled"?"Saving cancelled. The browser copy is unchanged.":"Folder access is needed. Use Save WAV to Device or choose another location.";if(result==="permission-required"){nativeFallback=true;link.textContent="Save WAV to Device";direct.hidden=!canPickFile(env);}}}
-  catch(e){if(v===version){status.textContent="Folder saving failed. Your browser copy is unchanged. Use Save WAV to Device or choose another location.";nativeFallback=true;link.textContent="Save WAV to Device";direct.hidden=!canPickFile(env);}}
+  try{const result=await saveToDevice(folderSaver,blob,filename,env);if(v===version){status.textContent=result==="verified"?"WAV saved and verified on your device.":result==="cancelled"?"Saving cancelled. The browser copy is unchanged.":"Folder access is needed. Select Save WAV again to choose a location.";}}
+  catch(e){if(v===version){status.textContent="Could not verify the file. Your browser copy is unchanged. Select Save WAV again to use your browser’s normal save option.";nativeFallback=true;link.textContent="Save WAV to Device";}}
   finally{saving=false;prepare.disabled=select.disabled=false;}
  });
- direct.addEventListener("click",async()=>{
-  if(!blob||saving)return;saving=true;const v=version;direct.disabled=prepare.disabled=select.disabled=true;
-  try{const result=await savePreparedWav(blob,filename,env);if(v===version)status.textContent=result==="verified"?"This WAV copy was saved and verified.":result==="cancelled"?"Saving cancelled. The browser copy is unchanged.":"Use Save WAV instead.";}
-  catch(e){if(v===version)status.textContent=(e.message||"Could not verify the device copy.")+" The browser copy is unchanged.";}
-  finally{saving=false;direct.disabled=prepare.disabled=select.disabled=false;}
- });
- return {clear,loadFolder:()=>folderSaver.load(),show(m){clear();void folderSaver.load();manifest=m;panel.hidden=false;select.hidden=true;prepare.disabled=false;status.textContent="Keep a copy outside the browser to protect this recording.";void preparePart();}};
+ return {clear,loadFolder:()=>folderSaver.load(),show(m){clear();manifest=m;panel.hidden=false;select.hidden=true;prepare.disabled=true;status.textContent="Preparing original WAV…";const v=version;void folderSaver.load().then(()=>{if(v===version)void preparePart();});}};
 }
 
 

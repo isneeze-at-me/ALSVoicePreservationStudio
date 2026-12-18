@@ -1,17 +1,17 @@
 import {openRecordingStore} from "./recording-storage.js?v=backup-management-1";
-import {createFolderSaver} from "./device-save.js?v=security-1";
+import {createFolderSaver,canVerifySave,saveToDevice} from "./device-save.js?v=one-save-1";
 import {recoverySnapshot,recoverInterruptedAudio,recordingDuration} from "./recovery.js?v=recovery-3";
 import {buildOriginalWav,planWavParts,wavFilename,createWavPreview} from "./wav-export.js";
 const $=id=>document.getElementById(id),status=$("recovery-status"),refresh=$("recovery-refresh"),recover=$("recover-recording"),list=$("recovered-list"),panel=$("recovery-player"),audio=$("recovery-audio"),download=$("recovery-download"),play=$("recovery-play"),parts=$("recovery-parts"),partSelect=$("recovery-part"),prepare=$("recovery-prepare");
-const preview=createWavPreview(audio,download),native=$("recovery-native-save");
+const preview=createWavPreview(audio,download);
 const folder=createFolderSaver(()=>db);
-let db=null,opening=null,busy=false,closed=false,epoch=0,job=null,selected=null,plan=[],preparedBlob=null,preparedName=null;
+let db=null,opening=null,busy=false,closed=false,epoch=0,job=null,selected=null,plan=[],preparedBlob=null,preparedName=null,nativeFallback=false;
 async function store(){
  if(db)return db;
  if(!opening)opening=openRecordingStore({onVersionChange:()=>{db=null;opening=null;invalidate();status.textContent="Storage changed. Check again.";}}).then(async s=>{if(closed){s.close();throw Error("Page closed.");}db=s;await folder.load();return s;}).finally(()=>{opening=null;});
  return opening;
 }
-function clearPrepared(){preparedBlob=preparedName=null;native.hidden=true;native.removeAttribute("href");native.removeAttribute("download");preview.clear();}
+function clearPrepared(){preparedBlob=preparedName=null;nativeFallback=false;download.textContent="Save Original WAV";preview.clear();}
 function invalidate(){epoch++;job?.abort();job=null;clearPrepared();panel.hidden=true;selected=null;plan=[];play.textContent="Play Recording";}
 function controls(value){busy=value;refresh.setAttribute("aria-disabled",String(value));recover.setAttribute("aria-disabled",String(value));prepare.disabled=partSelect.disabled=value;}
 function button(label,handler){const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",handler);return b;}
@@ -60,15 +60,13 @@ play.addEventListener("click",async()=>{if(!audio.paused){audio.pause();audio.cu
 audio.addEventListener("playing",()=>{play.textContent="Stop Playback";});audio.addEventListener("pause",()=>{play.textContent="Play Recording";});audio.addEventListener("ended",()=>{play.textContent="Play Recording";});
 download.addEventListener("click",event=>{
  if(busy||closed||!preparedBlob){event.preventDefault();return;}
- if(!folder.supported){status.textContent="Save requested. Open the saved WAV to verify it.";return;}
+ if(!canVerifySave(folder)||nativeFallback){status.textContent="Save requested. Open the saved WAV to verify it.";return;}
  event.preventDefault();
  void action(async()=>{
-  try{const result=await folder.save(preparedBlob,preparedName);if(result==="verified"){status.textContent="WAV saved and verified in your selected folder.";return;}status.textContent=result==="cancelled"?"Saving cancelled.":"Folder permission is needed.";}
-  catch{status.textContent="Folder save could not be verified. Try the alternative save option.";}
-  if(preparedBlob){native.href=download.href;native.download=preparedName;native.hidden=false;}
+  try{const result=await saveToDevice(folder,preparedBlob,preparedName);if(result==="verified"){status.textContent="WAV saved and verified on your device.";return;}status.textContent=result==="cancelled"?"Saving cancelled.":"Folder access is needed. Select Save Original WAV again.";}
+  catch{status.textContent="File save could not be verified. Select Save WAV to Device to use the browser’s normal save option.";nativeFallback=true;download.textContent="Save WAV to Device";}
  });
 });
-native.addEventListener("click",event=>{if(busy||closed||!preparedBlob){event.preventDefault();return;}status.textContent="Save requested. Open the saved WAV to verify it.";});
 window.addEventListener("pagehide",()=>{closed=true;invalidate();db?.close();db=null;});
 window.addEventListener("pageshow",event=>{if(event.persisted){closed=false;void action(show);}});
 void action(show);

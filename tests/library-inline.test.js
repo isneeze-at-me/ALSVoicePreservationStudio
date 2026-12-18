@@ -2,7 +2,7 @@ import test from "node:test";import assert from "node:assert/strict";import {rea
 const read=p=>readFileSync(new URL("../public/"+p,import.meta.url),"utf8");
 test("each library card has dedicated playback and save controls and compact inline meter",()=>{const h=read("recordings.html"),s=read("src/library-page.js");assert.doesNotMatch(h,/id="library-review"/);assert.match(s,/button\("Playback"/);assert.match(s,/button\("Save"/);assert.doesNotMatch(s,/button\("Download"/);assert.match(s,/actions,player.row,formats/);assert.match(s,/card.play.textContent="Stop Playback"/);assert.match(s,/active.row.hidden=true/);assert.match(s,/playbackTime\(offset\+audio.currentTime\)/);assert.match(s,/playbackPeak\(envelope,audio.currentTime\)/);});
 
-test("save format chooser exposes original WAV and disabled future MP3",()=>{const s=read("src/library-page.js");assert.match(s,/wav.textContent="Original WAV"/);assert.match(s,/button\("Post-processed MP3"/);assert.match(s,/mp3.disabled=true/);assert.match(s,/download.setAttribute\("aria-expanded","true"\)/);assert.match(s,/formats.append\(wav,direct,mp3,note,partBox\)/);});
+test("save format chooser exposes original WAV and disabled future MP3",()=>{const s=read("src/library-page.js");assert.match(s,/wav.textContent="Original WAV"/);assert.match(s,/button\("Post-processed MP3"/);assert.match(s,/mp3.disabled=true/);assert.match(s,/download.setAttribute\("aria-expanded","true"\)/);assert.match(s,/formats.append\(wav,mp3,note,partBox\)/);});
 
 test("Edit navigates to selected recording post-processing page; approval remains available there",()=>{const s=read("src/library-page.js"),h=read("post-processing.html"),p=read("src/post-processing-page.js");assert.match(s,/button\("Edit"/);assert.match(s,/post-processing.html#id=/);assert.match(s,/actions.append\(play,download,editAudio,remove\)/);assert.match(h,/id="processing-approve"/);assert.match(p,/db.updateRecording/);assert.doesNotMatch(s,/const approve=button/);});
 
@@ -20,3 +20,11 @@ test("missing ambient sample gates analysis and uses the existing in-page sound 
 
 test("inspection cannot complete with a saved but incompatible ambient sample",()=>{const p=read("src/post-processing-page.js");assert.match(p,/ambientProfile=inspectionAmbientProfile\(sample,m\)/);assert.match(p,/ambientAvailable=Boolean\(ambientProfile\)/);assert.match(p,/setAmbientReadiness\(sample,record\);if\(!ambientAvailable\)/);assert.match(p,/setAmbientReadiness\(await db.getAmbientSample\(\),record\)/);});
 
+
+test("save prepares original automatically and uses one location-aware save action",()=>{
+ const s=read("src/library-page.js");
+ assert.match(s,/download.setAttribute\("aria-expanded","true"\);void prepareDownload\(m,wav,partBox\)/);
+ assert.match(s,/await saveToDevice\(folderSaver,preparedWav,preparedName\)/);
+ assert.doesNotMatch(s,/Choose Location & Verify/);
+ for(const page of ["record.html","backup.html","recovery.html"])assert.doesNotMatch(read(page),/Choose Location &amp; Verify/);
+});
