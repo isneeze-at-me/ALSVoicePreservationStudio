@@ -1,11 +1,12 @@
 import {renderStatusRow,recordingStatus} from "./recording-status.js";
 import {drawDbMeter,meterPeakDb,METER_SEGMENTS} from "./db-meter.js?v=1";
-import {openRecordingStore} from "./recording-storage.js?v=duplicate-save-1";
+import {openRecordingStore} from "./recording-storage.js?v=device-delete-1";
 import {refreshBackupStatus} from "./backup-history.js";
 import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,wavFilename,WAV_MAX_DATA} from "./wav-export.js";
 import {playbackEnvelope,playbackPeak,playbackTime} from "./playback-meter.js?v=2";
-import {canVerifySave,saveRecordingWav,confirmNativeWav,createFolderSaver} from "./device-save.js?v=numbered-copy-1";
+import {canVerifySave,saveRecordingWav,confirmNativeWav,createFolderSaver} from "./device-save.js?v=device-delete-1";
+import {deleteDeviceWavs,hasDeviceCopy} from "./device-delete.js?v=device-delete-1";
 import {savedRecordings,libraryTotals,sortedRecordings,formatBytes} from "./library-model.js?v=status-pills-1";
 const $=id=>document.getElementById(id),status=$("library-status"),list=$("library-list"),audio=$("library-audio");
 let db=null,closed=false,items=[],busy=false,deletePanel=null,deleteButton=null,loadVersion=0;
@@ -124,10 +125,11 @@ function render(){
   download.disabled=!m.frames;download.setAttribute("aria-expanded","false");download.setAttribute("aria-controls",formats.id);
   const editAudio=button("Edit",()=>{if(busy||closed)return;closePanels();window.location.assign("post-processing.html#id="+encodeURIComponent(m.id));});
   const confirmRow=document.createElement("div");confirmRow.className="library-download-options library-inline-delete";confirmRow.id="delete-options-"+m.id;confirmRow.hidden=true;
-  const warning=document.createElement("p");warning.textContent="Permanently delete this recording? This cannot be undone.";
+  const warning=document.createElement("p");warning.textContent="Permanently delete this recording and any verified WAV files saved by the studio? This cannot be undone.";
   const keep=button("Cancel",()=>{closeDelete();remove.focus();});
-  const confirm=button("Confirm Delete",()=>{if(busy||closed||deletePanel!==confirmRow||confirmRow.hidden)return;void mutate(async()=>{await db.deleteRecording(m.id);return "Recording permanently deleted.";});});
+  const confirm=button("Confirm Delete",()=>{if(busy||closed||deletePanel!==confirmRow||confirmRow.hidden)return;void mutate(async()=>{const copies=await db.getRecordingStatuses([m.id]);await deleteDeviceWavs({store:db,record:m,copy:copies[m.id],folderSaver});await db.deleteRecording(m.id);return hasDeviceCopy(copies[m.id])?"Recording and its verified device WAV files deleted.":"Recording deleted from My Recordings. Any unverified device files must be deleted separately.";});});
   confirmRow.append(warning,keep,confirm);
+  if(hasDeviceCopy(m.deviceCopy))confirmRow.append(button("Delete from My Recordings only",()=>{if(busy||closed||deletePanel!==confirmRow||confirmRow.hidden)return;if(!window.confirm("Remove this recording from My Recordings without deleting its saved device files?"))return;void mutate(async()=>{await db.deleteRecording(m.id);return "Recording removed. Saved device files were kept.";});}));
   const remove=button("Delete",()=>{if(busy||closed)return;const wasOpen=deletePanel===confirmRow&&!confirmRow.hidden;closeDelete();closeDownloadOptions();if(wasOpen)return;stopPlayback();deletePanel=confirmRow;deleteButton=remove;confirmRow.hidden=false;remove.setAttribute("aria-expanded","true");});
   remove.setAttribute("aria-controls",confirmRow.id);remove.setAttribute("aria-expanded","false");
   actions.append(play,download,editAudio,remove);card.append(h,p,tag,actions,player.row,formats,confirmRow);list.append(card);

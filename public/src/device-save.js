@@ -77,12 +77,12 @@ export async function saveRecordingWav({folder,blob,filename,store,range,copy,en
   const name=duplicate?wavCopyBase(filename,range.id)+"_copy_1.wav":filename;
   let handle;try{handle=await env.showSaveFilePicker({suggestedName:name,types:[{description:"WAV audio",accept:{"audio/wav":[".wav"]}}]});}catch(e){if(e?.name==="AbortError")return {result:"cancelled"};throw e;}
   if((await handle.getFile()).size!==0)return {result:"existing"};
-  await writeNewVerifiedFile(handle,blob);result={result:"verified",duplicate,filename:handle.name||name};
+  await writeNewVerifiedFile(handle,blob);result={result:"verified",duplicate,filename:handle.name||name,handle};
  }else return {result:"unsupported"};
  if(result.result!=="verified")return result;
  try{
-  if(result.duplicate)result.recording=await store.addVerifiedWavCopy(range.id,range.startChunk,range.endChunk,result.filename);
-  else result.copy=await store.recordVerifiedWav(range.id,range.startChunk,range.endChunk);
+  if(result.duplicate)result.recording=await store.addVerifiedWavCopy(range.id,range.startChunk,range.endChunk,result.filename,{filename:result.filename,folder:result.folder,handle:result.handle});
+  else result.copy=await store.recordVerifiedWav(range.id,range.startChunk,range.endChunk,{filename:result.filename,folder:result.folder,handle:result.handle});
  }catch{result.statusWarning=true;}
  return result;
 }
@@ -146,7 +146,7 @@ export function createFolderSaver(getStore,env=globalThis){
      const name=duplicate?base+"_copy_"+attempt+".wav":stem+"_"+Array.from(env.crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,"0")).join("")+".wav";
      try{await target.getFileHandle(name);continue;}catch(e){if(e?.name!=="NotFoundError")throw e;}
      const handle=await target.getFileHandle(name,{create:true});await writeNewVerifiedFile(handle,blob);
-     return {result:"verified",duplicate,filename:name};
+     return {result:"verified",duplicate,filename:name,folder:target,handle};
     }
     throw Error("Could not choose an unused file name.");
    }

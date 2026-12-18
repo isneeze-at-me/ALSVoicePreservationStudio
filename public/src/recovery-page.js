@@ -1,5 +1,5 @@
-import {openRecordingStore} from "./recording-storage.js?v=duplicate-save-1";
-import {createFolderSaver,canVerifySave,saveRecordingWav,confirmNativeWav} from "./device-save.js?v=numbered-copy-1";
+import {openRecordingStore} from "./recording-storage.js?v=device-delete-1";
+import {createFolderSaver,canVerifySave,saveRecordingWav,confirmNativeWav} from "./device-save.js?v=device-delete-1";
 import {recoverySnapshot,recoverInterruptedAudio,recordingDuration} from "./recovery.js?v=recovery-3";
 import {buildOriginalWav,planWavParts,wavFilename,createWavPreview} from "./wav-export.js";
 const $=id=>document.getElementById(id),status=$("recovery-status"),refresh=$("recovery-refresh"),recover=$("recover-recording"),list=$("recovered-list"),panel=$("recovery-player"),audio=$("recovery-audio"),download=$("recovery-download"),play=$("recovery-play"),parts=$("recovery-parts"),partSelect=$("recovery-part"),prepare=$("recovery-prepare");

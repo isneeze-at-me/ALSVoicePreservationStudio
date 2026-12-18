@@ -65,8 +65,8 @@ test("same Save selects a file on file-picker-only browsers or leaves native sav
 
 import {saveRecordingWav,confirmNativeWav,existingWavFile,wavCopyBase} from "../public/src/device-save.js";
 test("repeat WAV checks for a previously saved copy, confirms and creates exactly one separate record",async()=>{
- const selected=fakeFolder();let known=null,confirmed=false,questions=0,duplicates=[],originals=0;
- const store={getSaveFolder:async()=>selected.folder,getRecordingStatuses:async()=>({source:known}),recordVerifiedWav:async(id,start,end)=>{originals++;known={ranges:[[start,end]]};return known;},addVerifiedWavCopy:async(id,start,end,filename)=>{duplicates.push({id,start,end,filename});return {id:"copy"};}};
+ const selected=fakeFolder();let known=null,confirmed=false,questions=0,duplicates=[],originals=0,originalFile=null,duplicateFile=null;
+ const store={getSaveFolder:async()=>selected.folder,getRecordingStatuses:async()=>({source:known}),recordVerifiedWav:async(id,start,end,file)=>{originalFile=file;originals++;known={ranges:[[start,end]]};return known;},addVerifiedWavCopy:async(id,start,end,filename,file)=>{duplicateFile=file;duplicates.push({id,start,end,filename});return {id:"copy"};}};
  const env={crypto:globalThis.crypto,showDirectoryPicker:async()=>selected.folder,confirm:()=>{questions++;return confirmed;}};
  const folder=createFolderSaver(()=>store,env);await folder.load();
  const args={folder,blob:new Blob(["voice"]),filename:"voice.wav",store,range:{id:"source",startChunk:0,endChunk:2},env};
@@ -74,7 +74,7 @@ test("repeat WAV checks for a previously saved copy, confirms and creates exactl
  assert.equal((await saveRecordingWav(args)).result,"cancelled");assert.equal(questions,1);assert.equal(selected.files.size,1);assert.equal(duplicates.length,0);
  confirmed=true;const outcome=await saveRecordingWav(args);assert.equal(outcome.result,"verified");assert.equal(outcome.duplicate,true);assert.equal(questions,2);assert.equal(selected.files.size,2);assert.equal(duplicates.length,1);assert.equal(originals,1);
  assert.deepEqual(duplicates[0],{id:"source",start:0,end:2,filename:outcome.filename});assert.equal(await selected.files.get(outcome.filename).text(),"voice");
- assert.equal(outcome.filename,"voice_copy_1.wav");
+ assert.equal(outcome.filename,"voice_copy_1.wav");assert.equal(duplicateFile.filename,outcome.filename);assert.equal(duplicateFile.folder,selected.folder);assert.equal(originalFile.folder,selected.folder);
  const second=await saveRecordingWav(args);assert.equal(second.filename,"voice_copy_2.wav");assert.equal(duplicates.length,2);
  assert.equal(await selected.files.get(outcome.filename).text(),"voice");
 
