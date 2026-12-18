@@ -1,13 +1,15 @@
-import {renderStatusRow} from "./recording-status.js";
+import {renderStatusRow} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-next-2";
 import "./comfort-loader.js?v=storage-validation-1";
-import {openRecordingStore} from "./recording-storage.js?v=clean-wav-name-1";
+import {openRecordingStore,newLocalId} from "./recording-storage.js?v=auto-mp3-1";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";
 import {analyzeRecording,analysisAdvice} from "./recording-analysis.js?v=2";
 import {OPTIONS,recommendProcessing} from "./processing-options.js?v=1";
 import {playbackTime,playbackEnvelope,playbackPeak} from "./playback-meter.js?v=2";
 import {buildOriginalWav} from "./wav-export.js";
+import {saveProcessedDevice} from "./processed-device.js";
+import {encodeProcessedMp3,processingChoices} from "./processed-audio.js";
 import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=2";
 import {inspectionAmbientProfile,hasUsableAmbientSample} from "./ambient-sample.js?v=ambient-match-1";
 const $=id=>document.getElementById(id),status=$("processing-status"),name=$("processing-title"),saveName=$("processing-save-name");
@@ -27,7 +29,7 @@ window.addEventListener("pagehide",()=>{version++;ambientAvailable=false;$("proc
 
 const levelText=n=>n===null?"Not enough data":n.toFixed(1)+" dBFS";
 function showAnalysis(a){
- clearPreview();recommendations=recommendProcessing(a);if(ambientProfile){recommendations.noise={on:false,reason:"Matching ambient sample available. Enable if background noise is audible."};}else{recommendations.noise={on:false,reason:"No matching ambient sample. Run the ambient test using the same microphone and sample rate."};}choices=Object.fromEntries(OPTIONS.map(o=>[o.key,recommendations[o.key].on]));renderOptions();
+ clearPreview();recommendations=recommendProcessing(a);if(ambientProfile){recommendations.noise={on:false,reason:"Matching ambient sample available. Enable if background noise is audible."};}else{recommendations.noise={on:false,reason:"No matching ambient sample. Run the ambient test using the same microphone and sample rate."};}choices=record.deviceCopy?.processing?.choices?processingChoices(record.deviceCopy.processing.choices):Object.fromEntries(OPTIONS.map(o=>[o.key,recommendations[o.key].on]));if(!ambientProfile)choices.noise=false;renderOptions();
  const advice=analysisAdvice(a);$("analysis-verdict").textContent=advice.label;$("analysis-advice").textContent=advice.detail;
  $("analysis-peak").textContent=levelText(a.peakDb);$("analysis-rms").textContent=levelText(a.rmsDb);$("analysis-typical").textContent=levelText(a.typicalPeakDb);$("analysis-noise").textContent=levelText(a.quietRmsDb);$("analysis-quiet").textContent=a.quietPercent.toFixed(1)+"%";$("analysis-clipped").textContent=a.clippedSamples.toLocaleString()+" ("+a.clippedPercent.toFixed(3)+"%)";$("analysis-end").textContent=playbackTime(a.seconds);
  const svg=$("analysis-wave");svg.replaceChildren();
@@ -41,7 +43,7 @@ async function analyzeOnLoad(){
  if(!ambientAvailable){showAmbientRequired();return;}
  if(!record.frames){results.hidden=true;progress.hidden=true;analysisHeading.textContent="Audio File Analysis Unavailable";analysisStatus.hidden=false;analysisStatus.textContent="This recording contains no audio to analyze.";return;}
  clearPreview();const v=version,controller=new AbortController();analysisJob=controller;results.hidden=true;progress.hidden=false;progress.value=0;analysisHeading.textContent="Inspecting Audio File";analysisStatus.textContent="";analysisStatus.hidden=true;
- try{const a=await analyzeRecording(db,record.id,{signal:controller.signal,onProgress:p=>{if(v===version)progress.value=Math.round(p*100);}});if(v!==version||controller.signal.aborted)return;setAmbientReadiness(await db.getAmbientSample(),record);if(v!==version||controller.signal.aborted)return;if(!ambientAvailable){render();showAmbientRequired();return;}showAnalysis(a);analysisHeading.textContent="Audio File Inspection Completed";}
+ try{const a=await analyzeRecording(db,record.id,{signal:controller.signal,onProgress:p=>{if(v===version)progress.value=Math.round(p*100);}});if(v!==version||controller.signal.aborted)return;setAmbientReadiness(await db.getAmbientSample(),record);if(v!==version||controller.signal.aborted)return;if(!ambientAvailable){render();showAmbientRequired();return;}showAnalysis(a);analysisHeading.textContent="Audio File Inspection Completed";void generateProcessed();}
  catch(e){if(v===version){analysisHeading.textContent="Audio File Analysis Unavailable";analysisStatus.hidden=false;analysisStatus.textContent=controller.signal.aborted?"Analysis cancelled.":e.message||"Analysis failed.";}}
  finally{if(v===version&&analysisJob===controller){analysisJob=null;progress.hidden=true;}}
 }
@@ -53,7 +55,7 @@ function renderOptions(){
    const row=document.createElement("div"),label=document.createElement("div"),heading=document.createElement("strong"),reason=document.createElement("p"),toggle=document.createElement("button");
    row.className="processing-option";heading.textContent=option.label;reason.className="muted";reason.id="processing-reason-"+option.key;
    label.append(heading,reason);toggle.type="button";toggle.className="processing-toggle";toggle.setAttribute("aria-label",option.label);toggle.setAttribute("aria-describedby",reason.id);
-   toggle.addEventListener("click",()=>{if(option.key==="noise"&&!ambientProfile){$("processing-noise-selection").hidden=false;return;}choices[option.key]=!choices[option.key];invalidateEnhanced();updateOptions();});
+   toggle.addEventListener("click",()=>{if(option.key==="noise"&&!ambientProfile){$("processing-noise-selection").hidden=false;return;}choices[option.key]=!choices[option.key];updateOptions();void generateProcessed();});
    row.append(label,toggle);root.append(row);optionButtons.set(option.key,{toggle,reason});
   }
  }
@@ -66,13 +68,13 @@ function updateOptions(){
  $("processing-selection").textContent=Object.values(choices).filter(Boolean).length+" processing options selected. Original audio unchanged.";
 }
 
-const original=$("processing-original"),enhanced=$("processing-enhanced"),generate=$("processing-generate"),audio=$("processing-audio"),previewStatus=$("processing-preview-status"),playRow=$("processing-play-row"),meter=[...$("processing-meter").children];
+const original=$("processing-original"),enhanced=$("processing-enhanced"),renderStatus=$("processing-render-status"),audio=$("processing-audio"),previewStatus=$("processing-preview-status"),playRow=$("processing-play-row"),meter=[...$("processing-meter").children];
 drawDbMeter(meter,-90);
 let renderJob=null,playJob=null,playVersion=0,playTimer=null,activePreview=null,playing=false,started=false,previewUrl=null,originalWav=null,enhancedWav=null,originalLevels=null,enhancedLevels=null;
-function updatePreviewButtons(){original.textContent=activePreview==="original"&&playing?"Stop Playback":"Original Playback";enhanced.textContent=activePreview==="enhanced"&&playing?"Stop Playback":"Enhanced Playback";enhanced.disabled=!enhancedWav;generate.textContent=renderJob?"Cancel Preparation":"Prepare Enhanced Audio";}
+function updatePreviewButtons(){original.textContent=activePreview==="original"&&playing?"Stop Playback":"Original Playback";enhanced.textContent=activePreview==="enhanced"&&playing?"Stop Playback":"Enhanced Playback";enhanced.disabled=!enhancedWav;}
 function stopPreview(){playVersion++;playJob?.abort();playJob=null;playing=false;started=false;clearInterval(playTimer);playTimer=null;audio.pause();audio.removeAttribute("src");audio.load();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;activePreview=null;playRow.hidden=true;updatePreviewButtons();}
-function invalidateEnhanced(){renderJob?.abort();renderJob=null;if(activePreview==="enhanced")stopPreview();enhancedWav=enhancedLevels=null;updatePreviewButtons();previewStatus.textContent="Prepare enhanced audio using the current selections.";}
-function clearPreview(){stopPreview();renderJob?.abort();renderJob=null;originalWav=originalLevels=enhancedWav=enhancedLevels=null;previewStatus.textContent="";updatePreviewButtons();}
+function invalidateEnhanced(){renderJob?.abort();renderJob=null;if(activePreview==="enhanced")stopPreview();enhancedWav=enhancedLevels=null;updatePreviewButtons();}
+function clearPreview(){stopPreview();renderJob?.abort();renderJob=null;originalWav=originalLevels=enhancedWav=enhancedLevels=null;previewStatus.textContent="";renderStatus.textContent="";updatePreviewButtons();}
 function tickPreview(){if(!playing||!activePreview)return;const w=activePreview==="original"?originalWav:enhancedWav,e=activePreview==="original"?originalLevels:enhancedLevels;if(!w)return;const peak=playbackPeak(e,audio.currentTime),level=meterPeakDb(peak);drawDbMeter(meter,level);$("processing-time").textContent=playbackTime(audio.currentTime)+" / "+playbackTime(w.frames/w.sampleRate);}
 async function playPreview(kind){
  if(!record||!db||!ambientAvailable||results.hidden)return;
@@ -81,7 +83,7 @@ async function playPreview(kind){
  stopPreview();activePreview=kind;playing=true;updatePreviewButtons();const v=playVersion,controller=new AbortController();playJob=controller;
  try{
   if(kind==="original"&&!originalWav){previewStatus.textContent="Preparing original playback…";const w=await buildOriginalWav(db,record.id,{signal:controller.signal});const levels=await playbackEnvelope(w,{signal:controller.signal});if(v!==playVersion)return;originalWav=w;originalLevels=levels;}
-  if(v!==playVersion)return;const w=kind==="original"?originalWav:enhancedWav;if(!w)throw Error("Prepare enhanced audio first.");
+  if(v!==playVersion)return;const w=kind==="original"?originalWav:enhancedWav;if(!w)throw Error("Processing is not complete yet.");
   previewUrl=URL.createObjectURL(w.blob);audio.src=previewUrl;playRow.hidden=false;tickPreview();
   try{await audio.play();}catch{if(v===playVersion){playing=false;updatePreviewButtons();previewStatus.textContent="Audio ready. Select playback again.";}return;}
  }catch(e){if(v===playVersion){stopPreview();previewStatus.textContent=e.message;}}
@@ -89,17 +91,45 @@ async function playPreview(kind){
 original.addEventListener("click",()=>void playPreview("original"));enhanced.addEventListener("click",()=>void playPreview("enhanced"));
 audio.addEventListener("playing",()=>{if(activePreview&&playing){started=true;clearInterval(playTimer);playTimer=setInterval(tickPreview,50);tickPreview();previewStatus.textContent=activePreview==="original"?"Playing original audio.":"Playing enhanced audio.";}});
 audio.addEventListener("timeupdate",tickPreview);audio.addEventListener("ended",stopPreview);audio.addEventListener("pause",()=>{if(started&&playing&&audio.paused&&!audio.ended)stopPreview();});audio.addEventListener("error",()=>{if(activePreview&&previewUrl){stopPreview();previewStatus.textContent="Playback failed.";}});
-generate.addEventListener("click",async()=>{
- if(renderJob){renderJob.abort();renderJob=null;updatePreviewButtons();previewStatus.textContent="Preparation cancelled.";return;}
+async function generateProcessed(){
  if(!record||!db||!ambientAvailable||results.hidden||!Object.keys(choices).length)return;
- if(record.bytes>MAX_PREVIEW_BYTES){previewStatus.textContent="This recording exceeds the current enhanced-preview memory limit. Original playback and saving remain available.";return;}
- const selection={...choices};
- if(selection.noise&&!ambientProfile){previewStatus.textContent="A matching ambient sample is required.";return;}
- invalidateEnhanced();const controller=new AbortController(),v=version;renderJob=controller;updatePreviewButtons();
- try{previewStatus.textContent="Reading original audio…";const latest=selection.noise?inspectionAmbientProfile(await db.getAmbientSample(),record):null;if(selection.noise&&!latest)throw Error("The latest ambient sample no longer matches this recording. Repeat the ambient test.");const source=await readOriginalSamples(db,record.id,{signal:controller.signal});const w=await renderEnhanced(source.samples,source.sampleRate,selection,{ambientProfile:latest,signal:controller.signal,onStage:s=>{if(renderJob===controller)previewStatus.textContent=s;}});const levels=await playbackEnvelope(w,{signal:controller.signal});if(v!==version||renderJob!==controller||controller.signal.aborted)return;enhancedWav=w;enhancedLevels=levels;previewStatus.textContent="Enhanced audio ready. Compare it with the original.";}
- catch(e){if(v===version&&renderJob===controller)previewStatus.textContent=controller.signal.aborted?"Preparation cancelled.":e.message;}
- finally{if(renderJob===controller){renderJob=null;updatePreviewButtons();}}
-});
+ invalidateEnhanced();const selection=processingChoices(choices),controller=new AbortController(),v=version,token=newLocalId(),store=db,sourceRecord=record;
+ renderJob=controller;updatePreviewButtons();
+ const current=()=>v===version&&renderJob===controller&&!controller.signal.aborted;
+ const setProcessing=meta=>{record={...record,deviceCopy:{...record.deviceCopy,processing:meta}};renderStatusRow($("processing-status-row"),record);};
+ setProcessing({state:"pending",choices:selection,token});renderStatus.textContent="Processing audio…";
+ try{
+  await store.beginProcessing(sourceRecord.id,token,selection);if(!current())return;
+  if(sourceRecord.bytes>MAX_PREVIEW_BYTES)throw Error("This recording exceeds the current processing memory limit. Your original audio is retained.");
+  const latest=selection.noise?inspectionAmbientProfile(await store.getAmbientSample(),sourceRecord):null;
+  if(selection.noise&&!latest)throw Error("The latest ambient sample no longer matches this recording. Repeat the ambient test.");
+  const source=await readOriginalSamples(store,sourceRecord.id,{signal:controller.signal});
+  const w=await renderEnhanced(source.samples,source.sampleRate,selection,{ambientProfile:latest,signal:controller.signal,onStage:s=>{if(current())renderStatus.textContent=s;}});
+  const levels=await playbackEnvelope(w,{signal:controller.signal});
+  const artifact=await encodeProcessedMp3(w,{signal:controller.signal,onProgress:p=>{if(current())renderStatus.textContent="Creating 192 kbps MP3… "+Math.round(p*100)+"%";}});
+  if(!current())return;
+  const meta=await store.commitProcessed(sourceRecord.id,token,artifact);if(!current())return;
+  if(!meta)throw Error("Processing selections changed in another tab. Reopen this recording.");
+  // Play the actual MP3. The meter follows the processed PCM envelope.
+  enhancedWav=artifact;enhancedLevels=levels;setProcessing(meta);renderStatus.textContent="Processed MP3 ready (192 kbps).";
+  // A verified device copy, when present and permission is still granted,
+  // is replaced in place. Never create an extra device file automatically.
+  const updateDevice=async()=>{
+   if(!current())return;
+   const prior=await store.getProcessedDevice(sourceRecord.id);if(!prior||!current())return;
+   const latest=await store.getProcessedAudio(sourceRecord.id);if(!current()||latest?.token!==token)return;
+   const file=await saveProcessedDevice({artifact,prior,replaceOnly:true});
+   if(file)await store.recordProcessedDevice(sourceRecord.id,file);
+  };
+  try{if(navigator.locks)await navigator.locks.request("alsvoice-processed-device-"+sourceRecord.id,updateDevice);else await updateDevice();}
+  catch{if(current())renderStatus.textContent="Processed MP3 ready. Save it again to update the device copy.";}
+ }catch(e){
+  if(current()){
+   try{await store.failProcessing(sourceRecord.id,token);}catch{}
+   if(current()){setProcessing({state:"failed",choices:selection,token});renderStatus.textContent=e.message||"Processing failed. Your original audio is unchanged.";}
+  }
+ }finally{if(renderJob===controller){renderJob=null;updatePreviewButtons();}}
+}
 
 const ambientPanel=$("processing-ambient-test"),ambientRequired=$("processing-ambient-required");
 function setAmbientReadiness(sample,m){

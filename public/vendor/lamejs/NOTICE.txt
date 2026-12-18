@@ -1,0 +1,6 @@
+LAME MP3 encoder (lamejs 1.2.1), Alex Zhukov and the LAME project.
+Unmodified lame.min.js from https://github.com/zhuker/lamejs/tree/582bbba6a12f981b984d8fb9e1874499fed85675
+Corresponding complete source and build instructions: https://github.com/zhuker/lamejs/tree/582bbba6a12f981b984d8fb9e1874499fed85675
+LAME project: https://lame.sourceforge.net/
+Licensed under LGPL-3.0; see LGPL-3.0.txt and GPL-3.0.txt.
+The encoder is a separately loaded, replaceable script. No audio leaves the device.

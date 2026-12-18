@@ -27,6 +27,20 @@ export async function runStorageIntegration(){
   await b.append(next.manifest.id,next.owner,0,chunk);
   await b.finish(next.manifest.id,next.owner);
   check((await b.list()).length===2,"Both recordings retained");
+  const recId=next.manifest.id,t1=newLocalId(),t2=newLocalId();
+  const artifact={blob:new Blob(["synthetic transaction payload"],{type:"audio/mpeg"}),bitrate:192,frames:4,sampleRate:48000};
+  await b.beginProcessing(recId,t1,{compression:true});await b.beginProcessing(recId,t2,{compression:false});
+  check(await b.commitProcessed(recId,t1,artifact)===null,"Stale processing token must not commit");
+  check(await b.getProcessedAudio(recId)===null,"Pending processing must not export old audio");
+  check((await b.commitProcessed(recId,t2,artifact)).state==="ready","Processed audio committed");
+  check((await b.getProcessedAudio(recId)).choices.compression===false,"Deselection persisted");
+  const t3=newLocalId();await b.beginProcessing(recId,t3,{noise:true});
+  check(await b.getProcessedAudio(recId)===null,"Superseded audio not available");
+  const updated={...artifact,blob:new Blob(["replacement"],{type:"audio/mpeg"})};
+  await b.commitProcessed(recId,t3,updated);
+  check(await (await b.getProcessedAudio(recId)).blob.text()==="replacement","MP3 replaced");
+  await b.deleteRecording(recId);check(await b.getProcessedAudio(recId)===null,"Derived audio deleted with recording");
   return "Storage integration passed";
  }finally{a.close();b.close();await new Promise((resolve,reject)=>{const q=indexedDB.deleteDatabase(name);q.onsuccess=resolve;q.onerror=()=>reject(q.error);q.onblocked=()=>reject(Error("Test database blocked"));});}
 }
+

@@ -1,13 +1,14 @@
-import {renderStatusRow,recordingStatus} from "./recording-status.js";
+import {renderStatusRow,recordingStatus} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb,METER_SEGMENTS} from "./db-meter.js?v=1";
-import {openRecordingStore} from "./recording-storage.js?v=clean-wav-name-1";
+import {openRecordingStore} from "./recording-storage.js?v=auto-mp3-1";
 import {refreshBackupStatus} from "./backup-history.js";
 import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,deviceWavFilename,WAV_MAX_DATA} from "./wav-export.js?v=clean-wav-name-1";
 import {playbackEnvelope,playbackPeak,playbackTime} from "./playback-meter.js?v=2";
 import {canVerifySave,saveRecordingWav,confirmNativeWav,createFolderSaver} from "./device-save.js?v=clean-wav-name-1";
+import {processedFilename,saveProcessedDevice,deleteProcessedDevice} from "./processed-device.js";
 import {deleteDeviceWavs,hasDeviceCopy} from "./device-delete.js?v=combined-delete-1";
-import {savedRecordings,libraryTotals,sortedRecordings,formatBytes} from "./library-model.js?v=status-pills-1";
+import {savedRecordings,libraryTotals,sortedRecordings,formatBytes} from "./library-model.js?v=auto-mp3-1";
 const $=id=>document.getElementById(id),status=$("library-status"),list=$("library-list"),audio=$("library-audio");
 let db=null,closed=false,items=[],busy=false,deletePanel=null,deleteButton=null,loadVersion=0;
 let active=null,playJob=null,playVersion=0,playUrl=null,timer=null,playing=false,started=false,envelope=null,partPlan=[],partIndex=0,offset=0;
@@ -30,7 +31,7 @@ async function saveReady(event){
    if(outcome.statusWarning){status.textContent="WAV saved and verified, but My Recordings could not be updated.";return;}
    if(outcome.duplicate){closePanels();await refresh();if(!closed)status.textContent="Extra WAV saved and added to My Recordings.";return;}
    if(item&&outcome.copy&&outcome.copy.recordingTitle&&item.title!==outcome.copy.recordingTitle){closePanels();await refresh();if(!closed)status.textContent="WAV saved and verified on your device.";return;}
-   if(item&&outcome.copy){item.deviceCopy=outcome.copy;const row=list.querySelector('[data-status-for="'+item.id+'"]');if(row)renderStatusRow(row,item);$("library-saved-time").textContent=playbackTime(libraryTotals(items).savedSeconds);if($("library-filter").value==="unsaved"&&recordingStatus(item).saved){closePanels();render();}}
+   if(item&&outcome.copy){item.deviceCopy={...item.deviceCopy,...outcome.copy};const row=list.querySelector('[data-status-for="'+item.id+'"]');if(row)renderStatusRow(row,item);$("library-saved-time").textContent=playbackTime(libraryTotals(items).savedSeconds);if($("library-filter").value==="unsaved"&&recordingStatus(item).saved){closePanels();render();}}
    status.textContent="WAV saved and verified on your device.";
   }else if(outcome.result==="cancelled")status.textContent="Saving cancelled. The browser copy is unchanged.";
   else if(outcome.result==="existing")status.textContent="That file already exists. Open Save again and choose a different name.";
@@ -39,6 +40,7 @@ async function saveReady(event){
  }catch{fallback();}finally{if(!closed&&v===downloadVersion)closeDownloadOptions();busy=false;}
 }
 let preparedWav=null,preparedName=null,preparedRange=null,nativeFallback=false,fallbackRecordingId=null;
+let mp3Url=null,mp3Artifact=null,mp3Prior=null;
 let downloadJob=null,downloadVersion=0,downloadUrl=null,downloadLink=null,formatPanel=null,formatButton=null;
 const button=(label,action)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",action);return b;};
 function meterLevel(card,peak){
@@ -48,7 +50,7 @@ function tick(){if(active&&playing){active.time.textContent=playbackTime(offset+
 function releaseAudio(){clearInterval(timer);timer=null;started=false;audio.pause();audio.removeAttribute("src");audio.load();if(playUrl)URL.revokeObjectURL(playUrl);playUrl=null;envelope=null;}
 function stopPlayback(){playVersion++;playJob?.abort();playJob=null;playing=false;releaseAudio();if(active){active.play.textContent="Playback";active.row.hidden=true;meterLevel(active,0);}active=null;partPlan=[];partIndex=0;offset=0;}
 function clearDownload(){nativeFallback=false;preparedWav=preparedName=preparedRange=null;downloadVersion++;downloadJob?.abort();downloadJob=null;if(downloadLink){downloadLink.removeAttribute("aria-disabled");downloadLink.removeAttribute("download");downloadLink.setAttribute("href","#");downloadLink.textContent=downloadLink.dataset.label||"Save";}if(downloadUrl)URL.revokeObjectURL(downloadUrl);downloadUrl=null;downloadLink=null;}
-function hideDownloadOptions(){if(formatPanel)formatPanel.hidden=true;if(formatButton)formatButton.setAttribute("aria-expanded","false");formatPanel=formatButton=null;}
+function hideDownloadOptions(){if(mp3Url){const url=mp3Url;setTimeout(()=>URL.revokeObjectURL(url),1000);}mp3Url=null;mp3Artifact=mp3Prior=null;if(formatPanel)formatPanel.hidden=true;if(formatButton)formatButton.setAttribute("aria-expanded","false");formatPanel=formatButton=null;}
 function closeDownloadOptions(){clearDownload();hideDownloadOptions();}
 function closeDelete(){if(deletePanel)deletePanel.hidden=true;if(deleteButton)deleteButton.setAttribute("aria-expanded","false");deletePanel=deleteButton=null;}
 function closePanels(){stopPlayback();closeDownloadOptions();closeDelete();}
@@ -117,18 +119,31 @@ function render(){
   const player=createCardPlayback(m,play),partBox=document.createElement("div");partBox.className="library-download-parts";partBox.hidden=true;
   const formats=document.createElement("div");formats.className="library-download-options";formats.hidden=true;formats.id="download-options-"+m.id;
   const wav=document.createElement("a");wav.className="button";wav.href="#";wav.textContent="Original WAV";wav.dataset.label=wav.textContent;
-  wav.addEventListener("click",e=>{if(wav.hasAttribute("download")){void saveReady(e);return;}e.preventDefault();if(!busy&&!closed&&m.frames&&wav.getAttribute("aria-disabled")!=="true"&&partBox.hidden)void prepareDownload(m,wav,partBox);});
-  // MP3 is deliberately unavailable until a real post-processed derivative exists.
-  const mp3=button("Post-processed MP3",()=>{});mp3.disabled=true;mp3.setAttribute("aria-describedby","mp3-note-"+m.id);
-  const note=document.createElement("p");note.id="mp3-note-"+m.id;note.className="muted";note.textContent="MP3 will be available after post-processing is implemented.";
+  wav.addEventListener("click",e=>{if(wav.hasAttribute("download")){void saveReady(e);return;}e.preventDefault();if(!busy&&!closed&&m.frames&&wav.getAttribute("aria-disabled")!=="true"&&partBox.hidden)void prepareDownload(m,wav,partBox);void prepareMp3();});
+  const mp3=document.createElement("a");mp3.className="button";mp3.textContent="Post-processed MP3";mp3.href="#";mp3.setAttribute("aria-disabled","true");mp3.setAttribute("aria-describedby","mp3-note-"+m.id);
+  const note=document.createElement("p");note.id="mp3-note-"+m.id;note.className="muted";note.textContent="Process the recording to create an MP3.";note.hidden=recordingStatus(m).processed;
+  mp3.addEventListener("click",async e=>{
+   if(busy||closed||!mp3Artifact||formatPanel!==formats||mp3.getAttribute("aria-disabled")==="true"){e.preventDefault();return;}
+   if(!canVerifySave(folderSaver)){status.textContent="Save requested. Verify the MP3 on your device.";hideDownloadOptions();return;}
+   e.preventDefault();busy=true;
+   try{const save=async()=>{const latest=await db.getProcessedAudio(m.id);if(latest?.token!==mp3Artifact.token)throw Error("Processing changed. Open Save again.");const prior=await db.getProcessedDevice(m.id);const file=await saveProcessedDevice({folderSaver,artifact:latest,prior,filename:processedFilename(m.title)});if(file){await db.recordProcessedDevice(m.id,file);status.textContent="Processed MP3 saved and verified on your device.";}else status.textContent="Saving cancelled.";};if(navigator.locks)await navigator.locks.request("alsvoice-processed-device-"+m.id,save);else await save();}
+   catch(error){status.textContent=error.message||"MP3 could not be saved.";}
+   finally{closeDownloadOptions();busy=false;}
+  });
+  async function prepareMp3(){
+   mp3.setAttribute("aria-disabled","true");mp3.removeAttribute("download");mp3.href="#";
+   if(!recordingStatus(m).processed)return;const v=downloadVersion;
+   try{const [artifact,prior]=await Promise.all([db.getProcessedAudio(m.id),db.getProcessedDevice(m.id)]);if(closed||v!==downloadVersion||formatPanel!==formats||!artifact)return;mp3Artifact=artifact;mp3Prior=prior;mp3Url=URL.createObjectURL(artifact.blob);mp3.href=mp3Url;mp3.download=processedFilename(m.title);mp3.removeAttribute("aria-disabled");}
+   catch{if(formatPanel===formats)status.textContent="Processed MP3 is unavailable.";}
+  }
   formats.append(wav,mp3,note,partBox);
-  const download=button("Save",()=>{if(busy||closed||!m.frames)return;const wasOpen=formatPanel===formats&&!formats.hidden;closeDelete();closeDownloadOptions();if(wasOpen)return;partBox.replaceChildren();partBox.hidden=true;formatPanel=formats;formatButton=download;formats.hidden=false;download.setAttribute("aria-expanded","true");void prepareDownload(m,wav,partBox);});
+  const download=button("Save",()=>{if(busy||closed||!m.frames)return;const wasOpen=formatPanel===formats&&!formats.hidden;closeDelete();closeDownloadOptions();if(wasOpen)return;partBox.replaceChildren();partBox.hidden=true;formatPanel=formats;formatButton=download;formats.hidden=false;download.setAttribute("aria-expanded","true");void prepareDownload(m,wav,partBox);void prepareMp3();});
   download.disabled=!m.frames;download.setAttribute("aria-expanded","false");download.setAttribute("aria-controls",formats.id);
   const editAudio=button("Edit",()=>{if(busy||closed)return;closePanels();window.location.assign("post-processing.html#id="+encodeURIComponent(m.id));});
   const confirmRow=document.createElement("div");confirmRow.className="library-download-options library-inline-delete";confirmRow.id="delete-options-"+m.id;confirmRow.hidden=true;
-  const warning=document.createElement("p");warning.textContent="Permanently delete this recording and any verified WAV files saved by the studio? This cannot be undone.";
+  const warning=document.createElement("p");warning.textContent="Permanently delete this recording and any verified audio files saved by the studio? This cannot be undone.";
   const keep=button("Cancel",()=>{closeDelete();remove.focus();});
-  const confirm=button("Confirm Delete",()=>{if(busy||closed||deletePanel!==confirmRow||confirmRow.hidden)return;void mutate(async()=>{const copies=await db.getRecordingStatuses([m.id]);await deleteDeviceWavs({store:db,record:m,copy:copies[m.id],folderSaver});await db.deleteRecording(m.id);return hasDeviceCopy(copies[m.id])?"Recording and its verified device WAV files deleted.":"Recording deleted from My Recordings. Any unverified device files must be deleted separately.";});});
+  const confirm=button("Confirm Delete",()=>{if(busy||closed||deletePanel!==confirmRow||confirmRow.hidden)return;void mutate(async()=>{const copies=await db.getRecordingStatuses([m.id]);await deleteDeviceWavs({store:db,record:m,copy:copies[m.id],folderSaver});let mp3Device;const removeProcessed=async()=>{mp3Device=await db.getProcessedDevice(m.id);await deleteProcessedDevice(mp3Device);await db.deleteRecording(m.id);};if(navigator.locks)await navigator.locks.request("alsvoice-processed-device-"+m.id,removeProcessed);else await removeProcessed();return hasDeviceCopy(copies[m.id])||mp3Device?"Recording and its verified device audio files deleted.":"Recording deleted from My Recordings. Any unverified device files must be deleted separately.";});});
   confirmRow.append(warning,keep,confirm);
   const remove=button("Delete",()=>{if(busy||closed)return;const wasOpen=deletePanel===confirmRow&&!confirmRow.hidden;closeDelete();closeDownloadOptions();if(wasOpen)return;stopPlayback();deletePanel=confirmRow;deleteButton=remove;confirmRow.hidden=false;remove.setAttribute("aria-expanded","true");});
   remove.setAttribute("aria-controls",confirmRow.id);remove.setAttribute("aria-expanded","false");

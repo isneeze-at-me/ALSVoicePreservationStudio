@@ -1,5 +1,6 @@
 import {verifiedWavState} from "./recording-status.js?v=device-delete-1";
 import {deviceRecordingTitle} from "./wav-export.js?v=clean-wav-name-1";
+import {processingChoices,MP3_BITRATE,MP3_RATES} from "./processed-audio.js";
 import {applyBackupProgress} from "./backup-history.js";
 /**
  * Local recording store, schema v2. IndexedDB is the common denominator across
@@ -211,8 +212,32 @@ function makeStore(db,clock,crypto){
   getRecordingStatuses:ids=>run(["control"],"readonly",({get,set})=>{
    const result=Object.create(null);let remaining=ids.length;
    if(!remaining){set(result);return;}
-   for(const id of ids)get("control","device-copy-"+id,v=>{if(v)result[id]=v;if(!--remaining)set(result);});
+   for(const id of ids)get("control","device-copy-"+id,v=>get("control","processing-"+id,processing=>{if(v||processing)result[id]={...v,processing:processing||null};if(!--remaining)set(result);}));
   }),
+  beginProcessing:(id,token,choices)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("recordings",id,m=>{
+   if(!m||!["completed","interrupted"].includes(m.status)||!m.frames||!validId(token))throw fail("invalid","Invalid processing request.");
+   const meta={id:"processing-"+id,token,choices:processingChoices(choices),state:"pending"};
+   tx.objectStore("control").put(meta);set(meta);
+  })),
+  commitProcessed:(id,token,artifact)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("recordings",id,m=>get("control","processing-"+id,meta=>{
+   if(!m||meta?.token!==token||meta.state!=="pending"){set(null);return;}
+   if(!(artifact.blob instanceof Blob)||artifact.blob.type!=="audio/mpeg"||!artifact.blob.size||artifact.bitrate!==MP3_BITRATE||!MP3_RATES.includes(artifact.sampleRate)||!Number.isSafeInteger(artifact.frames)||artifact.frames<1)throw fail("invalid","Invalid processed MP3.");
+   const next={...meta,state:"ready",bytes:artifact.blob.size,frames:artifact.frames,sampleRate:artifact.sampleRate,bitrate:artifact.bitrate,completedAt:clock()};
+   tx.objectStore("control").put({id:"processed-audio-"+id,token,blob:artifact.blob});tx.objectStore("control").put(next);set(next);
+  }))),
+  failProcessing:(id,token)=>run(["control"],"readwrite",({tx,get,set})=>get("control","processing-"+id,meta=>{
+   if(meta?.token!==token||meta.state!=="pending"){set(null);return;}
+   const next={...meta,state:"failed"};tx.objectStore("control").put(next);set(next);
+  })),
+  getProcessedAudio:id=>run(["control"],"readonly",({get,set})=>get("control","processing-"+id,meta=>{
+   if(meta?.state!=="ready"){set(null);return;}
+   get("control","processed-audio-"+id,entry=>set(entry?.token===meta.token&&entry.blob?.size===meta.bytes?{...meta,blob:entry.blob}:null));
+  })),
+  getProcessedDevice:id=>run(["control"],"readonly",({get,set})=>get("control","processed-device-"+id,v=>set(v||null))),
+  recordProcessedDevice:(id,file)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("recordings",id,m=>{
+   if(!m||!file?.filename||!file.handle||!file.sha256)throw fail("invalid","Invalid device MP3.");
+   tx.objectStore("control").put({...file,id:"processed-device-"+id});set(true);
+  })),
   recordVerifiedWav:(id,startChunk,endChunk,deviceFile)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("recordings",id,m=>{
    get("control","device-copy-"+id,previous=>{
     const next=verifiedWavState(m,previous,startChunk,endChunk,clock(),deviceFile);
@@ -253,7 +278,7 @@ function makeStore(db,clock,crypto){
    get("recordings",id,m=>{
     if(!m||!["completed","interrupted"].includes(m.status))throw fail("invalid","Only saved recordings can be deleted.");
     const cursor=tx.objectStore("chunks").index("recordingId").openCursor(id);
-    cursor.onsuccess=()=>{try{const c=cursor.result;if(c){c.delete();c.continue();}else{tx.objectStore("recordings").delete(id);tx.objectStore("control").delete("device-copy-"+id);set(true);}}catch{tx.abort();}};
+    cursor.onsuccess=()=>{try{const c=cursor.result;if(c){c.delete();c.continue();}else{tx.objectStore("recordings").delete(id);tx.objectStore("control").delete("device-copy-"+id);tx.objectStore("control").delete("processing-"+id);tx.objectStore("control").delete("processed-audio-"+id);tx.objectStore("control").delete("processed-device-"+id);set(true);}}catch{tx.abort();}};
    });
   })),
   /** Acquire exclusive capture lease and create manifest in one transaction.

@@ -12,15 +12,15 @@ export function verifiedWavState(m,previous,startChunk,endChunk,now=Date.now(),d
 }
 export function recordingStatus(m,copy=m?.deviceCopy){
  const saved=Boolean(m?.chunkCount>0&&copy?.chunkCount===m.chunkCount&&Array.isArray(copy.ranges)&&copy.ranges.length===1&&Array.isArray(copy.ranges[0])&&copy.ranges[0][0]===0&&copy.ranges[0][1]===m.chunkCount);
- // Enhanced audio is a temporary preview today; no durable derivative exists.
- return {saved,processed:false};
+ const processed=copy?.processing?.state==="ready"&&copy.processing.bitrate===192&&copy.processing.bytes>0;
+ return {saved,processed:Boolean(processed)};
 }
 export function renderStatusRow(row,m,copy=m?.deviceCopy){
  const {saved,processed}=recordingStatus(m,copy);
  row.replaceChildren();
  for(const [yes,no,active,meaning] of [
   ["Saved","Not saved",saved,saved?"Complete WAV copy previously verified on this device":"No complete verified WAV copy recorded"],
-  ["Processed","Not processed",processed,processed?"Processed audio available":"No saved processed audio"]
+  ["Processed","Not processed",processed,processed?"Current 192 kbps MP3 stored in this browser":"No saved processed audio"]
  ]){
   const pill=row.ownerDocument.createElement("span");
   pill.className="recording-status-pill";pill.dataset.complete=String(active);pill.textContent=active?yes:no;pill.title=meaning;pill.setAttribute("aria-label",pill.textContent+": "+meaning);row.append(pill);

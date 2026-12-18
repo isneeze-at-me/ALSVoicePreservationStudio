@@ -1,4 +1,4 @@
-import {recordingStatus} from "./recording-status.js";
+import {recordingStatus} from "./recording-status.js?v=auto-mp3-1";
 /** Pure view model: all totals derive from committed sample counts. */
 export const savedRecordings=items=>items.filter(m=>["completed","interrupted"].includes(m.status));
 export const durationSeconds=m=>Number.isFinite(m.frames)&&m.frames>=0&&Number.isFinite(m.sampleRate)&&m.sampleRate>0?m.frames/m.sampleRate:0;
