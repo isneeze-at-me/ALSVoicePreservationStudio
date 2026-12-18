@@ -17,3 +17,12 @@ test("recording playback UI uses current versioned dependency and renders progre
 
 test("record entry and direct record page route missing ambient samples through Getting Started",()=>{const s=read("src/record-page.js"),e=read("src/record-entry.js"),p=read("src/pcm-recorder.js");assert.match(s,/await recordingReadiness\(db\)/);assert.match(s,/window.location.replace\("help.html\?ambient=required"\)/);assert.match(s,/requireAmbient:true/);assert.match(p,/if\(requireAmbient\)/);assert.match(e,/recordingReadiness/);assert.match(e,/link.removeAttribute\("href"\)/);});
 
+
+test("recording automatically prepares the WAV and exposes only the save action",()=>{
+ const html=read("record.html"),page=read("src/record-page.js"),save=read("src/device-save.js");
+ assert.doesNotMatch(html,/device-save-prepare|>Prepare WAV</);
+ assert.doesNotMatch(page,/device-save-prepare/);
+ assert.match(html,/id="device-save-link"[^>]*hidden>Save WAV/);
+ assert.match(save,/void folderSaver\.load\(\)\.then\(\(\)=>\{if\(v===version\)void preparePart\(\);\}\)/);
+ assert.match(save,/select\.addEventListener\("change",\(\)=>\{if\(!saving\)void preparePart\(\);\}\)/);
+});

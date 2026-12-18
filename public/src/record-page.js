@@ -7,13 +7,13 @@ import {recordingDuration,recoverySnapshot,recoverInterruptedAudio} from "./reco
 import {createLastPlayback} from "./last-playback.js?v=2";
 import {playbackTime} from "./playback-meter.js?v=2";
 const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),library=$("record-library"),backupNav=$("record-backup-nav");
-import {createDeviceSavePanel} from "./device-save.js?v=audio-folders-1";
+import {createDeviceSavePanel} from "./device-save.js?v=auto-wav-1";
 import {storageRisk,storageRiskMessage} from "./storage-protection.js?v=1";
 const segments=[...$("record-meter").children];
 drawDbMeter(segments,-90);
 const playback=createLastPlayback({audio:$("record-last-audio"),button:$("record-playback"),onError:message=>{if(!closed)status.textContent=message;},onState:showPlaybackState,onProgress:({seconds,peak})=>{if(!closed){saved.textContent=playbackTime(seconds);meter(peak);}}});
 let recorder=null,db=null,closed=false,busy=false,ready=false,previousDisplay=null,calibratedDevice=null;
-const deviceSave=createDeviceSavePanel({panel:$("device-save-panel"),prepare:$("device-save-prepare"),link:$("device-save-link"),select:$("device-save-part"),status:$("device-save-status"),getStore:()=>db});
+const deviceSave=createDeviceSavePanel({panel:$("device-save-panel"),link:$("device-save-link"),select:$("device-save-part"),status:$("device-save-status"),getStore:()=>db});
 function showPlaybackState(playing){
  if(closed)return;
  const indicator=$("record-state"),label=$("record-duration-label");
