@@ -505,3 +505,12 @@ html[data-contrast="high"] .record-state[data-state="recording"] { color:var(--i
 .recording-status-pill[data-complete="true"] { background:#e1f2e8;color:#145c37;border-color:#7bab91; }
 html[data-contrast="high"] .recording-status-pill { color:var(--ink);background:var(--surface);border-color:var(--ink); }
 html[data-contrast="high"] .recording-status-pill[data-complete="true"] { background:var(--ink);color:var(--surface); }
+
+/* Site-wide masthead: prominent branding and accessible, wrapping navigation. */
+.site-header .compact-header { min-height: 7rem; gap: .75rem 1.5rem; padding-block: 1.25rem; }
+.site-header .studio-brand { font-size: clamp(1.45rem, 2.5vw, 2rem); line-height: 1.2; gap: .85rem; max-width: 100%; }
+.site-header .studio-brand svg { width: 3.5rem; height: 3.5rem; }
+.site-header .compact-nav { gap: .25rem; }
+.site-header .compact-nav a { padding: .65rem .8rem; min-height: 56px; text-decoration: none; color: var(--ink); font-weight: 650; border-bottom: 3px solid transparent; }
+.site-header .compact-nav a:hover, .site-header .compact-nav a[aria-current] { color: var(--accent); border-bottom-color: currentColor; }
+@media (max-width: 48rem) { .site-header .compact-nav { width: 100%; } .site-header .compact-nav a { flex: 1 1 auto; justify-content: center; } }

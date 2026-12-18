@@ -96,3 +96,10 @@ window.addEventListener("pageshow",e=>{if(e.persisted){previousDisplay=null;save
 state("idle");void checkStorage();
 
 
+
+// Protect every masthead link while recording or saving, not just Backup.
+const headerLinks=[...document.querySelectorAll(".site-header a")].filter(a=>a!==backupNav);
+function syncHeaderNavigation(){for(const a of headerLinks)a.setAttribute("aria-disabled",String(!available(backupNav)));}
+new MutationObserver(syncHeaderNavigation).observe(backupNav,{attributes:true,attributeFilter:["aria-disabled"]});
+syncHeaderNavigation();
+for(const a of headerLinks)a.addEventListener("click",event=>{if(!available(backupNav)||busy){event.preventDefault();status.textContent="Finish saving your recording before leaving the studio.";}});
