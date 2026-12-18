@@ -1,14 +1,16 @@
+import {windowBands,spectralEndpoints} from "./ambient-spectrum.js?v=1";
 /** Adaptive edge-only silence detection. Levels are a heuristic, not speech
  * recognition; don't crop when usable speech cannot be distinguished.
  */
 export const EDGE_WINDOW_MS=50;
-export const EDGE_TRIM_VERSION=4;
+export const EDGE_TRIM_VERSION=5;
 const level=a=>20*Math.log10(Math.max(1e-5,a));
 export function createEdgeDetector(rate,ambientDb,ambientReference){
  const size=Math.max(1,Math.round(rate*EDGE_WINDOW_MS/1000));
- // Keep only two numbers per window, not raw PCM. A quiet percentile from
+ // Keep only compact levels per window, not raw PCM. A quiet percentile from
  // the actual recording accounts for changes since the ambient calibration.
- const rms=[],peaks=[],speechRms=[],speechPeaks=[];
+ const rms=[],peaks=[],speechRms=[],speechPeaks=[],spectra=[];
+ const spectral=Array.isArray(ambientReference?.bands),windowSamples=spectral?new Float32Array(size):null;let windowCount=0;
  // Four cascaded high-pass stages suppress low-frequency rumble in the
  // detector only. The original PCM is never filtered by edge inspection.
  const alpha=Math.exp(-2*Math.PI*250/rate),previous=new Float64Array(4),filtered=new Float64Array(4);
@@ -41,12 +43,14 @@ export function createEdgeDetector(rate,ambientDb,ambientReference){
  return {
   size,
   sample(x){
+   if(spectral)windowSamples[windowCount++]=x;
    for(let k=0;k<4;k++){
     const input=x;x=alpha*(filtered[k]+input-previous[k]);previous[k]=input;filtered[k]=x;
    }
    bandEnergy+=x*x;bandPeak=Math.max(bandPeak,Math.abs(x));
   },
   window(start,end,energy,peak){
+   if(spectral){spectra.push(windowBands(windowSamples.subarray(0,windowCount),rate));windowCount=0;}
    rms.push(level(Math.sqrt(energy/(end-start))));peaks.push(level(peak));
    speechRms.push(level(Math.sqrt(bandEnergy/(end-start))));speechPeaks.push(level(bandPeak));bandEnergy=bandPeak=0;
   },
@@ -63,9 +67,10 @@ export function createEdgeDetector(rate,ambientDb,ambientReference){
    const bandReference=Number.isFinite(ambientReference?.speechBandDb)?Math.min(ambientReference.speechBandDb+4,bandFloor+6):bandFloor+5;
    const band=bandContrast>=15?endpoints(speechRms,speechPeaks,bandReference):null;
    const rumble=edge=>quantile(edge(rms),.5)-quantile(edge(speechRms),.5)>=10&&quantile(edge(speechRms),.8)<=bandFloor+6;
-   if(!broadband&&!band)return full;
-   const first=band&&rumble(head)?band.first:broadband?.first??0;
-   const last=band&&rumble(tail)?band.last:broadband?.last??rms.length-1;
+   const spectralResult=spectral?spectralEndpoints(spectra,ambientReference.bands,rate):null;
+   if(!broadband&&!band&&!spectralResult)return full;
+   const first=spectralResult?.head?.first??(band&&rumble(head)?band.first:broadband?.first??0);
+   const last=spectralResult?.tail?.last??(band&&rumble(tail)?band.last:broadband?.last??rms.length-1);
    if(first>last)return full;
    // Allow up to 50 ms for window uncertainty and extra margin for MP3
    // encoder padding. Keep natural pauses between the detected endpoints.

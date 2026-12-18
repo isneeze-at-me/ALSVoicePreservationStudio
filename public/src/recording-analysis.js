@@ -2,7 +2,7 @@
  * never assemble the recording in memory. Quiet-window RMS is a proxy, not
  * speech detection or a measured noise floor. All advice is heuristic.
  */
-import {createEdgeDetector} from "./edge-trim.js?v=4";
+import {createEdgeDetector} from "./edge-trim.js?v=5";
 import {dbfs} from "./audio-quality.js";
 export const ANALYSIS_WINDOW_MS=50;
 export const QUIET_DB=-45;

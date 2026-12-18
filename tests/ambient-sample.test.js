@@ -13,5 +13,7 @@ test("silence reference uses matching ambient spectrum and robust measured level
  const measured={...sample,profile:{...profile,power:Array.from(noisePower(noise))},result:{energy:.0045**2/2,max:-20,levels:[-50,-49,-49,-49,-49,-49,-49,-49,-49,-20]}};
  const reference=ambientSilenceReference(measured,{microphoneId:"mic",sampleRate:8000});
  assert.ok(reference.floorDb<-49&&reference.floorDb>-51);assert.equal(reference.upperDb,-49);
+ assert.equal(reference.bands.length,10);assert.ok(reference.bands.every(Number.isFinite));
+ assert.ok(reference.bands[4]>reference.bands[1]+20);
  assert.equal(ambientSilenceReference(measured,{microphoneId:"other",sampleRate:8000}),null);
 });

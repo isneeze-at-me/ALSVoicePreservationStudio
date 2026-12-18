@@ -24,9 +24,15 @@ function spectrum(samples,offset=0){
  for(let i=0;i<FFT_SIZE;i++)re[i]=(samples[offset+i]||0)*window[i];
  fft(re,im);return {re,im};
 }
-export function noisePower(samples){
- if(samples.length!==FFT_SIZE)throw Error("Unexpected calibration frame size");
- const {re,im}=spectrum(samples);
+export function noisePower(samples,{short=false}={}){
+ if(samples.length!==FFT_SIZE&&(!short||samples.length<1||samples.length>FFT_SIZE))throw Error("Unexpected calibration frame size");
+ let re,im;
+ if(samples.length===FFT_SIZE)({re,im}=spectrum(samples));
+ else {
+  re=new Float64Array(FFT_SIZE);im=new Float64Array(FFT_SIZE);
+  for(let i=0;i<samples.length;i++)re[i]=samples[i]*(.5-.5*Math.cos(2*Math.PI*i/samples.length));
+  fft(re,im);
+ }
  return Float32Array.from({length:HOP+1},(_,i)=>re[i]**2+im[i]**2);
 }
 export function buildProfile(frames,start,end,sampleRate,deviceId){

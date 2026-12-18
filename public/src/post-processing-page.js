@@ -1,10 +1,10 @@
 import {renderStatusRow} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-next-2";
 import "./comfort-loader.js?v=record-menu-1";
-import {openRecordingStore,newLocalId} from "./recording-storage.js?v=edge-repair-4";
+import {openRecordingStore,newLocalId} from "./recording-storage.js?v=spectral-edge-5";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";
-import {analyzeRecording,analysisAdvice} from "./recording-analysis.js?v=edge-repair-4";
+import {analyzeRecording,analysisAdvice} from "./recording-analysis.js?v=spectral-edge-5";
 import {OPTIONS,recommendProcessing} from "./processing-options.js?v=edge-option-1";
 import {playbackTime,playbackEnvelope,playbackPeak,decodedPlaybackEnvelope} from "./playback-meter.js?v=reuse-processed-1";
 import {buildOriginalWav} from "./wav-export.js";
@@ -12,9 +12,9 @@ import {saveProcessedDevice,processedFilename} from "./processed-device.js?v=aud
 import {createFolderSaver,canVerifySave} from "./device-save.js?v=audio-folders-1";
 import {sha256} from "./zip-store.js";
 import {encodeProcessedMp3,processingChoices} from "./processed-audio.js?v=edge-option-1";
-import {findEdgeTrim,currentEdgeTrim} from "./edge-trim.js?v=4";
-import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=edge-repair-4";
-import {inspectionAmbientProfile,hasUsableAmbientSample,ambientSilenceReference} from "./ambient-sample.js?v=edge-repair-4";
+import {findEdgeTrim,currentEdgeTrim} from "./edge-trim.js?v=5";
+import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=spectral-edge-5";
+import {inspectionAmbientProfile,hasUsableAmbientSample,ambientSilenceReference} from "./ambient-sample.js?v=spectral-edge-5";
 const $=id=>document.getElementById(id),status=$("processing-status"),name=$("processing-title"),saveName=$("processing-save-name");
 let db=null,record=null,busy=false,editingName=false,version=0,analysisJob=null,choices={},recommendations={},optionButtons=new Map(),ambientProfile=null,ambientAvailable=false,ambientReason="",ambientTrimDb,ambientReference=null,inspectionResult=null,resetEdgeRecommendation=false;
 const folderSaver=createFolderSaver(()=>db);

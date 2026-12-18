@@ -1,3 +1,4 @@
+import {ambientBands} from "./ambient-spectrum.js?v=1";
 import {validProfile,FFT_SIZE} from "./noise-reduction.js?v=mic-repair-1";
 import {openRecordingStore} from "./recording-storage.js?v=mic-repair-1";
 /** The raw Blob is retained locally; DSP uses the unencoded spectral profile
@@ -42,7 +43,7 @@ export function ambientSilenceReference(sample,record){
   const gain2=alpha*alpha*d/((1-alpha)**2+alpha*d);
   return sum+(k===0||k===n/2?1:2)*p*gain2**4;
  },0)/(n*n*.375);
- return {floorDb,upperDb:Math.max(floorDb,Math.min(0,floorDb+8,upper)),speechBandDb:10*Math.log10(Math.max(1e-10,bandEnergy))};
+ return {floorDb,upperDb:Math.max(floorDb,Math.min(0,floorDb+8,upper)),speechBandDb:10*Math.log10(Math.max(1e-10,bandEnergy)),bands:ambientBands(power,profile.sampleRate)};
 }
 export async function saveLatestAmbient(audio,profile,capturedAt,{open=openRecordingStore,result,confirmedRecordingId}={}){
  if(!validProfile(profile)||!profile.deviceId||!(audio instanceof Blob)||!audio.size)return false;
