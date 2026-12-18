@@ -5,7 +5,7 @@ import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./re
 import {recordingDuration,recoverySnapshot,recoverInterruptedAudio} from "./recovery.js?v=recovery-3";
 import {createLastPlayback} from "./last-playback.js?v=2";
 import {playbackTime} from "./playback-meter.js?v=2";
-const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),library=$("record-library");
+const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),library=$("record-library"),backupNav=$("record-backup-nav");
 import {createDeviceSavePanel} from "./device-save.js?v=security-1";
 import {storageRisk,storageRiskMessage} from "./storage-protection.js?v=1";
 const segments=[...$("record-meter").children];
@@ -27,7 +27,7 @@ const enabled=(el,on)=>el.setAttribute("aria-disabled",String(!on));
 const available=el=>el.getAttribute("aria-disabled")!=="true";
 function state(s,detail=""){
  const active=["starting","recording","paused","pausing","resuming","stopping"].includes(s);
- enabled(start,ready&&!active&&!busy);pause.textContent=["paused","resuming"].includes(s)?"Resume":"Pause";enabled(pause,["recording","paused"].includes(s)&&!busy);enabled(stop,["recording","paused"].includes(s));enabled(library,!active&&!busy);playback.setAllowed(!active&&!busy&&!closed);
+ enabled(start,ready&&!active&&!busy);pause.textContent=["paused","resuming"].includes(s)?"Resume":"Pause";enabled(pause,["recording","paused"].includes(s)&&!busy);enabled(stop,["recording","paused"].includes(s));enabled(library,!active&&!busy);enabled(backupNav,!active&&!busy);playback.setAllowed(!active&&!busy&&!closed);
  title.readOnly=active;if(active)$("record-backup-reminder").hidden=true;
  $("record-state").textContent=({starting:"Preparing microphone",recording:"Recording",paused:"Paused",pausing:"Pausing",resuming:"Resuming",stopping:"Saving",completed:"Saved",interrupted:"Interrupted",failed:"Not recording",idle:"Ready"})[s]||s;
  $("record-state").dataset.state=s;
@@ -82,6 +82,7 @@ async function transition(method,el){
 }
 pause.addEventListener("click",()=>{if(recorder?.state==="recording")void transition("pause",pause);else if(recorder?.state==="paused")void transition("resume",pause);});
 library.addEventListener("click",event=>{if(!available(library)||busy)event.preventDefault();});
+backupNav.addEventListener("click",event=>{if(!available(backupNav)||busy){event.preventDefault();status.textContent="Finish saving your recording before opening Backup.";}});
 stop.addEventListener("click",async()=>{
  if(!available(stop)||busy||closed)return;busy=true;status.textContent="Saving recording…";
  let finalized=null;
