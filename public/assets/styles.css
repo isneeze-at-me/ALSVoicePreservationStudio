@@ -377,8 +377,6 @@ html[data-contrast="high"] .record-save-confirmation { color:var(--ink);backgrou
 .library-card { background:var(--surface);border:1px solid var(--line);border-radius:.8rem;padding:1rem;overflow-wrap:anywhere; }
 .library-card h2 { font-size:1.25rem;margin:0 0 .4rem; }
 .library-meta { color:var(--muted);margin:.4rem 0; }
-.library-approval { font-weight:700;margin:.5rem 0; }
-.library-approval[data-approved="true"] { color:#18723f; }
 .library-actions { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;margin-top:.8rem; }
 .library-actions button { min-height:60px; }
 .library-delete-action { color:var(--ink); }
@@ -386,7 +384,6 @@ html[data-contrast="high"] .record-save-confirmation { color:var(--ink);backgrou
 .library-delete-panel { border:2px solid #9d2727; }
 #library-review[hidden],#library-edit[hidden],#library-delete[hidden],#library-parts[hidden],#library-download[hidden] { display:none!important; }
 #library-player-state,#library-level { text-align:center; }
-html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(--ink); }
 @media(max-width:42rem){.library-totals,.library-actions{grid-template-columns:repeat(2,minmax(0,1fr));}}
 
 .library-actions { grid-template-columns:repeat(5,minmax(0,1fr)); }
@@ -452,16 +449,12 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 .processing-noise-selection label:last-child { display:flex;align-items:center;gap:.6rem;min-height:48px; }
 .processing-noise-selection input[type="checkbox"] { width:26px;height:26px;flex:none; }
 
-/* Approval is inside the recording card beside its heading, independent of analysis. */
+/* Recording status is visible beside the title, independent of analysis. */
 .processing-heading { display:flex;align-items:flex-start;justify-content:space-between;gap:1rem; }
 .processing-record-info { flex:1;min-width:0;overflow-wrap:anywhere; }
 .processing-record-info h2 { margin-top:0; }
 .processing-record-info p { margin-bottom:0; }
-.processing-approval-block { display:grid;justify-items:end;gap:.4rem;flex:none;max-width:48%;text-align:right; }
-.processing-approval-block[hidden] { display:none!important; }
-.processing-approval-block .library-approval { margin:0;font-size:1.15rem; }
-#processing-approve { min-height:58px;width:100%; }
-@media(max-width:32rem){.processing-heading{gap:.6rem;}.processing-approval-block{max-width:50%;}#processing-approve{font-size:.9rem;padding:.6rem;}.processing-approval-block .library-approval{font-size:1rem;}}
+@media(max-width:32rem){.processing-heading{gap:.6rem;flex-wrap:wrap;}.processing-heading .recording-status-row{flex-basis:100%;}}
 
 /* One stable Edit/Save target next to the recording title. */
 .processing-title-row { display:flex;align-items:center;gap:.65rem;min-width:0; }
@@ -509,3 +502,9 @@ html[data-contrast="high"] .library-approval[data-approved="true"] { color:var(-
 #quality-result > .quality-action + .quality-action { margin-top:.75rem; }
 #quality-result #quality-next[aria-disabled="true"] { opacity:.45; cursor:default; }
 
+
+.recording-status-row { display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.6rem 0; }
+.recording-status-pill { display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:.25rem .85rem;background:var(--surface);color:var(--muted);font-size:.9rem;font-weight:650;white-space:nowrap; }
+.recording-status-pill[data-complete="true"] { background:#e1f2e8;color:#145c37;border-color:#7bab91; }
+html[data-contrast="high"] .recording-status-pill { color:var(--ink);background:var(--surface);border-color:var(--ink); }
+html[data-contrast="high"] .recording-status-pill[data-complete="true"] { background:var(--ink);color:var(--surface); }

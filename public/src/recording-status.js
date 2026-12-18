@@ -1,0 +1,26 @@
+/** Local device-copy history. Never infer an external save from browser storage
+ * or a native save request. Verified chunk ranges may accumulate across saves. */
+export function verifiedWavState(m,previous,startChunk,endChunk,now=Date.now()){
+ if(!m||!["completed","interrupted"].includes(m.status)||!Number.isSafeInteger(m.chunkCount)||m.chunkCount<1||
+ !Number.isSafeInteger(startChunk)||!Number.isSafeInteger(endChunk)||startChunk<0||endChunk<=startChunk||endChunk>m.chunkCount)throw Error("Invalid verified WAV range.");
+ const old=previous?.chunkCount===m.chunkCount&&Array.isArray(previous.ranges)?previous.ranges:[];
+ const ranges=[...old,[startChunk,endChunk]].filter(r=>Array.isArray(r)&&r.length===2&&Number.isSafeInteger(r[0])&&Number.isSafeInteger(r[1])&&r[0]>=0&&r[1]>r[0]&&r[1]<=m.chunkCount).sort((a,b)=>a[0]-b[0]);
+ const merged=[];for(const r of ranges){const last=merged.at(-1);if(last&&r[0]<=last[1])last[1]=Math.max(last[1],r[1]);else merged.push([...r]);}
+ return {id:"device-copy-"+m.id,chunkCount:m.chunkCount,ranges:merged,verifiedAt:now};
+}
+export function recordingStatus(m,copy=m?.deviceCopy){
+ const saved=Boolean(m?.chunkCount>0&&copy?.chunkCount===m.chunkCount&&Array.isArray(copy.ranges)&&copy.ranges.length===1&&Array.isArray(copy.ranges[0])&&copy.ranges[0][0]===0&&copy.ranges[0][1]===m.chunkCount);
+ // Enhanced audio is a temporary preview today; no durable derivative exists.
+ return {saved,processed:false};
+}
+export function renderStatusRow(row,m,copy=m?.deviceCopy){
+ const {saved,processed}=recordingStatus(m,copy);
+ row.replaceChildren();
+ for(const [yes,no,active,meaning] of [
+  ["Saved","Not saved",saved,saved?"Complete WAV copy previously verified on this device":"No complete verified WAV copy recorded"],
+  ["Processed","Not processed",processed,processed?"Processed audio available":"No saved processed audio"]
+ ]){
+  const pill=row.ownerDocument.createElement("span");
+  pill.className="recording-status-pill";pill.dataset.complete=String(active);pill.textContent=active?yes:no;pill.title=meaning;pill.setAttribute("aria-label",pill.textContent+": "+meaning);row.append(pill);
+ }
+}

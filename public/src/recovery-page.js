@@ -1,17 +1,17 @@
-import {openRecordingStore} from "./recording-storage.js?v=backup-management-1";
-import {createFolderSaver,canVerifySave,saveToDevice} from "./device-save.js?v=one-save-1";
+import {openRecordingStore} from "./recording-storage.js?v=status-pills-1";
+import {createFolderSaver,canVerifySave,saveToDevice} from "./device-save.js?v=status-pills-1";
 import {recoverySnapshot,recoverInterruptedAudio,recordingDuration} from "./recovery.js?v=recovery-3";
 import {buildOriginalWav,planWavParts,wavFilename,createWavPreview} from "./wav-export.js";
 const $=id=>document.getElementById(id),status=$("recovery-status"),refresh=$("recovery-refresh"),recover=$("recover-recording"),list=$("recovered-list"),panel=$("recovery-player"),audio=$("recovery-audio"),download=$("recovery-download"),play=$("recovery-play"),parts=$("recovery-parts"),partSelect=$("recovery-part"),prepare=$("recovery-prepare");
 const preview=createWavPreview(audio,download);
 const folder=createFolderSaver(()=>db);
-let db=null,opening=null,busy=false,closed=false,epoch=0,job=null,selected=null,plan=[],preparedBlob=null,preparedName=null,nativeFallback=false;
+let db=null,opening=null,busy=false,closed=false,epoch=0,job=null,selected=null,plan=[],preparedBlob=null,preparedName=null,preparedRange=null,nativeFallback=false;
 async function store(){
  if(db)return db;
  if(!opening)opening=openRecordingStore({onVersionChange:()=>{db=null;opening=null;invalidate();status.textContent="Storage changed. Check again.";}}).then(async s=>{if(closed){s.close();throw Error("Page closed.");}db=s;await folder.load();return s;}).finally(()=>{opening=null;});
  return opening;
 }
-function clearPrepared(){preparedBlob=preparedName=null;nativeFallback=false;download.textContent="Save Original WAV";preview.clear();}
+function clearPrepared(){preparedBlob=preparedName=preparedRange=null;nativeFallback=false;download.textContent="Save Original WAV";preview.clear();}
 function invalidate(){epoch++;job?.abort();job=null;clearPrepared();panel.hidden=true;selected=null;plan=[];play.textContent="Play Recording";}
 function controls(value){busy=value;refresh.setAttribute("aria-disabled",String(value));recover.setAttribute("aria-disabled",String(value));prepare.disabled=partSelect.disabled=value;}
 function button(label,handler){const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",handler);return b;}
@@ -49,7 +49,7 @@ async function build(index,generation,signal){
  status.textContent="Preparing original WAV…";
  const result=await buildOriginalWav(await store(),m.id,{...p,signal});
  if(generation!==epoch||closed)return;
- preparedBlob=result.blob;preparedName=wavFilename(m.title,m.id,plan.length>1?index+1:undefined);preview.load(preparedBlob,preparedName);play.disabled=false;
+ preparedBlob=result.blob;preparedRange={id:m.id,startChunk:result.startChunk,endChunk:result.endChunk};preparedName=wavFilename(m.title,m.id,plan.length>1?index+1:undefined);preview.load(preparedBlob,preparedName);play.disabled=false;
  status.textContent="Recovered audio ready. Save a copy and verify it opens on your device.";
 }
 refresh.addEventListener("click",()=>void action(show));
@@ -63,7 +63,7 @@ download.addEventListener("click",event=>{
  if(!canVerifySave(folder)||nativeFallback){status.textContent="Save requested. Open the saved WAV to verify it.";return;}
  event.preventDefault();
  void action(async()=>{
-  try{const result=await saveToDevice(folder,preparedBlob,preparedName);if(result==="verified"){status.textContent="WAV saved and verified on your device.";return;}status.textContent=result==="cancelled"?"Saving cancelled.":"Folder access is needed. Select Save Original WAV again.";}
+  try{const result=await saveToDevice(folder,preparedBlob,preparedName);if(result==="verified"){try{await db.recordVerifiedWav(preparedRange.id,preparedRange.startChunk,preparedRange.endChunk);status.textContent="WAV saved and verified on your device.";}catch{status.textContent="WAV saved and verified. Could not update the recording status.";}return;}status.textContent=result==="cancelled"?"Saving cancelled.":"Folder access is needed. Select Save Original WAV again.";}
   catch{status.textContent="File save could not be verified. Select Save WAV to Device to use the browser’s normal save option.";nativeFallback=true;download.textContent="Save WAV to Device";}
  });
 });

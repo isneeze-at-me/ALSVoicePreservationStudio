@@ -1,3 +1,4 @@
+import {verifiedWavState} from "./recording-status.js";
 import {applyBackupProgress} from "./backup-history.js";
 /**
  * Local recording store, schema v2. IndexedDB is the common denominator across
@@ -40,10 +41,9 @@ export function nextManifest(manifest,sequence,buffer,now){
  * updatedAt (finalization time), PCM counters, format and original samples. */
 export function editRecordingManifest(m,patch){
  if(!m||!["completed","interrupted"].includes(m.status))throw fail("invalid","Only saved recordings can be changed.");
- if(!patch||Object.keys(patch).some(k=>!["title","approved"].includes(k)))throw fail("invalid","Invalid library edit.");
+ if(!patch||Object.keys(patch).some(k=>k!=="title"))throw fail("invalid","Invalid library edit.");
  const next={...m};
  if(Object.hasOwn(patch,"title")){if(typeof patch.title!=="string"||!patch.title.trim()||patch.title.length>160)throw fail("invalid","Enter a recording name of up to 160 characters.");next.title=patch.title.trim();}
- if(Object.hasOwn(patch,"approved")){if(typeof patch.approved!=="boolean"||(patch.approved&&!m.frames))throw fail("invalid","Only recordings with audio can be approved.");next.approved=patch.approved;}
  return next;
 }
 /** Explicit field whitelist: never persist voice-test audio or unexpected payloads. */
@@ -207,6 +207,14 @@ function makeStore(db,clock,crypto){
    const req=tx.objectStore("recordings").getAll();req.onsuccess=()=>set(req.result.sort((a,b)=>b.createdAt-a.createdAt));
   }),
   get:id=>run(["recordings"],"readonly",({get,set})=>get("recordings",id,set)),
+  getRecordingStatuses:ids=>run(["control"],"readonly",({get,set})=>{
+   const result=Object.create(null);let remaining=ids.length;
+   if(!remaining){set(result);return;}
+   for(const id of ids)get("control","device-copy-"+id,v=>{if(v)result[id]=v;if(!--remaining)set(result);});
+  }),
+  recordVerifiedWav:(id,startChunk,endChunk)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("recordings",id,m=>{
+   get("control","device-copy-"+id,previous=>{const next=verifiedWavState(m,previous,startChunk,endChunk,clock());tx.objectStore("control").put(next);set(next);});
+  })),
   updateRecording:(id,patch)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
    if(lock?.recordingId===id)throw fail("busy","This recording is still active.");
    get("recordings",id,m=>{const updated=editRecordingManifest(m,patch);tx.objectStore("recordings").put(updated);set(updated);});
@@ -218,7 +226,7 @@ function makeStore(db,clock,crypto){
    get("recordings",id,m=>{
     if(!m||!["completed","interrupted"].includes(m.status))throw fail("invalid","Only saved recordings can be deleted.");
     const cursor=tx.objectStore("chunks").index("recordingId").openCursor(id);
-    cursor.onsuccess=()=>{try{const c=cursor.result;if(c){c.delete();c.continue();}else{tx.objectStore("recordings").delete(id);set(true);}}catch{tx.abort();}};
+    cursor.onsuccess=()=>{try{const c=cursor.result;if(c){c.delete();c.continue();}else{tx.objectStore("recordings").delete(id);tx.objectStore("control").delete("device-copy-"+id);set(true);}}catch{tx.abort();}};
    });
   })),
   /** Acquire exclusive capture lease and create manifest in one transaction.
@@ -326,4 +334,5 @@ export async function requestStoragePersistence(storage=globalThis.navigator?.st
   return await storage.persist()?"granted":"denied";
  }catch{return "unavailable";}
 }
+
 
