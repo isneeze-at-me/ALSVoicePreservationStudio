@@ -1,5 +1,5 @@
 import {openRecordingStore} from "./recording-storage.js?v=backup-management-1";
-import {createFolderSaver} from "./device-save.js?v=backup-management-1";
+import {createFolderSaver} from "./device-save.js?v=security-1";
 import {recoverySnapshot,recoverInterruptedAudio,recordingDuration} from "./recovery.js?v=recovery-3";
 import {buildOriginalWav,planWavParts,wavFilename,createWavPreview} from "./wav-export.js";
 const $=id=>document.getElementById(id),status=$("recovery-status"),refresh=$("recovery-refresh"),recover=$("recover-recording"),list=$("recovered-list"),panel=$("recovery-player"),audio=$("recovery-audio"),download=$("recovery-download"),play=$("recovery-play"),parts=$("recovery-parts"),partSelect=$("recovery-part"),prepare=$("recovery-prepare");
@@ -72,4 +72,5 @@ native.addEventListener("click",event=>{if(busy||closed||!preparedBlob){event.pr
 window.addEventListener("pagehide",()=>{closed=true;invalidate();db?.close();db=null;});
 window.addEventListener("pageshow",event=>{if(event.persisted){closed=false;void action(show);}});
 void action(show);
+
 

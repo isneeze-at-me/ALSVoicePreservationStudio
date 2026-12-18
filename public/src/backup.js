@@ -1,7 +1,7 @@
 import {backupFingerprint} from "./backup-history.js";
 import {buildOriginalWav,planWavParts,validateWavManifest,wavFilename} from "./wav-export.js";
-import {zipStore,sha256,ZIP_LIMIT} from "./zip-store.js";
-const MiB=1024*1024, AUDIO_BUDGET=72*MiB;
+import {zipStore,sha256,ZIP_LIMIT,JSON_LIMIT} from "./zip-store.js?v=security-1";
+const MiB=1024*1024, AUDIO_BUDGET=72*MiB, PARTS_PER_VOLUME=1000;
 const json=value=>new Blob([JSON.stringify(value,null,2)+"\n"],{type:"application/json"});
 const check=signal=>{if(signal?.aborted)throw Error("Backup cancelled.");};
 const ambientExtension=type=>({"audio/wav":"wav","audio/x-wav":"wav","audio/webm":"webm","audio/ogg":"ogg","audio/mp4":"m4a","audio/mpeg":"mp3","video/webm":"webm","video/mp4":"mp4"}[type.toLowerCase().split(";")[0].trim()]||"bin");
@@ -16,23 +16,23 @@ export async function planBackup(db,{signal,appearance,onProgress=()=>{}}={}){
  if(ambient){
   if(!(ambient.audio instanceof Blob)||!ambient.audio.size||ambient.audio.size>16*MiB)throw Error("Ambient audio is invalid; no backup was created.");
   const {audio,...metadata}=ambient, path="calibration/ambient."+ambientExtension(audio.type);
-  calibration.push({path,blob:audio},{path:"calibration/ambient.json",blob:json({...metadata,audioPath:path,audioType:audio.type})});
+  const meta=json({...metadata,audioPath:path,audioType:audio.type});if(meta.size>JSON_LIMIT)throw Error("Ambient metadata exceeds the restore limit.");
+  calibration.push({path,blob:audio},{path:"calibration/ambient.json",blob:meta});
  }
- if(voice)calibration.push({path:"calibration/voice.json",blob:json(voice)});
+ if(voice){const meta=json(voice);if(meta.size>JSON_LIMIT)throw Error("Voice metadata exceeds the restore limit.");calibration.push({path:"calibration/voice.json",blob:meta});}
  calibration.push({path:"settings.json",blob:json(appearanceSettings(appearance))});
  if(!records.length&&!ambient&&!voice)throw Error("There are no recordings or microphone tests to back up.");
  const volumes=[[]];let used=0,totalParts=0;
+ function add(item,size){if(used+size>AUDIO_BUDGET||volumes.at(-1).length>=PARTS_PER_VOLUME){volumes.push([]);used=0;}volumes.at(-1).push(item);used+=size;if(++totalParts>10000)throw Error("Too many audio or recording entries for one backup set.");}
  for(const m of records){
   check(signal);
   if(!/^[a-f0-9]{32}$/.test(m.id)||!["completed","interrupted"].includes(m.status))throw Error("Unexpected recording metadata.");
-  if(m.frames===0&&m.bytes===0&&m.chunkCount===0){volumes.at(-1).push({m,range:null,index:0,count:0});continue;}
+  if(m.frames===0&&m.bytes===0&&m.chunkCount===0){add({m,range:null,index:0,count:0},0);continue;}
   validateWavManifest(m);
   const ranges=await planWavParts(db,m.id,{signal});
   for(let i=0;i<ranges.length;i++){
    const range=ranges[i],size=range.bytes+44;
-   if(used+size>AUDIO_BUDGET){volumes.push([]);used=0;}
-   volumes.at(-1).push({m,range,index:i+1,count:ranges.length});used+=size;totalParts++;
-   if(totalParts>10000)throw Error("Too many audio parts for one backup set.");
+   add({m,range,index:i+1,count:ranges.length},size);
   }
   onProgress(m.title);
  }
@@ -66,7 +66,9 @@ export async function buildBackupVolume(db,plan,index,{signal,onProgress=()=>{}}
  const files=[];
  for(const {path,blob} of entries){check(signal);files.push({path,bytes:blob.size,sha256:await sha256(blob)});}
  const manifest={format:"alsvoice-backup",version:1,backupId:plan.id,createdAt:plan.createdAt,volume:index+1,volumes:plan.volumes.length,recordingCount:plan.records.length,parts,files};
- entries.push({path:"manifest.json",blob:json(manifest)});
+ const manifestBlob=json(manifest);if(manifestBlob.size>JSON_LIMIT)throw Error("Backup metadata exceeds the restore limit.");
+ entries.push({path:"manifest.json",blob:manifestBlob});
  if(entries.reduce((sum,e)=>sum+e.blob.size,0)>ZIP_LIMIT)throw Error("Backup part exceeds the size limit.");
  const blob=await zipStore(entries,{signal});await validateSnapshot(db,plan);check(signal);return blob;
 }
+

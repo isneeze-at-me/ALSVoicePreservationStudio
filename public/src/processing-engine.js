@@ -12,7 +12,7 @@ const check=signal=>{if(signal?.aborted)throw Error("Preview cancelled.");};
 const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
 export async function readOriginalSamples(store,id,{signal,onProgress=()=>{}}={}){
  check(signal);const m=validateWavManifest(await store.get(id));
- if(m.bytes>MAX_PREVIEW_BYTES)throw Error("This recording is too long for a full enhanced preview on the current engine. Original downloads remain available.");
+ if(m.bytes>MAX_PREVIEW_BYTES)throw Error("This recording is too long for a full enhanced preview on the current engine. Original WAV files can still be saved.");
  const samples=new Float32Array(m.frames);let offset=0;
  for(let seq=0;seq<m.chunkCount;seq++){
   check(signal);const c=await store.readChunk(id,seq);check(signal);
@@ -95,3 +95,4 @@ export async function renderEnhanced(samples,rate,choices,{noiseStart,noiseEnd,a
  if(choices.normalize){onStage("Adjusting volume…");await yieldUI();check(signal);const n=normalizeMono(work,rate);work=n.samples;gainDb=n.gainDb;}
  check(signal);return {blob:encodePreview(work,rate),frames:work.length,sampleRate:rate,gainDb,removedSeconds:removed/rate};
 }
+

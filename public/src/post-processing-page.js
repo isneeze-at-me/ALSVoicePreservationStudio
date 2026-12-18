@@ -12,7 +12,12 @@ import {inspectionAmbientProfile,hasUsableAmbientSample} from "./ambient-sample.
 const $=id=>document.getElementById(id),status=$("processing-status"),approve=$("processing-approve"),name=$("processing-title"),saveName=$("processing-save-name");
 let db=null,record=null,busy=false,editingName=false,version=0,analysisJob=null,choices={},recommendations={},optionButtons=new Map(),ambientProfile=null,ambientAvailable=false,ambientReason="";
 const analysisHeading=$("analysis-heading"),progress=$("analysis-progress"),results=$("analysis-results"),analysisStatus=$("analysis-status");
-const id=new URLSearchParams(location.search).get("id");
+// Fragment values are browser-local and never included in ordinary HTTP requests.
+const fragmentId=new URLSearchParams(location.hash.slice(1)).get("id");
+const legacyId=new URLSearchParams(location.search).get("id");
+const id=fragmentId||legacyId;
+// Preserve older bookmarks; their initial URL may already have reached the host.
+if(location.search&&id&&/^[a-f0-9]{32}$/.test(id))try{history.replaceState(null,"",location.pathname+"#id="+id);}catch{}
 function render(){ $("processing-name").textContent=record.title;$("processing-details").textContent=recordingDuration(record)+" · "+formatBytes(record.bytes);$("processing-approval").textContent=record.approved?"Approved":"Not approved";$("processing-approval").dataset.approved=String(record.approved===true);$("processing-approval-block").hidden=false;approve.textContent=record.approved?"Remove Approval":"Approve Recording";approve.setAttribute("aria-pressed",String(record.approved===true));approve.disabled=busy||!record.frames||!ambientAvailable;name.disabled=busy;name.hidden=!editingName;$("processing-name").hidden=editingName;saveName.textContent=editingName?"Save":"Edit";saveName.setAttribute("aria-label",editingName?"Save recording name":"Edit recording name");saveName.disabled=busy||!ambientAvailable;$("processing-record").hidden=false;}
 async function load(){const v=++version;record=null;editingName=false;$("processing-approval-block").hidden=true;approve.disabled=true;saveName.disabled=true;$("processing-record").hidden=true;if(!id||!/^[a-f0-9]{32}$/.test(id)){status.textContent="Choose a recording in My Recordings.";return;}try{const connection=await openRecordingStore();if(v!==version){connection.close();return;}db=connection;const m=await db.get(id);if(v!==version)return;if(!m||!["completed","interrupted"].includes(m.status) ){status.textContent="Recording unavailable. Return to My Recordings.";return;}record=m;name.value=m.title;ambientAvailable=false;ambientProfile=null;ambientReason="Unable to verify the saved ambient recording.";try{const sample=await db.getAmbientSample();setAmbientReadiness(sample,m);}catch{}if(v!==version)return;render();status.textContent="Recording ready for review.";void analyzeOnLoad();}catch(e){if(v===version)status.textContent=e.message||"Recording unavailable.";}}
 approve.addEventListener("click",async()=>{if(busy||!record||!db)return;const v=version;busy=true;render();try{const updated=await db.updateRecording(record.id,{approved:!record.approved});if(v!==version)return;record=updated;status.textContent=record.approved?"Recording approved.":"Approval removed.";}catch(e){if(v===version)status.textContent=e.message;}finally{if(v===version){busy=false;render();}}});
@@ -126,3 +131,4 @@ ambientPanel.addEventListener("ambient-test-complete",async()=>{
 });
 // Analyze once for each page load or BFCache restoration, not after rename or approval.
 void load();
+

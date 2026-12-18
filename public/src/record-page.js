@@ -1,12 +1,12 @@
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=1";
 import {recordingReadiness} from "./record-readiness.js";
-import {createPCMRecorder} from "./pcm-recorder.js?v=recovery-3";
+import {createPCMRecorder} from "./pcm-recorder.js?v=security-1";
 import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=folder-1";
 import {recordingDuration,recoverySnapshot,recoverInterruptedAudio} from "./recovery.js?v=recovery-3";
 import {createLastPlayback} from "./last-playback.js?v=2";
 import {playbackTime} from "./playback-meter.js?v=2";
 const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),library=$("record-library");
-import {createDeviceSavePanel} from "./device-save.js?v=2";
+import {createDeviceSavePanel} from "./device-save.js?v=security-1";
 import {storageRisk,storageRiskMessage} from "./storage-protection.js?v=1";
 const segments=[...$("record-meter").children];
 drawDbMeter(segments,-90);
@@ -93,4 +93,5 @@ $("record-persist").addEventListener("click",async()=>{const result=await reques
 window.addEventListener("pagehide",()=>{closed=true;deviceSave.clear();playback.clear();recorder?.dispose();db?.close();db=null;});
 window.addEventListener("pageshow",e=>{if(e.persisted){previousDisplay=null;saved.textContent="00:00";saved.setAttribute("aria-label","Saved recording duration");$("record-duration-label").textContent="Saved recording duration";clearSaveConfirmation();closed=false;busy=false;recorder=null;state("idle");void checkStorage();}});
 state("idle");void checkStorage();
+
 

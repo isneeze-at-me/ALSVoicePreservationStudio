@@ -1,6 +1,6 @@
 import {openRecordingStore} from "./recording-storage.js?v=backup-management-1";
-import {createFolderSaver,writeVerifiedFile,canPickFile} from "./device-save.js?v=backup-management-1";
-import {planBackup,buildBackupVolume,backupFilename} from "./backup.js?v=backup-management-1";
+import {createFolderSaver,writeNewVerifiedFile,canPickFile} from "./device-save.js?v=security-1";
+import {planBackup,buildBackupVolume,backupFilename} from "./backup.js?v=security-1";
 import {readAppearance,refreshBackupStatus} from "./backup-history.js";
 const $=id=>document.getElementById(id),status=$("backup-status"),prepare=$("backup-prepare"),pick=$("backup-part"),save=$("backup-save"),native=$("backup-native"),alternate=$("backup-alternate"),cancel=$("backup-cancel"),all=$("backup-save-all"),choose=$("backup-choose-folder"),forget=$("backup-forget-folder"),folderLabel=$("backup-folder-status"),partPrepare=$("backup-part-prepare"),nextPart=$("backup-next-part"),partControls=$("backup-parts-controls");
 let db=null,plan=null,blob=null,url=null,controller=null,busy=false,closed=false,index=0,results=[],historyWarning=false;
@@ -73,8 +73,8 @@ all.addEventListener("click",async()=>{
 });
 alternate.addEventListener("click",async()=>{
  if(!blob||busy||closed)return;controls(true);
- try{const handle=await window.showSaveFilePicker({suggestedName:backupFilename(plan,index),types:[{description:"ZIP archive",accept:{"application/zip":[".zip"]}}]});await writeVerifiedFile(handle,blob);if(!closed)await mark("verified");}
- catch(e){if(!closed){status.textContent=e?.name==="AbortError"?"Saving cancelled.":"File save could not be verified. Try again or use the alternative.";native.hidden=false;}}
+ try{const handle=await window.showSaveFilePicker({suggestedName:backupFilename(plan,index),types:[{description:"ZIP archive",accept:{"application/zip":[".zip"]}}]});await writeNewVerifiedFile(handle,blob);if(!closed)await mark("verified");}
+ catch(e){if(!closed){status.textContent=e?.name==="AbortError"?"Saving cancelled.":(e.message||"File save could not be verified. Try again or use the alternative.");native.hidden=false;}}
  finally{controls(false);}
 });
 native.addEventListener("click",e=>{if(!blob||busy||closed){e.preventDefault();return;}if(results[index]!=="verified")void mark("requested");});
@@ -84,4 +84,5 @@ async function load(){controls(true);try{db=await openRecordingStore({onVersionC
 window.addEventListener("pagehide",()=>{closed=true;controller?.abort();release();db?.close();db=null;});
 window.addEventListener("pageshow",e=>{if(e.persisted)window.location.reload();});
 void load();
+
 

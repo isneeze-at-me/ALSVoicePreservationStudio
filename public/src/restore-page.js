@@ -1,5 +1,5 @@
 import {openRecordingStore} from "./recording-storage.js?v=restore-1";
-import {inspectBackup,restoreBackup} from "./restore.js";
+import {inspectBackup,restoreBackup} from "./restore.js?v=security-1";
 const $=id=>document.getElementById(id),input=$("restore-files"),check=$("restore-check"),save=$("restore-confirm"),cancel=$("restore-cancel"),status=$("restore-status"),clear=$("restore-clear"),done=$("restore-done"),fileCount=$("restore-file-count");
 let db=null,plan=null,busy=false,controller=null,closed=false,files=[];
 function controls(){input.disabled=busy||!db;check.disabled=busy||!db||!files.length;clear.disabled=busy;clear.hidden=!files.length;save.disabled=busy||!db||!plan;cancel.hidden=!busy;$("restore-appearance").disabled=busy;}
@@ -32,4 +32,5 @@ async function load(){controls();try{db=await openRecordingStore({onVersionChang
 window.addEventListener("pagehide",()=>{closed=true;controller?.abort();db?.close();db=null;});
 window.addEventListener("pageshow",e=>{if(e.persisted)window.location.reload();});
 void load();
+
 

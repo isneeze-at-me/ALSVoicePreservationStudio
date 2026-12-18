@@ -78,6 +78,10 @@ export function createPCMRecorder({environment=globalThis,store=null,requireAmbi
   const current=()=>attempt===version&&!disposed;
   setupTimer=setTimeout(()=>interrupt("Microphone or storage setup timed out."),30000);
   try{
+   // Fence the pending permission request too, not only an acquired stream.
+   if(env.document?.visibilityState==="hidden")throw failure("Keep the recording page visible.");
+   if(env.document)listen(env.document,"visibilitychange",()=>{if(env.document.visibilityState==="hidden")interrupt("Recording interrupted when the page was hidden.");});
+   if(env.addEventListener)listen(env,"pagehide",()=>interrupt("Recording interrupted by navigation."));
    // Start resume and permission request before awaiting storage or modules:
    // iOS Safari needs the original user gesture for audio activation.
    context=new Audio();
@@ -86,14 +90,12 @@ export function createPCMRecorder({environment=globalThis,store=null,requireAmbi
    const audio={echoCancellation:false,noiseSuppression:false,autoGainControl:false};
    if(id&&id!==SYSTEM_MIC)audio.deviceId={exact:id};
    const acquired=await env.navigator.mediaDevices.getUserMedia({audio,video:false});
-   if(!current()){stopStream(acquired);throw failure("Recording setup cancelled.");}
+   if(!current()||env.document?.visibilityState==="hidden"){stopStream(acquired);throw failure("Recording setup cancelled.");}
    stream=acquired;
    const track=stream.getAudioTracks()[0];
    if(!track||track.muted||track.readyState!=="live")throw failure("Microphone unavailable.");
    listen(track,"ended",()=>interrupt("Microphone disconnected."));
    listen(track,"mute",()=>interrupt("Microphone became unavailable."));
-   if(env.document){listen(env.document,"visibilitychange",()=>{if(env.document.visibilityState==="hidden")interrupt("Recording interrupted when the page was hidden.");});}
-   if(env.addEventListener)listen(env,"pagehide",()=>interrupt("Recording interrupted by navigation."));
    await resumed;if(!current())throw failure("Recording setup cancelled.");
    if(context.state!=="running")throw failure("Audio context could not start.");
    listen(context,"statechange",()=>{if(context&&context.state!=="running")interrupt("Audio system interrupted.");});
@@ -145,3 +147,4 @@ export function createPCMRecorder({environment=globalThis,store=null,requireAmbi
  return {start,pause:()=>transition("recording","pause","paused"),resume:()=>transition("paused","resume","recording"),stop,
   dispose(){disposed=true;interrupt("Recording closed.");},get state(){return state;},get manifest(){return committed;}};
 }
+
