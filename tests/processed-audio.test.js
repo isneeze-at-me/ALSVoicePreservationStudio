@@ -36,3 +36,19 @@ test("processing tries automatic first device save and offers manual Save only w
  assert.match(s,/automatic:true,rememberedFolder/);
  assert.match(s,/catch\(e\)\{if\(current\(\)\)\{renderStatus.textContent=.*offerMp3Save/);
 });
+test("opening a processed recording reads its existing MP3 without inspecting, encoding or saving",async()=>{
+ const source=readFileSync(new URL("../public/src/post-processing-page.js",import.meta.url),"utf8");
+ const fn=source.slice(source.indexOf("async function restoreProcessedOnLoad(v)"),source.indexOf("async function analyzeOnLoad()"));
+ const artifact={token:"current",state:"ready",bitrate:192,blob:new Blob(["existing"],{type:"audio/mpeg"}),choices:{noise:true},inspection:{peakDb:-12},levels:{peaks:new Float32Array([.25])}};
+ const events=[],nodes={};const sandbox=vm.createContext({version:1,record:{id:"story",deviceCopy:{processing:{state:"ready"}}},db:{getProcessedAudio:async()=>artifact,getProcessedDevice:async()=>({token:"current"})},showAnalysis:(analysis,opts)=>events.push(["reuse",analysis,opts.reuse]),renderStatusRow(){},$:(id)=>nodes[id]??=( {} ),updatePreviewButtons:()=>events.push(["playback"]),analysisHeading:{},progress:{},analysisStatus:{},renderStatus:{},offerMp3Save:()=>events.push(["offer"]),enhancedWav:null,enhancedLevels:null});
+ vm.runInContext(fn,sandbox);
+ assert.equal(await sandbox.restoreProcessedOnLoad(1),true);
+ assert.equal(sandbox.enhancedWav,artifact);assert.equal(sandbox.enhancedLevels,artifact.levels);
+ assert.deepEqual(events,[["reuse",artifact.inspection,true],["playback"]]);
+ assert.equal(sandbox.analysisHeading.textContent,"Audio File Inspection Completed");
+ // Legacy artifacts with no analysis or envelope are still reused.
+ artifact.inspection=null;artifact.levels=null;events.length=0;
+ assert.equal(await sandbox.restoreProcessedOnLoad(1),true);assert.equal(sandbox.enhancedWav,artifact);assert.equal(sandbox.enhancedLevels,null);
+ assert.deepEqual(events,[["reuse",null,true],["playback"]]);
+ assert.match(source,/if\(await restoreProcessedOnLoad\(v\)\|\|v!==version\)return;void analyzeOnLoad\(\)/);
+});

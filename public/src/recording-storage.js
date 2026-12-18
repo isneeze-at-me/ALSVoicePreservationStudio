@@ -223,7 +223,7 @@ function makeStore(db,clock,crypto){
    if(!m||meta?.token!==token||meta.state!=="pending"){set(null);return;}
    if(!(artifact.blob instanceof Blob)||artifact.blob.type!=="audio/mpeg"||!artifact.blob.size||artifact.bitrate!==MP3_BITRATE||!MP3_RATES.includes(artifact.sampleRate)||!Number.isSafeInteger(artifact.frames)||artifact.frames<1)throw fail("invalid","Invalid processed MP3.");
    const next={...meta,state:"ready",bytes:artifact.blob.size,frames:artifact.frames,sampleRate:artifact.sampleRate,bitrate:artifact.bitrate,completedAt:clock()};
-   tx.objectStore("control").put({id:"processed-audio-"+id,token,blob:artifact.blob});tx.objectStore("control").put(next);set(next);
+   tx.objectStore("control").put({id:"processed-audio-"+id,token,blob:artifact.blob,inspection:artifact.inspection||null,levels:artifact.levels||null});tx.objectStore("control").put(next);set(next);
   }))),
   failProcessing:(id,token)=>run(["control"],"readwrite",({tx,get,set})=>get("control","processing-"+id,meta=>{
    if(meta?.token!==token||meta.state!=="pending"){set(null);return;}
@@ -231,7 +231,7 @@ function makeStore(db,clock,crypto){
   })),
   getProcessedAudio:id=>run(["control"],"readonly",({get,set})=>get("control","processing-"+id,meta=>{
    if(meta?.state!=="ready"){set(null);return;}
-   get("control","processed-audio-"+id,entry=>set(entry?.token===meta.token&&entry.blob?.size===meta.bytes?{...meta,blob:entry.blob}:null));
+   get("control","processed-audio-"+id,entry=>set(entry?.token===meta.token&&entry.blob?.size===meta.bytes?{...meta,blob:entry.blob,inspection:entry.inspection||null,levels:entry.levels||null}:null));
   })),
   getProcessedDevice:id=>run(["control"],"readonly",({get,set})=>get("control","processed-device-"+id,v=>set(v||null))),
   recordProcessedDevice:(id,file)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("recordings",id,m=>{

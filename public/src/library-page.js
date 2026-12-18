@@ -1,6 +1,6 @@
 import {renderStatusRow,recordingStatus} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb,METER_SEGMENTS} from "./db-meter.js?v=1";
-import {openRecordingStore} from "./recording-storage.js?v=auto-mp3-1";
+import {openRecordingStore} from "./recording-storage.js?v=reuse-processed-1";
 import {refreshBackupStatus} from "./backup-history.js";
 import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,deviceWavFilename,WAV_MAX_DATA} from "./wav-export.js?v=clean-wav-name-1";
@@ -126,7 +126,7 @@ function render(){
    if(busy||closed||!mp3Artifact||formatPanel!==formats||mp3.getAttribute("aria-disabled")==="true"){e.preventDefault();return;}
    if(!canVerifySave(folderSaver)){status.textContent="Save requested. Verify the MP3 on your device.";hideDownloadOptions();return;}
    e.preventDefault();busy=true;
-   try{const save=async()=>{const latest=await db.getProcessedAudio(m.id);if(latest?.token!==mp3Artifact.token)throw Error("Processing changed. Open Save again.");const prior=await db.getProcessedDevice(m.id);const file=await saveProcessedDevice({folderSaver,artifact:latest,prior,filename:processedFilename(m.title)});if(file){await db.recordProcessedDevice(m.id,file);status.textContent="Processed MP3 saved and verified on your device.";}else status.textContent="Saving cancelled.";};if(navigator.locks)await navigator.locks.request("alsvoice-processed-device-"+m.id,save);else await save();}
+   try{const save=async()=>{const latest=await db.getProcessedAudio(m.id);if(latest?.token!==mp3Artifact.token)throw Error("Processing changed. Open Save again.");const prior=await db.getProcessedDevice(m.id);const file=await saveProcessedDevice({folderSaver,artifact:latest,prior,filename:processedFilename(m.title)});if(file){await db.recordProcessedDevice(m.id,{...file,token:latest.token});status.textContent="Processed MP3 saved and verified on your device.";}else status.textContent="Saving cancelled.";};if(navigator.locks)await navigator.locks.request("alsvoice-processed-device-"+m.id,save);else await save();}
    catch(error){status.textContent=error.message||"MP3 could not be saved.";}
    finally{closeDownloadOptions();busy=false;}
   });
