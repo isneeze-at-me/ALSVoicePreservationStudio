@@ -52,3 +52,6 @@ if (size && contrast) {
   contrast.addEventListener("change",save);
   document.querySelector("#reset").addEventListener("click",()=>{size.value="standard";contrast.value="standard";save();});
 }
+
+// Keep the copyright current using the device clock; no network request.
+for (const year of document.querySelectorAll("[data-copyright-year]")) year.textContent = String(new Date().getFullYear());

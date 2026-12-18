@@ -514,3 +514,12 @@ html[data-contrast="high"] .recording-status-pill[data-complete="true"] { backgr
 .site-header .compact-nav a { padding: .65rem .8rem; min-height: 56px; text-decoration: none; color: var(--ink); font-weight: 650; border-bottom: 3px solid transparent; }
 .site-header .compact-nav a:hover, .site-header .compact-nav a[aria-current] { color: var(--accent); border-bottom-color: currentColor; }
 @media (max-width: 48rem) { .site-header .compact-nav { width: 100%; } .site-header .compact-nav a { flex: 1 1 auto; justify-content: center; } }
+
+/* Shared footer: readable branding, copyright and large navigation targets. */
+.footer.compact-footer { font-size: 1.125rem; line-height: 1.6; gap: 1rem 2rem; padding-block: 1.75rem; }
+.compact-footer .footer-brand { display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; }
+.compact-footer .footer-brand > a { font-size: 1.25rem; font-weight: 750; }
+.compact-footer .footer-copyright { font-size: inherit; }
+.compact-footer nav { gap: .5rem 1.25rem; }
+.compact-footer a { font-weight: 650; min-height: 48px; }
+@media (max-width: 42rem) { .footer.compact-footer { align-items: flex-start; } .compact-footer nav { width: 100%; } }
