@@ -7,11 +7,30 @@ test("inspection finds edge crop across chunk boundaries without cutting interna
  const rate=8000,samples=new Int16Array(rate*12);
  samples.fill(15000,rate*3,rate*4);samples.fill(12000,rate*7,rate*8);
  const s=fixture(samples,333),a=await analyzeRecording(s,s.id);
- assert.deepEqual(a.edgeTrim,{version:3,sourceFrames:samples.length,sampleRate:rate,startFrame:rate*2+1200,endFrame:rate*9-1200,leadingSilenceFrames:rate*3,trailingSilenceFrames:rate*4});
+ assert.deepEqual(a.edgeTrim,{version:4,sourceFrames:samples.length,sampleRate:rate,startFrame:rate*2+1200,endFrame:rate*9-1200,leadingSilenceFrames:rate*3,trailingSilenceFrames:rate*4});
  assert.equal(a.seconds,12);
 });
 
 test("exact edge gaps do not contribute to the internal silence option",async()=>{
  const rate=8000,samples=new Int16Array(rate*14);samples.fill(10000,rate*6,rate*8);
  const s=fixture(samples),a=await analyzeRecording(s,s.id);assert.equal(a.longestDigitalSilence,6);assert.equal(a.longestInternalDigitalSilence,0);
+});
+
+test("low-frequency rumble at both edges does not mask quiet speech",async()=>{
+ const rate=8000,samples=Int16Array.from({length:rate*30},(_,i)=>{
+  const t=i/rate,rumble=(.01+.01*Math.sin(t*3))*Math.sin(2*Math.PI*40*t);
+  const noise=.0015*Math.sin(2*Math.PI*1800*t);
+  const voice=t>=6&&t<20?.035*Math.sin(2*Math.PI*320*t)+.012*Math.sin(2*Math.PI*1100*t):0;
+  return Math.round(32767*(rumble+noise+voice));
+ });
+ const a=await analyzeRecording(fixture(samples,333),"a",{ambientDb:-40,ambientReference:{upperDb:-38,speechBandDb:-57}});
+ assert.ok(a.edgeTrim.startFrame/rate>=5&&a.edgeTrim.startFrame/rate<6);
+ assert.ok(a.edgeTrim.endFrame/rate>20&&a.edgeTrim.endFrame/rate<=21);
+});
+test("short edge gaps are detected even when continuous speech occupies over 90 percent",async()=>{
+ const rate=8000,samples=new Int16Array(rate*64);
+ for(let i=2*rate;i<62*rate;i++)samples[i]=Math.round(3932*Math.sin(i*.19));
+ const a=await analyzeRecording(fixture(samples,333),"a",{ambientDb:-55});
+ assert.equal(a.edgeTrim.startFrame,9200);
+ assert.equal(a.edgeTrim.endFrame,samples.length-9200);
 });

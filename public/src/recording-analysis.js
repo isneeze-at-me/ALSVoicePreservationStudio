@@ -2,7 +2,7 @@
  * never assemble the recording in memory. Quiet-window RMS is a proxy, not
  * speech detection or a measured noise floor. All advice is heuristic.
  */
-import {createEdgeDetector} from "./edge-trim.js?v=3";
+import {createEdgeDetector} from "./edge-trim.js?v=4";
 import {dbfs} from "./audio-quality.js";
 export const ANALYSIS_WINDOW_MS=50;
 export const QUIET_DB=-45;
@@ -26,7 +26,7 @@ export async function analyzeRecording(store,id,{signal,onProgress=()=>{},ambien
   for(let i=0;i<v.byteLength;i+=2){
    const raw=v.getInt16(i,true),x=raw/(raw<0?32768:32767),a=Math.abs(x),power=x*x;
    peak=Math.max(peak,a);energy+=power;if(a>=.999)clipped++;if(raw===0){zero++;exactRun++;longestExact=Math.max(longestExact,exactRun);}else {if(frames>exactRun)longestInternalExact=Math.max(longestInternalExact,exactRun);exactRun=0;}
-   wCount++;wEnergy+=power;wPeak=Math.max(wPeak,a);
+   edge.sample(x);wCount++;wEnergy+=power;wPeak=Math.max(wPeak,a);
    const bin=Math.min(wave.length-1,Math.floor(frames/m.frames*wave.length));wave[bin]=Math.max(wave[bin],a);frames++;
    if(wCount===size)finishWindow();
   }

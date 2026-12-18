@@ -36,7 +36,13 @@ export function ambientSilenceReference(sample,record){
  const upper=levels.length?levels[Math.floor((levels.length-1)*.8)]:Number.isFinite(result?.max)?result.max:floorDb+3;
  // Prevent noisy test transients or a later room change from raising the
  // reference arbitrarily far above the measured background.
- return {floorDb,upperDb:Math.max(floorDb,Math.min(0,floorDb+8,upper))};
+ const alpha=Math.exp(-2*Math.PI*250/profile.sampleRate);
+ const bandEnergy=power.reduce((sum,p,k)=>{
+  const d=2*(1-Math.cos(2*Math.PI*k/n));
+  const gain2=alpha*alpha*d/((1-alpha)**2+alpha*d);
+  return sum+(k===0||k===n/2?1:2)*p*gain2**4;
+ },0)/(n*n*.375);
+ return {floorDb,upperDb:Math.max(floorDb,Math.min(0,floorDb+8,upper)),speechBandDb:10*Math.log10(Math.max(1e-10,bandEnergy))};
 }
 export async function saveLatestAmbient(audio,profile,capturedAt,{open=openRecordingStore,result,confirmedRecordingId}={}){
  if(!validProfile(profile)||!profile.deviceId||!(audio instanceof Blob)||!audio.size)return false;

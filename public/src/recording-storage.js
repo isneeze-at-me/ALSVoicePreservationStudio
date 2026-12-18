@@ -1,7 +1,7 @@
 import {verifiedWavState} from "./recording-status.js?v=device-delete-1";
 import {deviceRecordingTitle} from "./wav-export.js?v=clean-wav-name-1";
 import {processingChoices,MP3_BITRATE,MP3_RATES} from "./processed-audio.js?v=edge-option-1";
-import {currentEdgeTrim,EDGE_TRIM_VERSION} from "./edge-trim.js?v=3";
+import {currentEdgeTrim,EDGE_TRIM_VERSION} from "./edge-trim.js?v=4";
 import {applyBackupProgress} from "./backup-history.js";
 /**
  * Local recording store, schema v2. IndexedDB is the common denominator across
