@@ -24,3 +24,5 @@ export function renderStatusRow(row,m,copy=m?.deviceCopy){
   pill.className="recording-status-pill";pill.dataset.complete=String(active);pill.textContent=active?yes:no;pill.title=meaning;pill.setAttribute("aria-label",pill.textContent+": "+meaning);row.append(pill);
  }
 }
+
+export function isVerifiedRange(copy,start,end){return Boolean(Array.isArray(copy?.ranges)&&copy.ranges.some(r=>Array.isArray(r)&&r[0]<=start&&r[1]>=end));}

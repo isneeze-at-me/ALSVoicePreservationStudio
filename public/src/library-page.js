@@ -1,24 +1,40 @@
 import {renderStatusRow,recordingStatus} from "./recording-status.js";
 import {drawDbMeter,meterPeakDb,METER_SEGMENTS} from "./db-meter.js?v=1";
-import {openRecordingStore} from "./recording-storage.js?v=status-pills-1";
+import {openRecordingStore} from "./recording-storage.js?v=duplicate-save-1";
 import {refreshBackupStatus} from "./backup-history.js";
 import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,wavFilename,WAV_MAX_DATA} from "./wav-export.js";
 import {playbackEnvelope,playbackPeak,playbackTime} from "./playback-meter.js?v=2";
-import {canVerifySave,saveToDevice,createFolderSaver} from "./device-save.js?v=status-pills-1";
+import {canVerifySave,saveRecordingWav,confirmNativeWav,createFolderSaver} from "./device-save.js?v=duplicate-save-1";
 import {savedRecordings,libraryTotals,sortedRecordings,formatBytes} from "./library-model.js?v=status-pills-1";
 const $=id=>document.getElementById(id),status=$("library-status"),list=$("library-list"),audio=$("library-audio");
 let db=null,closed=false,items=[],busy=false,deletePanel=null,deleteButton=null,loadVersion=0;
 let active=null,playJob=null,playVersion=0,playUrl=null,timer=null,playing=false,started=false,envelope=null,partPlan=[],partIndex=0,offset=0;
 const folderSaver=createFolderSaver(()=>db);
+const nativeRequests=new Set();
 async function saveReady(event){
  if(busy||closed||!preparedWav){event.preventDefault();return;}
- if(!canVerifySave(folderSaver)||nativeFallback){status.textContent="Save requested. Verify the saved file.";fallbackRecordingId=null;hideDownloadOptions();return;}
- event.preventDefault();busy=true;
- const v=downloadVersion;
- function fallback(){if(v!==downloadVersion||closed)return;nativeFallback=true;fallbackRecordingId=preparedRange?.id||null;status.textContent="File save could not be verified. Open Save again to use your browser’s normal save option.";}
- try{const result=await saveToDevice(folderSaver,preparedWav,preparedName);if(!closed&&v===downloadVersion){if(result==="verified"){const part=preparedRange;try{const copy=await db.recordVerifiedWav(part.id,part.startChunk,part.endChunk);if(!closed){const item=items.find(m=>m.id===part.id);if(item){item.deviceCopy=copy;const row=list.querySelector('[data-status-for="'+item.id+'"]');if(row)renderStatusRow(row,item);$("library-saved-time").textContent=playbackTime(libraryTotals(items).savedSeconds);if(recordingStatus(item).saved){closeDownloadOptions();if($("library-filter").value==="unsaved"){stopPlayback();render();}}}status.textContent="WAV saved and verified on your device.";}}catch{if(!closed){const item=items.find(m=>m.id===part.id);if(item&&part.startChunk===0&&part.endChunk===item.chunkCount)closeDownloadOptions();status.textContent="WAV saved and verified. Could not update the recording status.";}}}else if(result==="cancelled")status.textContent="Saving cancelled. The browser copy is unchanged.";else if(result==="permission-required")status.textContent="Folder access is needed. Open Save again to choose a location.";else fallback();}}
- catch{fallback();}finally{if(!closed&&v===downloadVersion)closeDownloadOptions();busy=false;}
+ const part=preparedRange,item=items.find(m=>m.id===part.id);
+ if(!canVerifySave(folderSaver)||nativeFallback){
+  status.textContent="Save requested. Verify the saved file.";
+  if(!confirmNativeWav(item?.deviceCopy,part,nativeRequests)){event.preventDefault();status.textContent="Saving cancelled. The browser copy is unchanged.";}
+  fallbackRecordingId=null;hideDownloadOptions();return;
+ }
+ event.preventDefault();busy=true;const v=downloadVersion;
+ function fallback(){if(v!==downloadVersion||closed)return;nativeFallback=true;fallbackRecordingId=part.id;status.textContent="File save could not be verified. Open Save again to use your browser’s normal save option.";}
+ try{
+  const outcome=await saveRecordingWav({folder:folderSaver,blob:preparedWav,filename:preparedName,store:db,range:part,copy:item?.deviceCopy});
+  if(closed||v!==downloadVersion)return;
+  if(outcome.result==="verified"){
+   if(outcome.statusWarning){status.textContent="WAV saved and verified, but My Recordings could not be updated.";return;}
+   if(outcome.duplicate){closePanels();await refresh();if(!closed)status.textContent="Extra WAV saved and added to My Recordings.";return;}
+   if(item&&outcome.copy){item.deviceCopy=outcome.copy;const row=list.querySelector('[data-status-for="'+item.id+'"]');if(row)renderStatusRow(row,item);$("library-saved-time").textContent=playbackTime(libraryTotals(items).savedSeconds);if($("library-filter").value==="unsaved"&&recordingStatus(item).saved){closePanels();render();}}
+   status.textContent="WAV saved and verified on your device.";
+  }else if(outcome.result==="cancelled")status.textContent="Saving cancelled. The browser copy is unchanged.";
+  else if(outcome.result==="existing")status.textContent="That file already exists. Open Save again and choose a different name.";
+  else if(outcome.result==="permission-required")status.textContent="Folder access is needed. Open Save again to choose a location.";
+  else fallback();
+ }catch{fallback();}finally{if(!closed&&v===downloadVersion)closeDownloadOptions();busy=false;}
 }
 let preparedWav=null,preparedName=null,preparedRange=null,nativeFallback=false,fallbackRecordingId=null;
 let downloadJob=null,downloadVersion=0,downloadUrl=null,downloadLink=null,formatPanel=null,formatButton=null;

@@ -22,7 +22,7 @@ test("unsupported and cancelled picker do not report saved",async()=>{
 import {createFolderSaver,canVerifySave,saveToDevice} from "../public/src/device-save.js";
 function fakeFolder(name="Voice",permission="granted"){
  const files=new Map();let requests=0;
- const folder={name,kind:"directory",queryPermission:async()=>permission,requestPermission:async()=>{requests++;return permission;},
+ const folder={name,kind:"directory",async *keys(){yield* files.keys();},queryPermission:async()=>permission,requestPermission:async()=>{requests++;return permission;},
   getFileHandle:async(name,options)=>{if(!files.has(name)){if(!options?.create)throw Object.assign(Error("Missing"),{name:"NotFoundError"});files.set(name,new Blob([]));}
    return {getFile:async()=>files.get(name),createWritable:async()=>{let pending;return {write:async b=>{pending=b;},close:async()=>{files.set(name,pending);},abort:async()=>{}};}};
   }};
@@ -61,4 +61,40 @@ test("same Save selects a file on file-picker-only browsers or leaves native sav
  assert.equal(canVerifySave(folder,env),true);assert.equal(await saveToDevice(folder,new Blob(["zip"]),"voice.zip",env),"verified");assert.equal(options.suggestedName,"voice.zip");assert.deepEqual(options.types[0].accept,{"application/zip":[".zip"]});
  assert.equal(canVerifySave(createFolderSaver(()=>null,{}),{}),false);
  assert.equal(await saveToDevice(createFolderSaver(()=>null,{}),new Blob(["voice"]),"voice.wav",{}),"unsupported");
+});
+
+import {saveRecordingWav,confirmNativeWav,existingWavFile} from "../public/src/device-save.js";
+test("repeat WAV checks for a previously saved copy, confirms and creates exactly one separate record",async()=>{
+ const selected=fakeFolder();let known=null,confirmed=false,questions=0,duplicates=[],originals=0;
+ const store={getSaveFolder:async()=>selected.folder,getRecordingStatuses:async()=>({source:known}),recordVerifiedWav:async(id,start,end)=>{originals++;known={ranges:[[start,end]]};return known;},addVerifiedWavCopy:async(id,start,end,filename)=>{duplicates.push({id,start,end,filename});return {id:"copy"};}};
+ const env={crypto:globalThis.crypto,showDirectoryPicker:async()=>selected.folder,confirm:()=>{questions++;return confirmed;}};
+ const folder=createFolderSaver(()=>store,env);await folder.load();
+ const args={folder,blob:new Blob(["voice"]),filename:"voice.wav",store,range:{id:"source",startChunk:0,endChunk:2},env};
+ assert.equal((await saveRecordingWav(args)).result,"verified");assert.equal(questions,0);assert.equal(originals,1);assert.equal(selected.files.size,1);
+ assert.equal((await saveRecordingWav(args)).result,"cancelled");assert.equal(questions,1);assert.equal(selected.files.size,1);assert.equal(duplicates.length,0);
+ confirmed=true;const outcome=await saveRecordingWav(args);assert.equal(outcome.result,"verified");assert.equal(outcome.duplicate,true);assert.equal(questions,2);assert.equal(selected.files.size,2);assert.equal(duplicates.length,1);assert.equal(originals,1);
+ assert.deepEqual(duplicates[0],{id:"source",start:0,end:2,filename:outcome.filename});assert.equal(await selected.files.get(outcome.filename).text(),"voice");
+});
+test("existing exact or legacy WAV filename triggers confirmation even with no local save history",async()=>{
+ const selected=fakeFolder();selected.files.set("voice_"+"a".repeat(24)+".wav",new Blob(["old"]));
+ assert.equal(await existingWavFile(selected.folder,"voice.wav"),true);
+ const env={crypto:globalThis.crypto,showDirectoryPicker:async()=>selected.folder,confirm:()=>false};
+ const store={getSaveFolder:async()=>selected.folder,getRecordingStatuses:async()=>({}),recordVerifiedWav:async()=>assert.fail("must not save"),addVerifiedWavCopy:async()=>assert.fail("must not duplicate")};
+ const folder=createFolderSaver(()=>store,env);await folder.load();
+ const outcome=await saveRecordingWav({folder,blob:new Blob(["new"]),filename:"voice.wav",store,range:{id:"source",startChunk:0,endChunk:1},env});
+ assert.equal(outcome.result,"cancelled");assert.equal(selected.files.size,1);assert.equal(await selected.files.values().next().value.text(),"old");
+});
+test("confirmed extra file is not indexed until verified, and metadata errors remain truthful",async()=>{
+ const selected=fakeFolder();let added=0;
+ const env={crypto:globalThis.crypto,showDirectoryPicker:async()=>selected.folder,confirm:()=>true};
+ const store={getSaveFolder:async()=>selected.folder,getRecordingStatuses:async()=>({source:{ranges:[[0,1]]}}),addVerifiedWavCopy:async()=>{added++;throw Error("quota");}};
+ const folder=createFolderSaver(()=>store,env);await folder.load();
+ const result=await saveRecordingWav({folder,blob:new Blob(["voice"]),filename:"voice.wav",store,range:{id:"source",startChunk:0,endChunk:1},env});
+ assert.equal(result.result,"verified");assert.equal(result.statusWarning,true);assert.equal(added,1);assert.equal(selected.files.size,1);
+});
+test("native repeat request asks first and does not claim verified files",()=>{
+ const requested=new Set(),range={id:"source",startChunk:0,endChunk:1};let asked=0;
+ const env={confirm:()=>{asked++;return false;}};
+ assert.equal(confirmNativeWav(null,range,requested,env),true);assert.equal(asked,0);
+ assert.equal(confirmNativeWav(null,range,requested,env),false);assert.equal(asked,1);
 });

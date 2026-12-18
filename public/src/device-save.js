@@ -1,3 +1,4 @@
+import {isVerifiedRange} from "./recording-status.js?v=duplicate-save-1";
 import {buildOriginalWav,planWavParts,wavFilename,WAV_MAX_DATA} from "./wav-export.js";
 // The picker must be called from a fresh user gesture. No automatic overwrite,
 // server transfer, or claim of verification from an ordinary browser save event.
@@ -35,6 +36,43 @@ export async function savePreparedFile(blob,filename,env=globalThis){
 export const savePreparedWav=savePreparedFile;
 export function canVerifySave(folder,env=globalThis){return folder.supported||canPickFile(env);}
 export function saveToDevice(folder,blob,filename,env=globalThis){return folder.supported?folder.save(blob,filename):savePreparedFile(blob,filename,env);}
+// Only WAV saves use this workflow. ZIP backup sets retain independent naming.
+export async function existingWavFile(target,filename){
+ const stem=filename.slice(0,-4);
+ try{await target.getFileHandle(filename);return true;}catch(e){if(e?.name!=="NotFoundError")throw e;}
+ // Recognize older unique filenames and subsequent confirmed copies.
+ if(typeof target.keys==="function")for await(const name of target.keys()){
+  if(typeof name!=="string"||!name.startsWith(stem+"_"))continue;
+  if(/^(?:copy_)?[a-f0-9]{24}\.wav$/i.test(name.slice(stem.length+1)))return true;
+ }
+ return false;
+}
+export function confirmNativeWav(copy,range,requested,env=globalThis){
+ const key=range.id+":"+range.startChunk+":"+range.endChunk;
+ if((requested.has(key)||isVerifiedRange(copy,range.startChunk,range.endChunk))&&!env.confirm("A copy of this WAV may already be saved. Save another copy?"))return false;
+ requested.add(key);return true;
+}
+export async function saveRecordingWav({folder,blob,filename,store,range,copy,env=globalThis}){
+ const confirmDuplicate=()=>env.confirm("A copy of this recording already exists or was previously saved. Save another copy and add it to My Recordings?");
+ let result;
+ if(folder.supported)result=await folder.saveWav(blob,filename,{checkPrevious:async()=>{
+  const latest=await store.getRecordingStatuses([range.id]);return isVerifiedRange(latest[range.id],range.startChunk,range.endChunk);
+ },confirmDuplicate});
+ else if(canPickFile(env)){
+  const duplicate=isVerifiedRange(copy,range.startChunk,range.endChunk);
+  if(duplicate&&!confirmDuplicate())return {result:"cancelled"};
+  const name=duplicate?filename.slice(0,-4)+"_copy_"+Array.from(env.crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,"0")).join("")+".wav":filename;
+  let handle;try{handle=await env.showSaveFilePicker({suggestedName:name,types:[{description:"WAV audio",accept:{"audio/wav":[".wav"]}}]});}catch(e){if(e?.name==="AbortError")return {result:"cancelled"};throw e;}
+  if((await handle.getFile()).size!==0)return {result:"existing"};
+  await writeNewVerifiedFile(handle,blob);result={result:"verified",duplicate,filename:handle.name||name};
+ }else return {result:"unsupported"};
+ if(result.result!=="verified")return result;
+ try{
+  if(result.duplicate)result.recording=await store.addVerifiedWavCopy(range.id,range.startChunk,range.endChunk,result.filename);
+  else result.copy=await store.recordVerifiedWav(range.id,range.startChunk,range.endChunk);
+ }catch{result.statusWarning=true;}
+ return result;
+}
 // Load permission state before the Save gesture, so the picker can run immediately.
 export function createFolderSaver(getStore,env=globalThis){
  let folder=null,permission="unknown",generation=0;
@@ -82,13 +120,30 @@ export function createFolderSaver(getStore,env=globalThis){
    return "verified";
   }catch(e){if(e?.name==="AbortError")return "cancelled";if(e?.name==="NotAllowedError"||e?.name==="NotFoundError"){permission="unknown";folder=null;return "permission-required";}throw e;}
  }
- return {supported,load,save,choose,ensureFolder,forget,info:()=>({name:folder?.name||null,permission})};
+ async function saveWav(blob,filename,{checkPrevious,confirmDuplicate}){
+  try{
+   const target=await ensureFolder();if(!target)return {result:"permission-required"};
+   const duplicate=await checkPrevious()||await existingWavFile(target,filename);
+   if(duplicate&&!confirmDuplicate())return {result:"cancelled"};
+   const stem=filename.slice(0,-4);
+   for(let attempt=0;attempt<8;attempt++){
+    const suffix=Array.from(env.crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,"0")).join("");
+    const name=stem+(duplicate?"_copy_":"_")+suffix+".wav";
+    try{await target.getFileHandle(name);continue;}catch(e){if(e?.name!=="NotFoundError")throw e;}
+    const handle=await target.getFileHandle(name,{create:true});await writeNewVerifiedFile(handle,blob);
+    return {result:"verified",duplicate,filename:name};
+   }
+   throw Error("Could not choose an unused file name.");
+  }catch(e){if(e?.name==="AbortError")return {result:"cancelled"};if(e?.name==="NotAllowedError"||e?.name==="NotFoundError"){permission="unknown";folder=null;return {result:"permission-required"};}throw e;}
+ }
+ return {supported,load,save,saveWav,choose,ensureFolder,forget,info:()=>({name:folder?.name||null,permission})};
 }
 // Shared panel: one bounded WAV part at a time, native anchor always available.
 // Preparation is separate from the explicit save gesture for mobile browsers.
 export function createDeviceSavePanel({panel,prepare,link,select,status,getStore,env=globalThis}){
  const folderSaver=createFolderSaver(getStore,env);
- let manifest=null,plan=[],blob=null,filename=null,verifiedRange=null,url=null,job=null,version=0,saving=false,nativeFallback=false;
+ const requested=new Set();
+ let manifest=null,plan=[],blob=null,filename=null,knownCopy=null,verifiedRange=null,url=null,job=null,version=0,saving=false,nativeFallback=false;
  function clearPart(){job?.abort();job=null;version++;blob=null;filename=null;verifiedRange=null;nativeFallback=false;link.textContent="Save WAV";link.hidden=true;link.removeAttribute("href");link.removeAttribute("download");if(url)env.URL.revokeObjectURL(url);url=null;}
  function clear(){clearPart();manifest=null;plan=[];panel.hidden=true;select.replaceChildren();status.textContent="";}
  async function preparePart(){
@@ -97,7 +152,7 @@ export function createDeviceSavePanel({panel,prepare,link,select,status,getStore
    if(!plan.length){plan=manifest.bytes<=WAV_MAX_DATA?[{startChunk:0,endChunk:manifest.chunkCount}]:await planWavParts(getStore(),manifest.id,{signal:job.signal});if(v!==version)return;
     select.replaceChildren();for(let i=0;i<plan.length;i++){const option=document.createElement("option");option.value=String(i);option.textContent="Part "+(i+1)+" of "+plan.length;select.append(option);}select.hidden=plan.length===1;
    }
-   const i=Number(select.value)||0;const result=await buildOriginalWav(getStore(),manifest.id,{...plan[i],signal:job.signal});if(v!==version)return;
+   const copies=await getStore().getRecordingStatuses([manifest.id]);if(v!==version)return;knownCopy=copies[manifest.id];const i=Number(select.value)||0;const result=await buildOriginalWav(getStore(),manifest.id,{...plan[i],signal:job.signal});if(v!==version)return;
    blob=result.blob;verifiedRange={id:manifest.id,startChunk:result.startChunk,endChunk:result.endChunk};filename=wavFilename(manifest.title,manifest.id,plan.length>1?i+1:undefined);url=env.URL.createObjectURL(blob);
    link.href=url;link.download=filename;link.hidden=false;
    status.textContent=plan.length>1?"Save every part to keep the complete recording.":"Original WAV ready to save to your device.";
@@ -108,9 +163,9 @@ export function createDeviceSavePanel({panel,prepare,link,select,status,getStore
  select.addEventListener("change",()=>{if(!saving)void preparePart();});
  link.addEventListener("click",async event=>{
   if(!blob||saving){event.preventDefault();return;}
-  if(!canVerifySave(folderSaver,env)||nativeFallback){status.textContent="Save requested. Open the saved file on your device to verify it.";return;}
+  if(!canVerifySave(folderSaver,env)||nativeFallback){if(!confirmNativeWav(knownCopy,verifiedRange,requested,env)){event.preventDefault();status.textContent="Saving cancelled.";return;}status.textContent="Save requested. Open the saved file on your device to verify it.";return;}
   event.preventDefault();if(!blob||saving)return;saving=true;const v=version;prepare.disabled=select.disabled=true;
-  try{const part=verifiedRange;const result=await saveToDevice(folderSaver,blob,filename,env);if(result==="verified"){try{await getStore()?.recordVerifiedWav(part.id,part.startChunk,part.endChunk);}catch{if(v===version)status.textContent="WAV saved and verified. Could not update the recording status.";return;}}if(v===version){status.textContent=result==="verified"?"WAV saved and verified on your device.":result==="cancelled"?"Saving cancelled. The browser copy is unchanged.":"Folder access is needed. Select Save WAV again to choose a location.";}}
+  try{const outcome=await saveRecordingWav({folder:folderSaver,blob,filename,store:getStore(),range:verifiedRange,copy:knownCopy,env});if(v===version){if(outcome.copy)knownCopy=outcome.copy;status.textContent=outcome.result==="verified"?outcome.statusWarning?"WAV saved and verified, but My Recordings could not be updated.":outcome.duplicate?"Extra WAV saved and added to My Recordings.":"WAV saved and verified on your device.":outcome.result==="cancelled"?"Saving cancelled. The browser copy is unchanged.":outcome.result==="existing"?"That file already exists. Choose a different name on your next Save.":"Folder access is needed. Select Save WAV again to choose a location.";}}
   catch(e){if(v===version){status.textContent="Could not verify the file. Your browser copy is unchanged. Select Save WAV again to use your browser’s normal save option.";nativeFallback=true;link.textContent="Save WAV to Device";}}
   finally{saving=false;prepare.disabled=select.disabled=false;}
  });

@@ -1,4 +1,4 @@
-import {CHECKS,runStorageDiagnostics} from "./storage-diagnostics.js?v=storage-validation-1";
+import {CHECKS,runStorageDiagnostics} from "./storage-diagnostics.js?v=duplicate-save-1";
 const button=document.getElementById("run-storage-tests"),summary=document.getElementById("storage-test-summary"),list=document.getElementById("storage-test-results");
 const rows=new Map();
 for(const [key,label] of CHECKS){

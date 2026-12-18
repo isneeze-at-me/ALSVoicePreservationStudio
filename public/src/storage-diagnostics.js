@@ -1,7 +1,7 @@
 /** Isolated synthetic storage tests; never access the real recording database.
  * No microphone permission, no network calls, no audio playback.
  */
-import {openRecordingStore,newLocalId,LEASE_MS,storageEstimate,DATABASE_NAME} from "./recording-storage.js";
+import {openRecordingStore,newLocalId,LEASE_MS,storageEstimate,DATABASE_NAME} from "./recording-storage.js?v=duplicate-save-1";
 import {planBackup,buildBackupVolume} from "./backup.js";
 import {inspectBackup,restoreBackup} from "./restore.js";
 import {buildOriginalWav} from "./wav-export.js";
@@ -117,7 +117,11 @@ export async function runStorageDiagnostics(report,{environment=globalThis,open=
    requireCondition(!tests.ambient&&!tests.voice,"Historical calibration became active.");
    const duplicate=await restoreBackup(target,verified);
    requireCondition(duplicate.imported===0&&duplicate.skipped.length===2&&(await target.list()).length===2,"Duplicate restore changed recordings.");
-   return {detail:"ZIP verified; original WAV and ambient bytes matched; historical tests isolated; corrupted and duplicate imports handled safely."};
+   const original=await target.get(id),copy=await target.addVerifiedWavCopy(id,0,original.chunkCount,"Synthetic copy.wav");
+   const duplicateWav=(await buildOriginalWav(target,copy.id)).blob,copyState=(await target.getRecordingStatuses([copy.id]))[copy.id];
+   requireCondition(copy.id!==id&&(await target.list()).length===3&&copyState.ranges[0][1]===copy.chunkCount&&sameBytes(await duplicateWav.arrayBuffer(),await restored.arrayBuffer()),"Independent WAV copy failed.");
+   requireCondition(sameBytes(await (await buildOriginalWav(target,id)).blob.arrayBuffer(),await restored.arrayBuffer()),"Creating a copy changed the source.");
+   return {detail:"ZIP verified; original WAV and ambient bytes matched; historical tests isolated; duplicate imports rejected; independent saved WAV copy matched original."};
   }))return;
   await step("persistence",async()=>{
    const storage=environment.navigator?.storage;

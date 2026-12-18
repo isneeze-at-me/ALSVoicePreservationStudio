@@ -1,4 +1,4 @@
-import {verifiedWavState} from "./recording-status.js";
+import {verifiedWavState} from "./recording-status.js?v=duplicate-save-1";
 import {applyBackupProgress} from "./backup-history.js";
 /**
  * Local recording store, schema v2. IndexedDB is the common denominator across
@@ -214,6 +214,25 @@ function makeStore(db,clock,crypto){
   }),
   recordVerifiedWav:(id,startChunk,endChunk)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("recordings",id,m=>{
    get("control","device-copy-"+id,previous=>{const next=verifiedWavState(m,previous,startChunk,endChunk,clock());tx.objectStore("control").put(next);set(next);});
+  })),
+  /** An explicitly confirmed extra device WAV is an independent local recording.
+   * Copy exactly the exported chunk range in one atomic transaction; original
+   * and existing files are never changed. The WAV is verified before calling. */
+  addVerifiedWavCopy:(sourceId,start,end,filename)=>run(write,"readwrite",({tx,get,set})=>get("recordings",sourceId,source=>{
+   if(!source||!["completed","interrupted"].includes(source.status)||!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<=start||end>source.chunkCount||typeof filename!=="string"||!filename.toLowerCase().endsWith(".wav"))throw fail("invalid","Invalid saved WAV copy.");
+   const id=newLocalId(crypto),now=clock(),title=filename.slice(0,-4).trim().slice(0,160)||"Recording copy";
+   const copy=recordingManifest({id,title,sampleRate:source.sampleRate,gainDb:source.gainDb,microphoneId:source.microphoneId,now});
+   let current=start,frames=0,bytes=0;
+   function next(){
+    if(current===end){const m={...copy,status:"completed",chunkCount:end-start,frames,bytes};
+     if(!frames)throw fail("invalid","Copy has no audio.");
+     tx.objectStore("recordings").add(m);tx.objectStore("control").add({...verifiedWavState(m,null,0,m.chunkCount,now),filename});set(m);return;}
+    get("chunks",[sourceId,current],chunk=>{
+     if(!chunk||chunk.sequence!==current||chunk.recordingId!==sourceId||validateChunk(chunk.pcm,current)!==chunk.frames)throw fail("invalid","Original audio is incomplete.");
+     frames+=chunk.frames;bytes+=chunk.pcm.byteLength;
+     tx.objectStore("chunks").add({recordingId:id,sequence:current-start,frames:chunk.frames,pcm:chunk.pcm});current++;next();
+    });
+   }next();
   })),
   updateRecording:(id,patch)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
    if(lock?.recordingId===id)throw fail("busy","This recording is still active.");

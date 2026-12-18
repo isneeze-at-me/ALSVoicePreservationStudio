@@ -24,9 +24,9 @@ test("inspection cannot complete with a saved but incompatible ambient sample",(
 test("save prepares original automatically and uses one location-aware save action",()=>{
  const s=read("src/library-page.js");
  assert.match(s,/download.setAttribute\("aria-expanded","true"\);void prepareDownload\(m,wav,partBox\)/);
- assert.match(s,/await saveToDevice\(folderSaver,preparedWav,preparedName\)/);
+ assert.match(s,/await saveRecordingWav\(\{folder:folderSaver,blob:preparedWav,filename:preparedName/);
  assert.doesNotMatch(s,/Choose Location & Verify/);
  for(const page of ["record.html","backup.html","recovery.html"])assert.doesNotMatch(read(page),/Choose Location &amp; Verify/);
 });
 
-test("all save attempts collapse format options, including native requests and cancelled or partial saves",()=>{const s=read("src/library-page.js");assert.match(s,/finally\{if\(!closed&&v===downloadVersion\)closeDownloadOptions\(\);busy=false;\}/);assert.match(s,/function hideDownloadOptions\(\)\{if\(formatPanel\)formatPanel.hidden=true;if\(formatButton\)formatButton.setAttribute\("aria-expanded","false"\)/);assert.match(s,/function closeDownloadOptions\(\)\{clearDownload\(\);hideDownloadOptions\(\);\}/);assert.match(s,/if\(!canVerifySave\(folderSaver\)\|\|nativeFallback\)\{status.textContent="Save requested. Verify the saved file.";[^\n]*hideDownloadOptions\(\);return;\}/);});
+test("all save attempts collapse format options, including native requests and cancelled or partial saves",()=>{const s=read("src/library-page.js");assert.match(s,/finally\{if\(!closed&&v===downloadVersion\)closeDownloadOptions\(\);busy=false;\}/);assert.match(s,/function hideDownloadOptions\(\)\{if\(formatPanel\)formatPanel.hidden=true;if\(formatButton\)formatButton.setAttribute\("aria-expanded","false"\)/);assert.match(s,/function closeDownloadOptions\(\)\{clearDownload\(\);hideDownloadOptions\(\);\}/);assert.match(s,/if\(!canVerifySave\(folderSaver\)\|\|nativeFallback\)\{[\s\S]*?hideDownloadOptions\(\);return;\s*\}/);});
