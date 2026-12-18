@@ -63,7 +63,7 @@ test("same Save selects a file on file-picker-only browsers or leaves native sav
  assert.equal(await saveToDevice(createFolderSaver(()=>null,{}),new Blob(["voice"]),"voice.wav",{}),"unsupported");
 });
 
-import {saveRecordingWav,confirmNativeWav,existingWavFile} from "../public/src/device-save.js";
+import {saveRecordingWav,confirmNativeWav,existingWavFile,wavCopyBase} from "../public/src/device-save.js";
 test("repeat WAV checks for a previously saved copy, confirms and creates exactly one separate record",async()=>{
  const selected=fakeFolder();let known=null,confirmed=false,questions=0,duplicates=[],originals=0;
  const store={getSaveFolder:async()=>selected.folder,getRecordingStatuses:async()=>({source:known}),recordVerifiedWav:async(id,start,end)=>{originals++;known={ranges:[[start,end]]};return known;},addVerifiedWavCopy:async(id,start,end,filename)=>{duplicates.push({id,start,end,filename});return {id:"copy"};}};
@@ -74,6 +74,10 @@ test("repeat WAV checks for a previously saved copy, confirms and creates exactl
  assert.equal((await saveRecordingWav(args)).result,"cancelled");assert.equal(questions,1);assert.equal(selected.files.size,1);assert.equal(duplicates.length,0);
  confirmed=true;const outcome=await saveRecordingWav(args);assert.equal(outcome.result,"verified");assert.equal(outcome.duplicate,true);assert.equal(questions,2);assert.equal(selected.files.size,2);assert.equal(duplicates.length,1);assert.equal(originals,1);
  assert.deepEqual(duplicates[0],{id:"source",start:0,end:2,filename:outcome.filename});assert.equal(await selected.files.get(outcome.filename).text(),"voice");
+ assert.equal(outcome.filename,"voice_copy_1.wav");
+ const second=await saveRecordingWav(args);assert.equal(second.filename,"voice_copy_2.wav");assert.equal(duplicates.length,2);
+ assert.equal(await selected.files.get(outcome.filename).text(),"voice");
+
 });
 test("existing exact or legacy WAV filename triggers confirmation even with no local save history",async()=>{
  const selected=fakeFolder();selected.files.set("voice_"+"a".repeat(24)+".wav",new Blob(["old"]));
@@ -97,4 +101,29 @@ test("native repeat request asks first and does not claim verified files",()=>{
  const env={confirm:()=>{asked++;return false;}};
  assert.equal(confirmNativeWav(null,range,requested,env),true);assert.equal(asked,0);
  assert.equal(confirmNativeWav(null,range,requested,env),false);assert.equal(asked,1);
+});
+
+test("copy filename omits generated IDs and normalizes copies while preserving part numbers",()=>{
+ assert.equal(wavCopyBase("My story_4c33bcda.wav","4c33bcda-123"),"My story");
+ assert.equal(wavCopyBase("My story_copy_1_4c33bcda.wav","4c33bcda-123"),"My story");
+ assert.equal(wavCopyBase("My story_4c33bcda_copy_"+"b".repeat(24)+"_aabbccdd.wav","aabbccdd-123"),"My story");
+ assert.equal(wavCopyBase("My story_4c33bcda_part_2.wav","4c33bcda-123"),"My story_part_2");
+});
+test("numbered WAV copies already on the device are detected and never overwritten",async()=>{
+ const selected=fakeFolder(),id="4c33bcda-123";
+ selected.files.set("My story_copy_1.wav",new Blob(["existing audio"]));
+ const env={crypto:globalThis.crypto,showDirectoryPicker:async()=>selected.folder,confirm:()=>true};
+ const store={getSaveFolder:async()=>selected.folder,getRecordingStatuses:async()=>({}),addVerifiedWavCopy:async()=>({id:"new"})};
+ const folder=createFolderSaver(()=>store,env);await folder.load();
+ const outcome=await saveRecordingWav({folder,blob:new Blob(["voice"]),filename:"My story_4c33bcda.wav",store,range:{id,startChunk:0,endChunk:1},env});
+ assert.equal(outcome.duplicate,true);assert.equal(outcome.filename,"My story_copy_2.wav");
+ assert.equal(await selected.files.get("My story_copy_1.wav").text(),"existing audio");
+ assert.equal(await selected.files.get(outcome.filename).text(),"voice");
+});
+test("file-picker-only duplicate saves suggest a clean name, and index the actual chosen filename",async()=>{
+ let file=new Blob([]),suggested,added;const id="aabbccdd-123";
+ const env={confirm:()=>true,showSaveFilePicker:async options=>{suggested=options.suggestedName;return {name:"My story_copy_2.wav",getFile:async()=>file,createWritable:async()=>({write:async b=>{file=b;},close:async()=>{}})};}};
+ const store={addVerifiedWavCopy:async (...args)=>{added=args;return {id:"new"};}};
+ const outcome=await saveRecordingWav({folder:{supported:false},blob:new Blob(["voice"]),filename:"My story_aabbccdd.wav",store,range:{id,startChunk:0,endChunk:1},copy:{ranges:[[0,1]]},env});
+ assert.equal(suggested,"My story_copy_1.wav");assert.equal(outcome.filename,"My story_copy_2.wav");assert.equal(added[3],outcome.filename);
 });

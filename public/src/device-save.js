@@ -37,12 +37,25 @@ export const savePreparedWav=savePreparedFile;
 export function canVerifySave(folder,env=globalThis){return folder.supported||canPickFile(env);}
 export function saveToDevice(folder,blob,filename,env=globalThis){return folder.supported?folder.save(blob,filename):savePreparedFile(blob,filename,env);}
 // Only WAV saves use this workflow. ZIP backup sets retain independent naming.
-export async function existingWavFile(target,filename){
+// Strip only the generated recording-ID suffix and any previous copy suffix.
+export function wavCopyBase(filename,sourceId){
+ const stem=filename.slice(0,-4),part=stem.match(/_part_\d+$/)?.[0]||"";
+ let base=part?stem.slice(0,-part.length):stem;
+ const idSuffix=wavFilename("recording",sourceId).slice("recording".length,-4);
+ if(base.endsWith(idSuffix))base=base.slice(0,-idSuffix.length);
+ // Older versions included the source ID and a random suffix in copy titles.
+ base=base.replace(/_[a-f0-9]{8}_copy_[a-f0-9]{24}$/i,"").replace(/_copy_(?:\d+|[a-f0-9]{24})$/i,"");
+ return (base||"Recording")+part;
+}
+export async function existingWavFile(target,filename,sourceId){
  const stem=filename.slice(0,-4);
  try{await target.getFileHandle(filename);return true;}catch(e){if(e?.name!=="NotFoundError")throw e;}
  // Recognize older unique filenames and subsequent confirmed copies.
  if(typeof target.keys==="function")for await(const name of target.keys()){
-  if(typeof name!=="string"||!name.startsWith(stem+"_"))continue;
+  if(typeof name!=="string")continue;
+  const copyPrefix=wavCopyBase(filename,sourceId)+"_copy_";
+  if(name.startsWith(copyPrefix)&&/^\d+\.wav$/i.test(name.slice(copyPrefix.length)))return true;
+  if(!name.startsWith(stem+"_"))continue;
   if(/^(?:copy_)?[a-f0-9]{24}\.wav$/i.test(name.slice(stem.length+1)))return true;
  }
  return false;
@@ -57,11 +70,11 @@ export async function saveRecordingWav({folder,blob,filename,store,range,copy,en
  let result;
  if(folder.supported)result=await folder.saveWav(blob,filename,{checkPrevious:async()=>{
   const latest=await store.getRecordingStatuses([range.id]);return isVerifiedRange(latest[range.id],range.startChunk,range.endChunk);
- },confirmDuplicate});
+ },confirmDuplicate,sourceId:range.id});
  else if(canPickFile(env)){
   const duplicate=isVerifiedRange(copy,range.startChunk,range.endChunk);
   if(duplicate&&!confirmDuplicate())return {result:"cancelled"};
-  const name=duplicate?filename.slice(0,-4)+"_copy_"+Array.from(env.crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,"0")).join("")+".wav":filename;
+  const name=duplicate?wavCopyBase(filename,range.id)+"_copy_1.wav":filename;
   let handle;try{handle=await env.showSaveFilePicker({suggestedName:name,types:[{description:"WAV audio",accept:{"audio/wav":[".wav"]}}]});}catch(e){if(e?.name==="AbortError")return {result:"cancelled"};throw e;}
   if((await handle.getFile()).size!==0)return {result:"existing"};
   await writeNewVerifiedFile(handle,blob);result={result:"verified",duplicate,filename:handle.name||name};
@@ -120,20 +133,26 @@ export function createFolderSaver(getStore,env=globalThis){
    return "verified";
   }catch(e){if(e?.name==="AbortError")return "cancelled";if(e?.name==="NotAllowedError"||e?.name==="NotFoundError"){permission="unknown";folder=null;return "permission-required";}throw e;}
  }
- async function saveWav(blob,filename,{checkPrevious,confirmDuplicate}){
+ async function saveWav(blob,filename,{checkPrevious,confirmDuplicate,sourceId}){
   try{
    const target=await ensureFolder();if(!target)return {result:"permission-required"};
-   const duplicate=await checkPrevious()||await existingWavFile(target,filename);
-   if(duplicate&&!confirmDuplicate())return {result:"cancelled"};
-   const stem=filename.slice(0,-4);
-   for(let attempt=0;attempt<8;attempt++){
-    const suffix=Array.from(env.crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,"0")).join("");
-    const name=stem+(duplicate?"_copy_":"_")+suffix+".wav";
-    try{await target.getFileHandle(name);continue;}catch(e){if(e?.name!=="NotFoundError")throw e;}
-    const handle=await target.getFileHandle(name,{create:true});await writeNewVerifiedFile(handle,blob);
-    return {result:"verified",duplicate,filename:name};
+   async function saveUnique(){
+    const duplicate=await checkPrevious()||await existingWavFile(target,filename,sourceId);
+    if(duplicate&&!confirmDuplicate())return {result:"cancelled"};
+    const stem=filename.slice(0,-4),base=wavCopyBase(filename,sourceId);
+    // Check actual device filenames, including files created outside the studio.
+    // Keep the existing unique naming scheme for first saves and ZIP backups.
+    for(let attempt=1;attempt<=(duplicate?100000:8);attempt++){
+     const name=duplicate?base+"_copy_"+attempt+".wav":stem+"_"+Array.from(env.crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,"0")).join("")+".wav";
+     try{await target.getFileHandle(name);continue;}catch(e){if(e?.name!=="NotFoundError")throw e;}
+     const handle=await target.getFileHandle(name,{create:true});await writeNewVerifiedFile(handle,blob);
+     return {result:"verified",duplicate,filename:name};
+    }
+    throw Error("Could not choose an unused file name.");
    }
-   throw Error("Could not choose an unused file name.");
+   // Serialize filename allocation and verified writes across studio tabs when available.
+   const locks=env.navigator?.locks;
+   return await (locks?locks.request("alsvoice-wav-save",saveUnique):saveUnique());
   }catch(e){if(e?.name==="AbortError")return {result:"cancelled"};if(e?.name==="NotAllowedError"||e?.name==="NotFoundError"){permission="unknown";folder=null;return {result:"permission-required"};}throw e;}
  }
  return {supported,load,save,saveWav,choose,ensureFolder,forget,info:()=>({name:folder?.name||null,permission})};
