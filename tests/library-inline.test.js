@@ -30,3 +30,5 @@ test("save prepares original automatically and uses one location-aware save acti
 });
 
 test("all save attempts collapse format options, including native requests and cancelled or partial saves",()=>{const s=read("src/library-page.js");assert.match(s,/finally\{if\(!closed&&v===downloadVersion\)closeDownloadOptions\(\);busy=false;\}/);assert.match(s,/function hideDownloadOptions\(\)\{if\(formatPanel\)formatPanel.hidden=true;if\(formatButton\)formatButton.setAttribute\("aria-expanded","false"\)/);assert.match(s,/function closeDownloadOptions\(\)\{clearDownload\(\);hideDownloadOptions\(\);\}/);assert.match(s,/if\(!canVerifySave\(folderSaver\)\|\|nativeFallback\)\{[\s\S]*?hideDownloadOptions\(\);return;\s*\}/);});
+
+test("recording delete confirmation has only Cancel and combined Confirm Delete",()=>{const s=read("src/library-page.js"),d=read("src/device-delete.js");assert.match(s,/confirmRow.append\(warning,keep,confirm\)/);assert.match(s,/await deleteDeviceWavs\(.*?\);await db.deleteRecording\(m.id\)/);assert.doesNotMatch(s+d,/Delete from My Recordings only/);});

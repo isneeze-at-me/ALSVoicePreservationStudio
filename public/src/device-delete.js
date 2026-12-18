@@ -4,7 +4,7 @@ import {isVerifiedRange} from "./recording-status.js?v=device-delete-1";
 
 const missing=e=>e?.name==="NotFoundError";
 const safeName=name=>typeof name==="string"&&/^[^/\\]+\.wav$/i.test(name);
-const manual=()=>Error("Saved file could not be located or removed. Your recording was kept. Delete the file on your device, or use Delete from My Recordings only.");
+const manual=()=>Error("Saved file could not be located or removed. Your recording was kept. Check the original save folder and allow file access, then retry.");
 async function permit(handle){
  if(typeof handle.queryPermission==="function"&&await handle.queryPermission({mode:"readwrite"})!=="granted"){
   if(typeof handle.requestPermission!=="function"||await handle.requestPermission({mode:"readwrite"})!=="granted")throw manual();
