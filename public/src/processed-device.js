@@ -9,18 +9,26 @@ async function permission(handle){
 }
 async function lookup(folder,name){try{return await folder.getFileHandle(name);}catch(e){if(missing(e))return null;throw e;}}
 async function matches(handle,prior){return await sha256(await handle.getFile())===prior.sha256;}
-export async function saveProcessedDevice({folderSaver,artifact,prior,filename,env=globalThis,replaceOnly=false}){
+export async function saveProcessedDevice({folderSaver,artifact,prior,filename,env=globalThis,replaceOnly=false,automatic=false,rememberedFolder=null}){
  let folder=prior?.folder||null,handle=prior?.handle||null,name=prior?.filename||filename;
  if(!safeName(name))throw Error("Invalid MP3 filename.");
  try{
   if(prior){
-   if(replaceOnly&&(!((folder||handle)?.queryPermission)||await (folder||handle).queryPermission({mode:"readwrite"})!=="granted"))throw Error("Device MP3 needs save access.");
-   await permission(folder||handle);
-   if(folder){const found=await lookup(folder,name);if(found){if(handle&&typeof found.isSameEntry==="function"&&!await found.isSameEntry(handle))throw Error("Saved MP3 was replaced outside the studio.");handle=found;}else{if(replaceOnly)throw Error("The previously saved MP3 is missing.");handle=await folder.getFileHandle(name,{create:true});await writeNewVerifiedFile(handle,artifact.blob);return {filename:name,folder,handle,sha256:await sha256(artifact.blob)};}}
+   if(replaceOnly||automatic){
+    if(typeof (folder||handle)?.queryPermission!=="function"||await (folder||handle).queryPermission({mode:"readwrite"})!=="granted")throw Error("Device MP3 needs save access.");
+   }else await permission(folder||handle);
+   if(folder){const found=await lookup(folder,name);if(found){if(handle&&typeof found.isSameEntry==="function"&&!await found.isSameEntry(handle))throw Error("Saved MP3 was replaced outside the studio.");handle=found;}else{if(replaceOnly||automatic)throw Error("The previously saved MP3 is missing.");handle=await folder.getFileHandle(name,{create:true});await writeNewVerifiedFile(handle,artifact.blob);return {filename:name,folder,handle,sha256:await sha256(artifact.blob)};}}
    if(!await matches(handle,prior))throw Error("The existing MP3 has changed. It was not overwritten.");
    await writeVerifiedFile(handle,artifact.blob);
   }else{
-   if(folderSaver.supported){folder=await folderSaver.ensureFolder();if(!folder)throw Error("Select a save folder.");if(await lookup(folder,name))throw Error("A different MP3 already exists at this location. It was not overwritten.");handle=await folder.getFileHandle(name,{create:true});}
+   if(automatic){
+    // An inspection completes asynchronously, so it cannot open a picker or
+    // request permission. Write only to a previously approved device folder.
+    folder=rememberedFolder;
+    if(!folder||typeof folder.queryPermission!=="function"||await folder.queryPermission({mode:"readwrite"})!=="granted")throw Error("Select or allow access to a save folder.");
+    if(await lookup(folder,name))throw Error("A different MP3 already exists at this location. It was not overwritten.");
+    handle=await folder.getFileHandle(name,{create:true});
+   }else if(folderSaver?.supported){folder=await folderSaver.ensureFolder();if(!folder)throw Error("Select a save folder.");if(await lookup(folder,name))throw Error("A different MP3 already exists at this location. It was not overwritten.");handle=await folder.getFileHandle(name,{create:true});}
    else if(canPickFile(env)){handle=await env.showSaveFilePicker({suggestedName:name,types:[{description:"MP3 audio",accept:{"audio/mpeg":[".mp3"]}}]});name=handle.name||name;if(!safeName(name))throw Error("Choose an MP3 filename.");}
    else return null;
    await writeNewVerifiedFile(handle,artifact.blob);

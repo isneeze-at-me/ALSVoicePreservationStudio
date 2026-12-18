@@ -6,7 +6,7 @@ import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,deviceWavFilename,WAV_MAX_DATA} from "./wav-export.js?v=clean-wav-name-1";
 import {playbackEnvelope,playbackPeak,playbackTime} from "./playback-meter.js?v=2";
 import {canVerifySave,saveRecordingWav,confirmNativeWav,createFolderSaver} from "./device-save.js?v=clean-wav-name-1";
-import {processedFilename,saveProcessedDevice,deleteProcessedDevice} from "./processed-device.js";
+import {processedFilename,saveProcessedDevice,deleteProcessedDevice} from "./processed-device.js?v=auto-device-mp3-1";
 import {deleteDeviceWavs,hasDeviceCopy} from "./device-delete.js?v=combined-delete-1";
 import {savedRecordings,libraryTotals,sortedRecordings,formatBytes} from "./library-model.js?v=auto-mp3-1";
 const $=id=>document.getElementById(id),status=$("library-status"),list=$("library-list"),audio=$("library-audio");

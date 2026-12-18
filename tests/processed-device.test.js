@@ -27,3 +27,22 @@ test("automatic replacement refuses changed, unrelated or missing device files",
  await assert.rejects(saveProcessedDevice({prior:first,replaceOnly:true,artifact:{blob:new Blob(["new"])}}),/missing/);
  assert.equal(f.files.size,0);
 });
+test("first automatic MP3 uses remembered granted folder without a picker, then regenerates in place",async()=>{
+ const f=fixture(),env={showSaveFilePicker:()=>assert.fail("no automatic picker")};
+ const file=await saveProcessedDevice({artifact:{blob:new Blob(["first"])},filename:"Story.mp3",automatic:true,rememberedFolder:f.folder,env});
+ assert.equal(file.filename,"Story.mp3");assert.equal(await f.files.get("Story.mp3").text(),"first");
+ const newer=await saveProcessedDevice({artifact:{blob:new Blob(["current"])},prior:file,automatic:true,env});
+ assert.equal(newer.filename,"Story.mp3");assert.equal(f.files.size,1);assert.equal(await f.files.get("Story.mp3").text(),"current");
+});
+test("automatic first save does not prompt for permission, invent a destination, or overwrite an untracked MP3",async()=>{
+ const f=fixture(),env={showSaveFilePicker:()=>assert.fail("no automatic picker")};
+ const args={artifact:{blob:new Blob(["audio"])},filename:"Story.mp3",automatic:true,env};
+ await assert.rejects(saveProcessedDevice(args),/save folder/);
+ f.folder.queryPermission=async()=>"prompt";
+ f.folder.requestPermission=()=>assert.fail("no automatic permission prompt");
+ await assert.rejects(saveProcessedDevice({...args,rememberedFolder:f.folder}),/save folder/);
+ assert.equal(f.files.size,0);
+ f.folder.queryPermission=async()=>"granted";f.files.set("Story.mp3",new Blob(["other"]));
+ await assert.rejects(saveProcessedDevice({...args,rememberedFolder:f.folder}),/different MP3/);
+ assert.equal(await f.files.get("Story.mp3").text(),"other");
+});

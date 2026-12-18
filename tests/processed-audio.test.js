@@ -29,3 +29,10 @@ test("post-processing automatically regenerates after inspection and toggles, wi
  assert.match(s,/Audio File Inspection Completed";void generateProcessed\(\)/);
  assert.match(s,/choices\[option.key\]=!choices\[option.key\];updateOptions\(\);void generateProcessed\(\)/);
 });
+test("processing tries automatic first device save and offers manual Save only when access is needed",()=>{
+ const h=readFileSync(new URL("../public/post-processing.html",import.meta.url),"utf8"),s=readFileSync(new URL("../public/src/post-processing-page.js",import.meta.url),"utf8");
+ assert.match(h,/id="processing-save-mp3"[^>]*hidden/);
+ assert.match(s,/prior\?null:await store.getSaveFolder\(\)/);
+ assert.match(s,/automatic:true,rememberedFolder/);
+ assert.match(s,/catch\(e\)\{if\(current\(\)\)\{renderStatus.textContent=.*offerMp3Save/);
+});

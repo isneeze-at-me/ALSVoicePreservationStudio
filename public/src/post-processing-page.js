@@ -8,12 +8,14 @@ import {analyzeRecording,analysisAdvice} from "./recording-analysis.js?v=2";
 import {OPTIONS,recommendProcessing} from "./processing-options.js?v=1";
 import {playbackTime,playbackEnvelope,playbackPeak} from "./playback-meter.js?v=2";
 import {buildOriginalWav} from "./wav-export.js";
-import {saveProcessedDevice} from "./processed-device.js";
+import {saveProcessedDevice,processedFilename} from "./processed-device.js?v=auto-device-mp3-1";
+import {createFolderSaver,canVerifySave} from "./device-save.js?v=clean-wav-name-1";
 import {encodeProcessedMp3,processingChoices} from "./processed-audio.js";
 import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=2";
 import {inspectionAmbientProfile,hasUsableAmbientSample} from "./ambient-sample.js?v=ambient-match-1";
 const $=id=>document.getElementById(id),status=$("processing-status"),name=$("processing-title"),saveName=$("processing-save-name");
 let db=null,record=null,busy=false,editingName=false,version=0,analysisJob=null,choices={},recommendations={},optionButtons=new Map(),ambientProfile=null,ambientAvailable=false,ambientReason="";
+const folderSaver=createFolderSaver(()=>db);
 const analysisHeading=$("analysis-heading"),progress=$("analysis-progress"),results=$("analysis-results"),analysisStatus=$("analysis-status");
 // Fragment values are browser-local and never included in ordinary HTTP requests.
 const fragmentId=new URLSearchParams(location.hash.slice(1)).get("id");
@@ -22,7 +24,7 @@ const id=fragmentId||legacyId;
 // Preserve older bookmarks; their initial URL may already have reached the host.
 if(location.search&&id&&/^[a-f0-9]{32}$/.test(id))try{history.replaceState(null,"",location.pathname+"#id="+id);}catch{}
 function render(){ $("processing-name").textContent=record.title;$("processing-details").textContent=recordingDuration(record)+" · "+formatBytes(record.bytes);renderStatusRow($("processing-status-row"),record);name.disabled=busy;name.hidden=!editingName;$("processing-name").hidden=editingName;saveName.textContent=editingName?"Save":"Edit";saveName.setAttribute("aria-label",editingName?"Save recording name":"Edit recording name");saveName.disabled=busy||!ambientAvailable;$("processing-record").hidden=false;}
-async function load(){const v=++version;record=null;editingName=false;saveName.disabled=true;$("processing-record").hidden=true;if(!id||!/^[a-f0-9]{32}$/.test(id)){status.textContent="Choose a recording in My Recordings.";return;}try{const connection=await openRecordingStore();if(v!==version){connection.close();return;}db=connection;const m=await db.get(id);if(v!==version)return;if(!m||!["completed","interrupted"].includes(m.status) ){status.textContent="Recording unavailable. Return to My Recordings.";return;}const copies=await db.getRecordingStatuses([m.id]);if(v!==version)return;record={...m,deviceCopy:copies[m.id]};name.value=m.title;ambientAvailable=false;ambientProfile=null;ambientReason="Unable to verify the saved ambient recording.";try{const sample=await db.getAmbientSample();setAmbientReadiness(sample,m);}catch{}if(v!==version)return;render();status.textContent="Recording ready for review.";void analyzeOnLoad();}catch(e){if(v===version)status.textContent=e.message||"Recording unavailable.";}}
+async function load(){const v=++version;record=null;editingName=false;saveName.disabled=true;$("processing-record").hidden=true;if(!id||!/^[a-f0-9]{32}$/.test(id)){status.textContent="Choose a recording in My Recordings.";return;}try{const connection=await openRecordingStore();if(v!==version){connection.close();return;}db=connection;await folderSaver.load();const m=await db.get(id);if(v!==version)return;if(!m||!["completed","interrupted"].includes(m.status) ){status.textContent="Recording unavailable. Return to My Recordings.";return;}const copies=await db.getRecordingStatuses([m.id]);if(v!==version)return;record={...m,deviceCopy:copies[m.id]};name.value=m.title;ambientAvailable=false;ambientProfile=null;ambientReason="Unable to verify the saved ambient recording.";try{const sample=await db.getAmbientSample();setAmbientReadiness(sample,m);}catch{}if(v!==version)return;render();status.textContent="Recording ready for review.";void analyzeOnLoad();}catch(e){if(v===version)status.textContent=e.message||"Recording unavailable.";}}
 saveName.addEventListener("click",async()=>{if(busy||!record||!db)return;if(!editingName){editingName=true;name.value=record.title;render();name.focus();name.select();return;}const title=name.value.trim();if(!title){status.textContent="Enter a recording name.";return;}const v=version;busy=true;render();try{const updated=await db.updateRecording(record.id,{title});if(v!==version)return;record={...updated,deviceCopy:record.deviceCopy};name.value=record.title;editingName=false;status.textContent="Recording renamed.";}catch(e){if(v===version)status.textContent=e.message||"Name not saved.";}finally{if(v===version){busy=false;render();}}});
 name.addEventListener("keydown",event=>{if(!editingName||busy)return;if(event.key==="Enter"){event.preventDefault();saveName.click();}else if(event.key==="Escape"){event.preventDefault();editingName=false;name.value=record.title;render();saveName.focus();}});
 window.addEventListener("pagehide",()=>{version++;ambientAvailable=false;$("processing-ambient-test").hidden=true;$("processing-ambient-required").hidden=true;editingName=false;clearPreview();analysisJob?.abort();analysisJob=null;progress.hidden=true;results.hidden=true;choices={};recommendations={};analysisHeading.textContent="Inspecting Audio File";analysisStatus.textContent="";analysisStatus.hidden=true;db?.close();db=null;record=null;busy=false;});window.addEventListener("pageshow",e=>{if(e.persisted)void load();});
@@ -68,13 +70,16 @@ function updateOptions(){
  $("processing-selection").textContent=Object.values(choices).filter(Boolean).length+" processing options selected. Original audio unchanged.";
 }
 
-const original=$("processing-original"),enhanced=$("processing-enhanced"),renderStatus=$("processing-render-status"),audio=$("processing-audio"),previewStatus=$("processing-preview-status"),playRow=$("processing-play-row"),meter=[...$("processing-meter").children];
+const original=$("processing-original"),enhanced=$("processing-enhanced"),renderStatus=$("processing-render-status"),saveMp3=$("processing-save-mp3"),audio=$("processing-audio"),previewStatus=$("processing-preview-status"),playRow=$("processing-play-row"),meter=[...$("processing-meter").children];
 drawDbMeter(meter,-90);
+let deviceSaveUrl=null,deviceSaveToken=null,deviceSaveBusy=false;
 let renderJob=null,playJob=null,playVersion=0,playTimer=null,activePreview=null,playing=false,started=false,previewUrl=null,originalWav=null,enhancedWav=null,originalLevels=null,enhancedLevels=null;
 function updatePreviewButtons(){original.textContent=activePreview==="original"&&playing?"Stop Playback":"Original Playback";enhanced.textContent=activePreview==="enhanced"&&playing?"Stop Playback":"Enhanced Playback";enhanced.disabled=!enhancedWav;}
 function stopPreview(){playVersion++;playJob?.abort();playJob=null;playing=false;started=false;clearInterval(playTimer);playTimer=null;audio.pause();audio.removeAttribute("src");audio.load();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;activePreview=null;playRow.hidden=true;updatePreviewButtons();}
-function invalidateEnhanced(){renderJob?.abort();renderJob=null;if(activePreview==="enhanced")stopPreview();enhancedWav=enhancedLevels=null;updatePreviewButtons();}
-function clearPreview(){stopPreview();renderJob?.abort();renderJob=null;originalWav=originalLevels=enhancedWav=enhancedLevels=null;previewStatus.textContent="";renderStatus.textContent="";updatePreviewButtons();}
+function hideMp3Save(){saveMp3.hidden=true;saveMp3.removeAttribute("href");saveMp3.removeAttribute("download");deviceSaveToken=null;if(deviceSaveUrl)URL.revokeObjectURL(deviceSaveUrl);deviceSaveUrl=null;}
+function offerMp3Save(artifact,token){hideMp3Save();deviceSaveToken=token;deviceSaveUrl=URL.createObjectURL(artifact.blob);saveMp3.href=deviceSaveUrl;saveMp3.download=processedFilename(record.title);saveMp3.hidden=false;}
+function invalidateEnhanced(){hideMp3Save();renderJob?.abort();renderJob=null;if(activePreview==="enhanced")stopPreview();enhancedWav=enhancedLevels=null;updatePreviewButtons();}
+function clearPreview(){hideMp3Save();stopPreview();renderJob?.abort();renderJob=null;originalWav=originalLevels=enhancedWav=enhancedLevels=null;previewStatus.textContent="";renderStatus.textContent="";updatePreviewButtons();}
 function tickPreview(){if(!playing||!activePreview)return;const w=activePreview==="original"?originalWav:enhancedWav,e=activePreview==="original"?originalLevels:enhancedLevels;if(!w)return;const peak=playbackPeak(e,audio.currentTime),level=meterPeakDb(peak);drawDbMeter(meter,level);$("processing-time").textContent=playbackTime(audio.currentTime)+" / "+playbackTime(w.frames/w.sampleRate);}
 async function playPreview(kind){
  if(!record||!db||!ambientAvailable||results.hidden)return;
@@ -112,17 +117,20 @@ async function generateProcessed(){
   if(!meta)throw Error("Processing selections changed in another tab. Reopen this recording.");
   // Play the actual MP3. The meter follows the processed PCM envelope.
   enhancedWav=artifact;enhancedLevels=levels;setProcessing(meta);renderStatus.textContent="Processed MP3 ready (192 kbps).";
-  // A verified device copy, when present and permission is still granted,
-  // is replaced in place. Never create an extra device file automatically.
+  // Automatically create the first device MP3 in the remembered folder,
+  // then replace only the previously verified file. Never invoke a picker
+  // from asynchronous inspection or overwrite an unrelated MP3.
   const updateDevice=async()=>{
    if(!current())return;
-   const prior=await store.getProcessedDevice(sourceRecord.id);if(!prior||!current())return;
+   const prior=await store.getProcessedDevice(sourceRecord.id);
+   const rememberedFolder=prior?null:await store.getSaveFolder();
    const latest=await store.getProcessedAudio(sourceRecord.id);if(!current()||latest?.token!==token)return;
-   const file=await saveProcessedDevice({artifact,prior,replaceOnly:true});
-   if(file)await store.recordProcessedDevice(sourceRecord.id,file);
+   const file=await saveProcessedDevice({artifact:latest,prior,automatic:true,rememberedFolder,filename:processedFilename(sourceRecord.title)});
+   if(file){await store.recordProcessedDevice(sourceRecord.id,file);if(current())renderStatus.textContent="Processed MP3 saved to your device (192 kbps).";}
+   else throw Error("Device save unavailable.");
   };
   try{if(navigator.locks)await navigator.locks.request("alsvoice-processed-device-"+sourceRecord.id,updateDevice);else await updateDevice();}
-  catch{if(current())renderStatus.textContent="Processed MP3 ready. Save it again to update the device copy.";}
+  catch(e){if(current()){renderStatus.textContent="Processed MP3 ready. "+(e.message||"Select Save MP3 to save it to your device.");offerMp3Save(artifact,token);}}
  }catch(e){
   if(current()){
    try{await store.failProcessing(sourceRecord.id,token);}catch{}
@@ -130,6 +138,24 @@ async function generateProcessed(){
   }
  }finally{if(renderJob===controller){renderJob=null;updatePreviewButtons();}}
 }
+
+saveMp3.addEventListener("click",async event=>{
+ if(!record||!db||!deviceSaveToken||deviceSaveBusy){event.preventDefault();return;}
+ if(!canVerifySave(folderSaver)){renderStatus.textContent="Save requested. Verify the MP3 on your device.";return;}
+ event.preventDefault();const store=db,recordId=record.id,token=deviceSaveToken,v=version;deviceSaveBusy=true;saveMp3.setAttribute("aria-disabled","true");
+ const stillCurrent=()=>v===version&&deviceSaveToken===token;
+ try{
+  const save=async()=>{
+   const latest=await store.getProcessedAudio(recordId);if(!stillCurrent()||latest?.token!==token)throw Error("Processing changed. Wait for the new MP3.");
+   const prior=await store.getProcessedDevice(recordId);if(!stillCurrent())return;
+   const file=await saveProcessedDevice({folderSaver,artifact:latest,prior,filename:processedFilename(record.title)});
+   if(file){await store.recordProcessedDevice(recordId,file);if(stillCurrent()){hideMp3Save();renderStatus.textContent="Processed MP3 saved to your device (192 kbps).";}}
+   else if(stillCurrent())renderStatus.textContent="Save cancelled. The processed MP3 is kept in this browser.";
+  };
+  if(navigator.locks)await navigator.locks.request("alsvoice-processed-device-"+recordId,save);else await save();
+ }catch(e){if(stillCurrent())renderStatus.textContent=e.message||"MP3 could not be saved.";}
+ finally{deviceSaveBusy=false;saveMp3.removeAttribute("aria-disabled");}
+});
 
 const ambientPanel=$("processing-ambient-test"),ambientRequired=$("processing-ambient-required");
 function setAmbientReadiness(sample,m){
