@@ -37,21 +37,26 @@ export function createFolderSaver(getStore,env=globalThis){
   if(v===generation){folder=found;permission=state;}
  }
  async function choose(){
-  const chosen=await env.showDirectoryPicker({mode:"readwrite",id:"alsvoice-save"});
+  const chosen=await env.showDirectoryPicker({mode:"readwrite",id:"alsvoice-save",...(folder?{startIn:folder}:{})});
   folder=chosen;permission="granted";generation++;
   try{await getStore()?.setSaveFolder(chosen);}catch{/* current session still usable */}
   return chosen;
  }
+ async function ensureFolder(){
+  if(!supported)return null;
+  if(!folder)return choose();
+  if(permission!=="granted"){
+   const result=await folder.requestPermission({mode:"readwrite"});permission=result;
+   if(result!=="granted")return null;
+  }
+  return folder;
+ }
+ async function forget(){await getStore()?.clearSaveFolder();generation++;folder=null;permission="unknown";}
  async function save(blob,filename){
   if(!supported)return "unsupported";
   try{
-   let target=folder;
-   if(!target)target=await choose();
-   else if(permission!=="granted"){
-    const result=await target.requestPermission({mode:"readwrite"});
-    if(result!=="granted"){permission=result;return "permission-required";}
-    permission=result;
-   }
+   const target=await ensureFolder();
+   if(!target)return "permission-required";
    // Random suffix avoids collisions across tabs and repeated saves. Never
    // intentionally overwrite a preexisting file; retry if a name exists.
    const extension=/\.zip$/i.test(filename)?".zip":".wav";
@@ -69,7 +74,7 @@ export function createFolderSaver(getStore,env=globalThis){
    return "verified";
   }catch(e){if(e?.name==="AbortError")return "cancelled";if(e?.name==="NotAllowedError"||e?.name==="NotFoundError"){permission="unknown";folder=null;}throw e;}
  }
- return {supported,load,save,choose};
+ return {supported,load,save,choose,ensureFolder,forget,info:()=>({name:folder?.name||null,permission})};
 }
 // Shared panel: one bounded WAV part at a time, native anchor always available.
 // Preparation is separate from the explicit save gesture for mobile browsers.
