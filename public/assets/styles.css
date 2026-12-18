@@ -523,3 +523,7 @@ html[data-contrast="high"] .recording-status-pill[data-complete="true"] { backgr
 .compact-footer nav { gap: .5rem 1.25rem; }
 .compact-footer a { font-weight: 650; min-height: 48px; }
 @media (max-width: 42rem) { .footer.compact-footer { align-items: flex-start; } .compact-footer nav { width: 100%; } }
+
+/* Keep instructions readable inside the deactivated Edit button. */
+.library-actions > button:disabled:has(.library-edit-tip) { opacity:1; color:var(--muted); background:var(--notice); cursor:not-allowed; }
+.library-edit-tip { display:block; font-size:.85em; font-weight:500; line-height:1.25; margin-top:.25rem; }
