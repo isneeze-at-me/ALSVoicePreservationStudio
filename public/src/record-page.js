@@ -28,7 +28,7 @@ const available=el=>el.getAttribute("aria-disabled")!=="true";
 function state(s,detail=""){
  const active=["starting","recording","paused","pausing","resuming","stopping"].includes(s);
  enabled(start,ready&&!active&&!busy);pause.textContent=["paused","resuming"].includes(s)?"Resume":"Pause";enabled(pause,["recording","paused"].includes(s)&&!busy);enabled(stop,["recording","paused"].includes(s));enabled(library,!active&&!busy);playback.setAllowed(!active&&!busy&&!closed);
- title.readOnly=active;
+ title.readOnly=active;if(active)$("record-backup-reminder").hidden=true;
  $("record-state").textContent=({starting:"Preparing microphone",recording:"Recording",paused:"Paused",pausing:"Pausing",resuming:"Resuming",stopping:"Saving",completed:"Saved",interrupted:"Interrupted",failed:"Not recording",idle:"Ready"})[s]||s;
  $("record-state").dataset.state=s;
  if(detail)status.textContent=detail;
@@ -40,8 +40,8 @@ function meter(peak){
  drawDbMeter(segments,dbfs);
  $("record-level-text").textContent=peak===0?"No signal":dbfs> -6?"Too loud":dbfs< -24?"Too quiet":"In range";
 }
-function clearSaveConfirmation(){deviceSave.clear();const notice=$("record-save-confirmation");notice.hidden=true;notice.textContent="";}
-function showSaveConfirmation(m){const notice=$("record-save-confirmation");notice.hidden=false;notice.textContent="✓ Recording saved in this browser — "+m.title+" ("+recordingDuration(m)+"). Available in My Recordings.";}
+function clearSaveConfirmation(){$("record-backup-reminder").hidden=true;deviceSave.clear();const notice=$("record-save-confirmation");notice.hidden=true;notice.textContent="";}
+function showSaveConfirmation(m){$("record-backup-reminder").hidden=false;const notice=$("record-save-confirmation");notice.hidden=false;notice.textContent="✓ Recording saved in this browser — "+m.title+" ("+recordingDuration(m)+"). Available in My Recordings.";}
 function requireGettingStarted(){ready=false;enabled(start,false);playback.clear();status.textContent="Complete Getting Started and save both microphone tests before recording.";$("record-setup-required").hidden=false;window.location.replace("help.html?ambient=required");}
 async function checkStorage(){
  if(closed)return;ready=false;enabled(start,false);playback.clear();
@@ -93,3 +93,4 @@ $("record-persist").addEventListener("click",async()=>{const result=await reques
 window.addEventListener("pagehide",()=>{closed=true;deviceSave.clear();playback.clear();recorder?.dispose();db?.close();db=null;});
 window.addEventListener("pageshow",e=>{if(e.persisted){previousDisplay=null;saved.textContent="00:00";saved.setAttribute("aria-label","Saved recording duration");$("record-duration-label").textContent="Saved recording duration";clearSaveConfirmation();closed=false;busy=false;recorder=null;state("idle");void checkStorage();}});
 state("idle");void checkStorage();
+
