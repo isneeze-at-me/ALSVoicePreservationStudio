@@ -7,6 +7,6 @@ test("inspection finds edge crop across chunk boundaries without cutting interna
  const rate=8000,samples=new Int16Array(rate*12);
  samples.fill(15000,rate*3,rate*4);samples.fill(12000,rate*7,rate*8);
  const s=fixture(samples,333),a=await analyzeRecording(s,s.id);
- assert.deepEqual(a.edgeTrim,{sourceFrames:samples.length,sampleRate:rate,startFrame:rate*2+400,endFrame:rate*9-400});
+ assert.deepEqual(a.edgeTrim,{version:2,sourceFrames:samples.length,sampleRate:rate,startFrame:rate*2+1200,endFrame:rate*9-1200});
  assert.equal(a.seconds,12);
 });

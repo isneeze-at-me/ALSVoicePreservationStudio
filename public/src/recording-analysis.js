@@ -1,8 +1,8 @@
-/** Read-only original PCM analysis. Fixed-size histograms and waveform bins;
+/** Read-only original PCM analysis. Histograms, waveform bins and compact edge-window levels;
  * never assemble the recording in memory. Quiet-window RMS is a proxy, not
  * speech detection or a measured noise floor. All advice is heuristic.
  */
-import {createEdgeDetector} from "./edge-trim.js";
+import {createEdgeDetector} from "./edge-trim.js?v=2";
 import {dbfs} from "./audio-quality.js";
 export const ANALYSIS_WINDOW_MS=50;
 export const QUIET_DB=-45;

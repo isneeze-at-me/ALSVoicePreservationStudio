@@ -28,7 +28,7 @@ export async function runStorageIntegration(){
   await b.finish(next.manifest.id,next.owner);
   check((await b.list()).length===2,"Both recordings retained");
   const recId=next.manifest.id,t1=newLocalId(),t2=newLocalId();
-  const trim={sourceFrames:4,sampleRate:48000,startFrame:1,endFrame:3},other={...trim,startFrame:0,endFrame:4};
+  const trim={version:2,sourceFrames:4,sampleRate:48000,startFrame:1,endFrame:3},other={...trim,startFrame:0,endFrame:4};
   check((await b.lockEdgeTrim(recId))===null,"No crop yet");
   check((await b.lockEdgeTrim(recId,trim)).startFrame===1,"First crop saved");
   const artifact={blob:new Blob(["synthetic transaction payload"],{type:"audio/mpeg"}),bitrate:192,frames:4,sampleRate:48000};
@@ -54,7 +54,8 @@ export async function runStorageIntegration(){
   await b.beginProcessing(id,oldToken,{});
   await b.commitProcessed(id,oldToken,{...artifact,inspection:{edgeTrim:legacy}});
   await b.beginProcessing(id,newLocalId(),{compression:true});
-  check((await b.lockEdgeTrim(id,{...legacy,startFrame:0,endFrame:4})).startFrame===1,"Existing inspection crop migrated despite superseded MP3");
+  check(await b.lockEdgeTrim(id)===null,"Old crop cannot be reused");
+  check((await b.lockEdgeTrim(id,{...legacy,version:2,startFrame:0,endFrame:4})).startFrame===0,"Corrected crop replaces obsolete inspection crop");
   await b.deleteRecording(recId);check(await b.getProcessedAudio(recId)===null,"Derived audio deleted with recording");
   await rejects(()=>b.lockEdgeTrim(recId,trim),"invalid");
   return "Storage integration passed";

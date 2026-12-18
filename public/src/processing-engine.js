@@ -2,7 +2,7 @@
  * An explicit listener-selected noise-only interval supplies the spectral profile.
  * Never infer a noise-only sample from a quiet voice.
  */
-import {findEdgeTrim,validEdgeTrim} from "./edge-trim.js";
+import {findEdgeTrim,validEdgeTrim} from "./edge-trim.js?v=2";
 import {FFT_SIZE,noisePower,enhanceMono,validProfile} from "./noise-reduction.js";
 import {wavHeader,validateWavManifest} from "./wav-export.js";
 import {pcmSample} from "./pcm-format.js";

@@ -10,9 +10,9 @@ test("all effects off yields original sample count and PCM",async()=>{const s=Fl
 test("automatic edge trimming retains speech and internal pauses with all optional effects off",async()=>{
  const s=new Float32Array(rate*12);s.fill(.15,rate*3,rate*4);s.fill(.2,rate*7,rate*8);
  const before=s.slice(),w=await renderEnhanced(s,rate,{}),v=new DataView(await w.blob.arrayBuffer());
- assert.equal(w.frames,rate*7-800);assert.equal(w.removedSeconds,5.1);
- assert.equal(v.getInt16(44+7599*2,true),0);
- assert.ok(v.getInt16(44+7600*2,true)>0);
+ assert.equal(w.frames,rate*7-2400);assert.equal(w.removedSeconds,5.3);
+ assert.equal(v.getInt16(44+6799*2,true),0);
+ assert.ok(v.getInt16(44+6800*2,true)>0);
  assert.equal(v.getInt16(44+(rate*2)*2,true),0);
  assert.deepEqual(s,before);
 });
@@ -24,7 +24,7 @@ test("edge trimming preserves already-short edges, very quiet unidentified audio
 test("matching ambient threshold trims low background at edges and leaves quiet voice",async()=>{
  const s=new Float32Array(rate*8).fill(.01);s.fill(.06,rate*3,rate*5);
  const w=await renderEnhanced(s,rate,{},{ambientDb:-39});
- assert.equal(w.frames,rate*4-800);
+ assert.equal(w.frames,rate*4-2400);
 });
 
 test("saved edge bounds stay fixed even when ambient threshold and effects change",async()=>{
@@ -34,4 +34,19 @@ test("saved edge bounds stay fixed even when ambient threshold and effects chang
   const w=await renderEnhanced(s,rate,options,{edgeTrim:crop,ambientDb:-65});
   assert.equal(w.frames,rate*6);
  }
+});
+
+test("adaptive crop ignores background above the old ambient cap and isolated edge clicks",async()=>{
+ const s=Float32Array.from({length:rate*10},(_,i)=>.024*Math.sin(i*.91));
+ for(let i=rate*3;i<rate*7;i++)s[i]+=.16*Math.sin(i*.14);
+ s[rate/4]=.9;s[rate*9+rate/2]=.9;
+ const before=s.slice(),w=await renderEnhanced(s,rate,{},{ambientDb:-48});
+ assert.equal(w.frames,rate*6-2400);assert.equal(w.removedSeconds,4.3);
+ assert.deepEqual(s,before);
+});
+test("quiet speech near the noise floor is preserved if boundaries are uncertain",async()=>{
+ const s=Float32Array.from({length:rate*8},(_,i)=>.01*Math.sin(i*.8));
+ for(let i=rate*3;i<rate*5;i++)s[i]+=.009*Math.sin(i*.17);
+ const w=await renderEnhanced(s,rate,{},{ambientDb:-44});
+ assert.equal(w.frames,s.length);
 });

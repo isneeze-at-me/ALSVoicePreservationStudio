@@ -1,10 +1,10 @@
 import {renderStatusRow} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-next-2";
 import "./comfort-loader.js?v=record-menu-1";
-import {openRecordingStore,newLocalId} from "./recording-storage.js?v=persistent-crop-1";
+import {openRecordingStore,newLocalId} from "./recording-storage.js?v=edge-trim-2";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";
-import {analyzeRecording,analysisAdvice} from "./recording-analysis.js?v=edge-trim-1";
+import {analyzeRecording,analysisAdvice} from "./recording-analysis.js?v=edge-trim-2";
 import {OPTIONS,recommendProcessing} from "./processing-options.js?v=1";
 import {playbackTime,playbackEnvelope,playbackPeak,decodedPlaybackEnvelope} from "./playback-meter.js?v=reuse-processed-1";
 import {buildOriginalWav} from "./wav-export.js";
@@ -12,8 +12,8 @@ import {saveProcessedDevice,processedFilename} from "./processed-device.js?v=aud
 import {createFolderSaver,canVerifySave} from "./device-save.js?v=audio-folders-1";
 import {sha256} from "./zip-store.js";
 import {encodeProcessedMp3,processingChoices} from "./processed-audio.js";
-import {findEdgeTrim} from "./edge-trim.js";
-import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=edge-trim-1";
+import {findEdgeTrim,currentEdgeTrim} from "./edge-trim.js?v=2";
+import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=edge-trim-2";
 import {inspectionAmbientProfile,hasUsableAmbientSample} from "./ambient-sample.js?v=ambient-match-1";
 const $=id=>document.getElementById(id),status=$("processing-status"),name=$("processing-title"),saveName=$("processing-save-name");
 let db=null,record=null,busy=false,editingName=false,version=0,analysisJob=null,choices={},recommendations={},optionButtons=new Map(),ambientProfile=null,ambientAvailable=false,ambientReason="",ambientTrimDb,inspectionResult=null;
@@ -42,21 +42,20 @@ function showAnalysis(a,{reuse=false}={}){
  const technical=results.querySelector(".analysis-technical");technical.hidden=!a;
  if(!a){$("analysis-verdict").textContent="Previously inspected";$("analysis-advice").textContent="Using the existing processed audio.";results.hidden=false;return;}
  const advice=analysisAdvice(a);$("analysis-verdict").textContent=advice.label;$("analysis-advice").textContent=advice.detail;
-  if(a.edgeTrim){const {startFrame,endFrame}=a.edgeTrim,total=(startFrame+a.frames-endFrame)/a.sampleRate;if(total>0)$("analysis-advice").textContent+=" Automatic edge trimming removes "+total.toFixed(1)+" seconds of silence from the processed audio. The original WAV is unchanged.";}
+  if(a.edgeTrim){const {startFrame,endFrame}=a.edgeTrim,total=(startFrame+a.frames-endFrame)/a.sampleRate;$("analysis-advice").textContent+=total>0?" Automatic crop: "+(startFrame/a.sampleRate).toFixed(1)+" seconds from the beginning and "+((a.frames-endFrame)/a.sampleRate).toFixed(1)+" seconds from the end. The original WAV is unchanged.":" No excess edge silence could be reliably identified. The original WAV is unchanged.";}
  $("analysis-peak").textContent=levelText(a.peakDb);$("analysis-rms").textContent=levelText(a.rmsDb);$("analysis-typical").textContent=levelText(a.typicalPeakDb);$("analysis-noise").textContent=levelText(a.quietRmsDb);$("analysis-quiet").textContent=a.quietPercent.toFixed(1)+"%";$("analysis-clipped").textContent=a.clippedSamples.toLocaleString()+" ("+a.clippedPercent.toFixed(3)+"%)";$("analysis-end").textContent=playbackTime(a.seconds);
  const svg=$("analysis-wave");svg.replaceChildren();
  const ns="http://www.w3.org/2000/svg",center=document.createElementNS(ns,"line");for(const [key,value] of Object.entries({x1:0,x2:600,y1:55,y2:55,class:"analysis-wave-center"}))center.setAttribute(key,value);svg.append(center);
  a.wave.forEach((peak,i)=>{const line=document.createElementNS(ns,"line"),x=(i+.5)*600/a.wave.length,y=Math.max(.4,peak*50);for(const [key,value] of Object.entries({x1:x,x2:x,y1:55-y,y2:55+y,class:"analysis-wave-peak"}))line.setAttribute(key,value);svg.append(line);});
  results.hidden=false;
 }
-// A ready derivative is read-only on entry: no original PCM inspection,
-// processing job, MP3 write, or device save. Old records without a stored
-// inspection summary still reuse their existing MP3 and saved selections.
+// Current derivatives remain read-only on entry. Older crops must be
+// recalculated once, preserving the saved processing choices.
 async function restoreProcessedOnLoad(v){
  if(record?.deviceCopy?.processing?.state!=="ready")return false;
  const store=db,recordId=record.id;
  const artifact=await store.getProcessedAudio(recordId);if(v!==version)return true;
- if(!artifact)return false;
+ if(!artifact||!currentEdgeTrim(artifact.inspection?.edgeTrim,record.frames,record.sampleRate))return false;
  let savedToDevice=false;
  try{const prior=await store.getProcessedDevice(recordId);savedToDevice=Boolean(prior&&(prior.token===artifact.token||(!prior.token&&prior.sha256===await sha256(artifact.blob))));}catch{}
  if(v!==version)return true;
@@ -102,7 +101,7 @@ const original=$("processing-original"),enhanced=$("processing-enhanced"),render
 drawDbMeter(meter,-90);
 let deviceSaveUrl=null,deviceSaveToken=null,deviceSaveBusy=false;
 let renderJob=null,playJob=null,playVersion=0,playTimer=null,activePreview=null,playing=false,started=false,previewUrl=null,originalWav=null,enhancedWav=null,originalLevels=null,enhancedLevels=null;
-function updatePreviewButtons(){original.textContent=activePreview==="original"&&playing?"Stop Playback":"Original Playback";enhanced.textContent=activePreview==="enhanced"&&playing?"Stop Playback":"Enhanced Playback";enhanced.disabled=!enhancedWav;}
+function updatePreviewButtons(){original.textContent=activePreview==="original"&&playing?"Stop Playback":"Original Playback";enhanced.textContent=activePreview==="enhanced"&&playing?"Stop Playback":"Processed MP3 Playback";enhanced.disabled=!enhancedWav;}
 function stopPreview(){playVersion++;playJob?.abort();playJob=null;playing=false;started=false;clearInterval(playTimer);playTimer=null;audio.pause();audio.removeAttribute("src");audio.load();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;activePreview=null;playRow.hidden=true;updatePreviewButtons();}
 function hideMp3Save(){saveMp3.hidden=true;saveMp3.removeAttribute("href");saveMp3.removeAttribute("download");deviceSaveToken=null;if(deviceSaveUrl)URL.revokeObjectURL(deviceSaveUrl);deviceSaveUrl=null;}
 function offerMp3Save(artifact,token){hideMp3Save();deviceSaveToken=token;deviceSaveUrl=URL.createObjectURL(artifact.blob);saveMp3.href=deviceSaveUrl;saveMp3.download=processedFilename(record.title);saveMp3.hidden=false;}
