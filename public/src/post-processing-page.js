@@ -8,8 +8,8 @@ import {analyzeRecording,analysisAdvice} from "./recording-analysis.js?v=edge-tr
 import {OPTIONS,recommendProcessing} from "./processing-options.js?v=1";
 import {playbackTime,playbackEnvelope,playbackPeak,decodedPlaybackEnvelope} from "./playback-meter.js?v=reuse-processed-1";
 import {buildOriginalWav} from "./wav-export.js";
-import {saveProcessedDevice,processedFilename} from "./processed-device.js?v=auto-device-mp3-1";
-import {createFolderSaver,canVerifySave} from "./device-save.js?v=clean-wav-name-1";
+import {saveProcessedDevice,processedFilename} from "./processed-device.js?v=audio-folders-1";
+import {createFolderSaver,canVerifySave} from "./device-save.js?v=audio-folders-1";
 import {sha256} from "./zip-store.js";
 import {encodeProcessedMp3,processingChoices} from "./processed-audio.js";
 import {findEdgeTrim} from "./edge-trim.js";

@@ -3,19 +3,20 @@ import assert from "node:assert/strict";
 import {saveProcessedDevice,deleteProcessedDevice} from "../public/src/processed-device.js";
 const missing=()=>Object.assign(Error("Missing"),{name:"NotFoundError"});
 function fixture(){
- const files=new Map();
+ const files=new Map(),rootFiles=new Map(),originalFiles=new Map();
  const folder={queryPermission:async()=>"granted",getFileHandle:async(name,options)=>{
   if(!files.has(name)){if(!options?.create)throw missing();files.set(name,new Blob());}
   return {name,getFile:async()=>{if(!files.has(name))throw missing();return files.get(name);},createWritable:async()=>({write:async blob=>files.set(name,blob),close:async()=>{}})};
  },removeEntry:async name=>files.delete(name)};
- return {folder,files,folderSaver:{supported:true,ensureFolder:async()=>folder}};
+ const root={queryPermission:async()=>"granted",getDirectoryHandle:async(name,options)=>{assert.equal(name,"Processed");assert.equal(options.create,true);return folder;},getFileHandle:()=>assert.fail("MP3 must not access the root")};
+ return {folder:root,processedFolder:folder,files,rootFiles,originalFiles,folderSaver:{supported:true,ensureFolder:async()=>root}};
 }
 test("one verified MP3 is replaced in place and removed without affecting WAVs",async()=>{
- const f=fixture();f.files.set("Story.wav",new Blob(["original"]));
+ const f=fixture();f.originalFiles.set("Story.wav",new Blob(["original"]));
  const first=await saveProcessedDevice({folderSaver:f.folderSaver,filename:"Story.mp3",artifact:{blob:new Blob(["first"],{type:"audio/mpeg"})}});
  const second=await saveProcessedDevice({prior:first,replaceOnly:true,artifact:{blob:new Blob(["new"],{type:"audio/mpeg"})}});
- assert.equal(f.files.size,2);assert.equal(await f.files.get("Story.mp3").text(),"new");assert.notEqual(first.sha256,second.sha256);
- await deleteProcessedDevice(second);assert.equal(f.files.size,1);assert.equal(await f.files.get("Story.wav").text(),"original");
+ assert.equal(f.files.size,1);assert.equal(first.folder,f.processedFolder);assert.equal(await f.files.get("Story.mp3").text(),"new");assert.notEqual(first.sha256,second.sha256);
+ await deleteProcessedDevice(second);assert.equal(f.files.size,0);assert.equal(await f.originalFiles.get("Story.wav").text(),"original");assert.equal(f.rootFiles.size,0);
 });
 test("automatic replacement refuses changed, unrelated or missing device files",async()=>{
  const f=fixture();const first=await saveProcessedDevice({folderSaver:f.folderSaver,filename:"Story.mp3",artifact:{blob:new Blob(["first"])}});

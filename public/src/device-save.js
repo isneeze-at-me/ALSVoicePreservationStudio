@@ -2,6 +2,12 @@ import {isVerifiedRange} from "./recording-status.js?v=duplicate-save-1";
 import {buildOriginalWav,planWavParts,wavFilename,deviceWavFilename,deviceRecordingTitle,WAV_MAX_DATA} from "./wav-export.js?v=clean-wav-name-1";
 // The picker must be called from a fresh user gesture. No automatic overwrite,
 // server transfer, or claim of verification from an ordinary browser save event.
+// Folder selection always remembers the parent. Create audio-type folders
+// below it; ZIP backup files remain in the selected parent directory.
+export async function audioSaveFolder(root,filename){
+ const subfolder=/\.wav$/i.test(filename)?"Original":/\.mp3$/i.test(filename)?"Processed":null;
+ return subfolder?root.getDirectoryHandle(subfolder,{create:true}):root;
+}
 export function canPickFile(env=globalThis){return typeof env.showSaveFilePicker==="function";}
 export async function verifySavedBlob(handle,blob){
  const file=await handle.getFile();
@@ -29,7 +35,7 @@ export async function writeNewVerifiedFile(handle,blob){
 export async function savePreparedFile(blob,filename,env=globalThis){
  if(!canPickFile(env))return "unsupported";
  let handle;
- try{handle=await env.showSaveFilePicker({suggestedName:filename,types:/\.zip$/i.test(filename)?[{description:"ZIP archive",accept:{"application/zip":[".zip"]}}]:[{description:"WAV audio",accept:{"audio/wav":[".wav"]}}]});}
+ try{handle=await env.showSaveFilePicker({suggestedName:filename,types:/\.zip$/i.test(filename)?[{description:"ZIP archive",accept:{"application/zip":[".zip"]}}]:/\.mp3$/i.test(filename)?[{description:"MP3 audio",accept:{"audio/mpeg":[".mp3"]}}]:[{description:"WAV audio",accept:{"audio/wav":[".wav"]}}]});}
  catch(e){if(e?.name==="AbortError")return "cancelled";throw e;}
  return writeNewVerifiedFile(handle,blob);
 }
@@ -121,11 +127,12 @@ export function createFolderSaver(getStore,env=globalThis){
  async function save(blob,filename){
   if(!supported)return "unsupported";
   try{
-   const target=await ensureFolder();
-   if(!target)return "permission-required";
+   const root=await ensureFolder();
+   if(!root)return "permission-required";
+   const target=await audioSaveFolder(root,filename);
    // Random suffix avoids collisions across tabs and repeated saves. Never
    // intentionally overwrite a preexisting file; retry if a name exists.
-   const extension=/\.zip$/i.test(filename)?".zip":".wav";
+   const extension=/\.zip$/i.test(filename)?".zip":/\.mp3$/i.test(filename)?".mp3":".wav";
    const stem=filename.slice(0,-extension.length);
    let name;
    for(let i=0;i<8;i++){
@@ -142,7 +149,8 @@ export function createFolderSaver(getStore,env=globalThis){
  }
  async function saveWav(blob,filename,{checkPrevious,confirmDuplicate,sourceId}){
   try{
-   const target=await ensureFolder();if(!target)return {result:"permission-required"};
+   const root=await ensureFolder();if(!root)return {result:"permission-required"};
+   const target=await audioSaveFolder(root,filename);
    async function saveUnique(){
     const duplicate=await checkPrevious()||await existingWavFile(target,filename,sourceId);
     if(duplicate&&!confirmDuplicate())return {result:"cancelled"};

@@ -1,4 +1,4 @@
-import {writeVerifiedFile,writeNewVerifiedFile,canPickFile} from "./device-save.js?v=clean-wav-name-1";
+import {writeVerifiedFile,writeNewVerifiedFile,canPickFile,audioSaveFolder} from "./device-save.js?v=audio-folders-1";
 import {deviceRecordingTitle} from "./wav-export.js?v=clean-wav-name-1";
 import {sha256} from "./zip-store.js";
 const missing=e=>e?.name==="NotFoundError";
@@ -26,9 +26,10 @@ export async function saveProcessedDevice({folderSaver,artifact,prior,filename,e
     // request permission. Write only to a previously approved device folder.
     folder=rememberedFolder;
     if(!folder||typeof folder.queryPermission!=="function"||await folder.queryPermission({mode:"readwrite"})!=="granted")throw Error("Select or allow access to a save folder.");
+    folder=await audioSaveFolder(folder,name);
     if(await lookup(folder,name))throw Error("A different MP3 already exists at this location. It was not overwritten.");
     handle=await folder.getFileHandle(name,{create:true});
-   }else if(folderSaver?.supported){folder=await folderSaver.ensureFolder();if(!folder)throw Error("Select a save folder.");if(await lookup(folder,name))throw Error("A different MP3 already exists at this location. It was not overwritten.");handle=await folder.getFileHandle(name,{create:true});}
+   }else if(folderSaver?.supported){folder=await folderSaver.ensureFolder();if(!folder)throw Error("Select a save folder.");folder=await audioSaveFolder(folder,name);if(await lookup(folder,name))throw Error("A different MP3 already exists at this location. It was not overwritten.");handle=await folder.getFileHandle(name,{create:true});}
    else if(canPickFile(env)){handle=await env.showSaveFilePicker({suggestedName:name,types:[{description:"MP3 audio",accept:{"audio/mpeg":[".mp3"]}}]});name=handle.name||name;if(!safeName(name))throw Error("Choose an MP3 filename.");}
    else return null;
    await writeNewVerifiedFile(handle,artifact.blob);
