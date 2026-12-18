@@ -1,3 +1,4 @@
+import {backupFingerprint} from "./backup-history.js";
 import {buildOriginalWav,planWavParts,validateWavManifest,wavFilename} from "./wav-export.js";
 import {zipStore,sha256,ZIP_LIMIT} from "./zip-store.js";
 const MiB=1024*1024, AUDIO_BUDGET=72*MiB;
@@ -37,7 +38,8 @@ export async function planBackup(db,{signal,appearance,onProgress=()=>{}}={}){
  }
  const id=globalThis.crypto.randomUUID?globalThis.crypto.randomUUID():Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
  const createdAt=new Date().toISOString();
- const plan={id,createdAt,records,volumes,calibration};
+ const fingerprint=await backupFingerprint(records,tests,appearanceSettings(appearance));
+ const plan={id,createdAt,records,volumes,calibration,fingerprint};
  await validateSnapshot(db,plan);
  return plan;
 }
