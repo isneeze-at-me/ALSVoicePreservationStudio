@@ -1,6 +1,6 @@
 import {renderStatusRow} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-next-2";
-import "./comfort-loader.js?v=record-menu-1";
+import {runInlineAmbientTest} from "./inline-ambient-test.js?v=1";
 import {openRecordingStore,newLocalId} from "./recording-storage.js?v=spectral-edge-5";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";
@@ -14,9 +14,9 @@ import {sha256} from "./zip-store.js";
 import {encodeProcessedMp3,processingChoices} from "./processed-audio.js?v=edge-option-1";
 import {findEdgeTrim,currentEdgeTrim} from "./edge-trim.js?v=5";
 import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=spectral-edge-5";
-import {inspectionAmbientProfile,hasUsableAmbientSample,ambientSilenceReference} from "./ambient-sample.js?v=spectral-edge-5";
+import {inspectionAmbientProfile,hasUsableAmbientSample,ambientSilenceReference,saveLatestAmbient} from "./ambient-sample.js?v=spectral-edge-5";
 const $=id=>document.getElementById(id),status=$("processing-status"),name=$("processing-title"),saveName=$("processing-save-name");
-let db=null,record=null,busy=false,editingName=false,version=0,analysisJob=null,choices={},recommendations={},optionButtons=new Map(),ambientProfile=null,ambientAvailable=false,ambientReason="",ambientTrimDb,ambientReference=null,inspectionResult=null,resetEdgeRecommendation=false;
+let db=null,record=null,busy=false,editingName=false,version=0,analysisJob=null,choices={},recommendations={},optionButtons=new Map(),ambientProfile=null,ambientAvailable=false,ambientReason="",ambientTrimDb,ambientReference=null,inspectionResult=null,resetEdgeRecommendation=false,ambientJob=null;
 const folderSaver=createFolderSaver(()=>db);
 const analysisHeading=$("analysis-heading"),progress=$("analysis-progress"),results=$("analysis-results"),analysisStatus=$("analysis-status");
 // Fragment values are browser-local and never included in ordinary HTTP requests.
@@ -26,10 +26,10 @@ const id=fragmentId||legacyId;
 // Preserve older bookmarks; their initial URL may already have reached the host.
 if(location.search&&id&&/^[a-f0-9]{32}$/.test(id))try{history.replaceState(null,"",location.pathname+"#id="+id);}catch{}
 function render(){ $("processing-name").textContent=record.title;$("processing-details").textContent=recordingDuration(record)+" · "+formatBytes(record.bytes);renderStatusRow($("processing-status-row"),record);name.disabled=busy;name.hidden=!editingName;$("processing-name").hidden=editingName;saveName.textContent=editingName?"Save":"Edit";saveName.setAttribute("aria-label",editingName?"Save recording name":"Edit recording name");saveName.disabled=busy||(!ambientAvailable&&record.deviceCopy?.processing?.state!=="ready");$("processing-record").hidden=false;}
-async function load(){const v=++version;record=null;resetEdgeRecommendation=false;editingName=false;saveName.disabled=true;$("processing-record").hidden=true;if(!id||!/^[a-f0-9]{32}$/.test(id)){status.textContent="Choose a recording in My Recordings.";return;}try{const connection=await openRecordingStore();if(v!==version){connection.close();return;}db=connection;await folderSaver.load();const m=await db.get(id);if(v!==version)return;if(!m||!["completed","interrupted"].includes(m.status) ){status.textContent="Recording unavailable. Return to My Recordings.";return;}const copies=await db.getRecordingStatuses([m.id]);if(v!==version)return;record={...m,deviceCopy:copies[m.id]};name.value=m.title;ambientAvailable=false;ambientProfile=null;ambientTrimDb=undefined;ambientReference=null;ambientReason="Unable to verify the saved ambient recording.";try{const sample=await db.getAmbientSample();setAmbientReadiness(sample,m);}catch{}if(v!==version)return;render();status.textContent="Recording ready for review.";if(await restoreProcessedOnLoad(v)||v!==version)return;void analyzeOnLoad();}catch(e){if(v===version)status.textContent=e.message||"Recording unavailable.";}}
+async function load(){lockAmbientControls(false);const v=++version;record=null;resetEdgeRecommendation=false;editingName=false;saveName.disabled=true;$("processing-record").hidden=true;if(!id||!/^[a-f0-9]{32}$/.test(id)){status.textContent="Choose a recording in My Recordings.";return;}try{const connection=await openRecordingStore();if(v!==version){connection.close();return;}db=connection;await folderSaver.load();const m=await db.get(id);if(v!==version)return;if(!m||!["completed","interrupted"].includes(m.status) ){status.textContent="Recording unavailable. Return to My Recordings.";return;}const copies=await db.getRecordingStatuses([m.id]);if(v!==version)return;record={...m,deviceCopy:copies[m.id]};name.value=m.title;ambientAvailable=false;ambientProfile=null;ambientTrimDb=undefined;ambientReference=null;ambientReason="Unable to verify the saved ambient recording.";try{const sample=await db.getAmbientSample();setAmbientReadiness(sample,m);}catch{}if(v!==version)return;render();status.textContent="Recording ready for review.";if(await restoreProcessedOnLoad(v)||v!==version)return;void analyzeOnLoad();}catch(e){if(v===version)status.textContent=e.message||"Recording unavailable.";}}
 saveName.addEventListener("click",async()=>{if(busy||!record||!db)return;if(!editingName){editingName=true;name.value=record.title;render();name.focus();name.select();return;}const title=name.value.trim();if(!title){status.textContent="Enter a recording name.";return;}const v=version;busy=true;render();try{const updated=await db.updateRecording(record.id,{title});if(v!==version)return;record={...updated,deviceCopy:record.deviceCopy};name.value=record.title;editingName=false;status.textContent="Recording renamed.";}catch(e){if(v===version)status.textContent=e.message||"Name not saved.";}finally{if(v===version){busy=false;render();}}});
 name.addEventListener("keydown",event=>{if(!editingName||busy)return;if(event.key==="Enter"){event.preventDefault();saveName.click();}else if(event.key==="Escape"){event.preventDefault();editingName=false;name.value=record.title;render();saveName.focus();}});
-window.addEventListener("pagehide",()=>{version++;ambientAvailable=false;$("processing-ambient-test").hidden=true;$("processing-ambient-required").hidden=true;editingName=false;clearPreview();analysisJob?.abort();analysisJob=null;progress.hidden=true;results.hidden=true;choices={};recommendations={};inspectionResult=null;analysisHeading.textContent="Inspecting Audio File";analysisStatus.textContent="";analysisStatus.hidden=true;db?.close();db=null;record=null;busy=false;});window.addEventListener("pageshow",e=>{if(e.persisted)void load();});
+window.addEventListener("pagehide",()=>{version++;ambientJob?.abort();ambientJob=null;ambientAvailable=false;$("processing-ambient-test").hidden=true;$("processing-ambient-required").hidden=true;editingName=false;clearPreview();analysisJob?.abort();analysisJob=null;progress.hidden=true;results.hidden=true;choices={};recommendations={};inspectionResult=null;analysisHeading.textContent="Inspecting Audio File";analysisStatus.textContent="";analysisStatus.hidden=true;db?.close();db=null;record=null;busy=false;});window.addEventListener("pageshow",e=>{if(e.persisted)void load();});
 
 const levelText=n=>n===null?"Not enough data":n.toFixed(1)+" dBFS";
 function showAnalysis(a,{reuse=false}={}){
@@ -93,7 +93,7 @@ function renderOptions(){
    const row=document.createElement("div"),label=document.createElement("div"),heading=document.createElement("strong"),reason=document.createElement("p"),toggle=document.createElement("button");
    row.className="processing-option";heading.textContent=option.label;reason.className="muted";reason.id="processing-reason-"+option.key;
    label.append(heading,reason);toggle.type="button";toggle.className="processing-toggle";toggle.setAttribute("aria-label",option.label);toggle.setAttribute("aria-describedby",reason.id);
-   toggle.addEventListener("click",()=>{if(!ambientProfile&&((option.key==="noise"&&!choices.noise)||(option.key!=="noise"&&choices.noise))){$("processing-noise-selection").hidden=false;renderStatus.textContent="Run the ambient test or turn off noise reduction before changing processing.";return;}choices[option.key]=!choices[option.key];updateOptions();void generateProcessed();});
+   toggle.addEventListener("click",()=>{if(ambientJob)return;if(!ambientProfile&&((option.key==="noise"&&!choices.noise)||(option.key!=="noise"&&choices.noise))){$("processing-noise-selection").hidden=false;renderStatus.textContent="Run the ambient test or turn off noise reduction before changing processing.";return;}choices[option.key]=!choices[option.key];updateOptions();void generateProcessed();});
    row.append(label,toggle);root.append(row);optionButtons.set(option.key,{toggle,reason});
   }
  }
@@ -101,7 +101,7 @@ function renderOptions(){
 }
 function updateOptions(){
  for(const option of OPTIONS){const entry=optionButtons.get(option.key),rec=recommendations[option.key];entry.toggle.textContent=choices[option.key]?"On":"Off";entry.toggle.setAttribute("aria-pressed",String(choices[option.key]));entry.reason.textContent=option.description+" "+(rec.on?"Recommended: ":"Default off: ")+rec.reason+(choices[option.key]!==rec.on?" (Manually changed.)":"");}
-  $("processing-noise-selection").hidden=!!ambientProfile&&!choices.noise;
+  $("processing-noise-selection").hidden=false;
  $("processing-ambient-status").textContent=ambientProfile?"Using the latest matching ambient test sample.":"No compatible ambient sample is saved. Older recordings without microphone identification cannot be matched safely.";
  $("processing-selection").textContent=Object.values(choices).filter(Boolean).length+" processing options selected. Original audio unchanged.";
 }
@@ -110,7 +110,7 @@ const original=$("processing-original"),enhanced=$("processing-enhanced"),render
 drawDbMeter(meter,-90);
 let deviceSaveUrl=null,deviceSaveToken=null,deviceSaveBusy=false;
 let renderJob=null,playJob=null,playVersion=0,playTimer=null,activePreview=null,playing=false,started=false,previewUrl=null,originalWav=null,enhancedWav=null,originalLevels=null,enhancedLevels=null;
-function updatePreviewButtons(){original.textContent=activePreview==="original"&&playing?"Stop Playback":"Original Playback";enhanced.textContent=activePreview==="enhanced"&&playing?"Stop Playback":"Processed MP3 Playback";enhanced.disabled=!enhancedWav;}
+function updatePreviewButtons(){original.textContent=activePreview==="original"&&playing?"Stop Playback":"Original Playback";enhanced.textContent=activePreview==="enhanced"&&playing?"Stop Playback":"Processed MP3 Playback";original.disabled=!!ambientJob;enhanced.disabled=!!ambientJob||!enhancedWav;$("processing-repeat-ambient").disabled=!!ambientJob||!!renderJob;}
 function stopPreview(){playVersion++;playJob?.abort();playJob=null;playing=false;started=false;clearInterval(playTimer);playTimer=null;audio.pause();audio.removeAttribute("src");audio.load();if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;activePreview=null;playRow.hidden=true;updatePreviewButtons();}
 function hideMp3Save(){saveMp3.hidden=true;saveMp3.removeAttribute("href");saveMp3.removeAttribute("download");deviceSaveToken=null;if(deviceSaveUrl)URL.revokeObjectURL(deviceSaveUrl);deviceSaveUrl=null;}
 function offerMp3Save(artifact,token){hideMp3Save();deviceSaveToken=token;deviceSaveUrl=URL.createObjectURL(artifact.blob);saveMp3.href=deviceSaveUrl;saveMp3.download=processedFilename(record.title);saveMp3.hidden=false;}
@@ -118,7 +118,7 @@ function invalidateEnhanced(){hideMp3Save();renderJob?.abort();renderJob=null;if
 function clearPreview(){hideMp3Save();stopPreview();renderJob?.abort();renderJob=null;originalWav=originalLevels=enhancedWav=enhancedLevels=null;previewStatus.textContent="";renderStatus.textContent="";updatePreviewButtons();}
 function tickPreview(){if(!playing||!activePreview)return;const w=activePreview==="original"?originalWav:enhancedWav,e=activePreview==="original"?originalLevels:enhancedLevels;if(!w)return;const peak=playbackPeak(e,audio.currentTime),level=meterPeakDb(peak);drawDbMeter(meter,level);$("processing-time").textContent=playbackTime(audio.currentTime)+" / "+playbackTime(w.frames/w.sampleRate);}
 async function playPreview(kind){
- if(!record||!db||results.hidden)return;
+ if(!record||!db||results.hidden||ambientJob)return;
  if(activePreview===kind&&playing){stopPreview();return;}
  if(activePreview===kind&&previewUrl){playing=true;updatePreviewButtons();try{await audio.play();}catch{stopPreview();previewStatus.textContent="Playback could not start.";}return;}
  stopPreview();activePreview=kind;playing=true;updatePreviewButtons();const v=playVersion,controller=new AbortController();playJob=controller;
@@ -134,7 +134,7 @@ original.addEventListener("click",()=>void playPreview("original"));enhanced.add
 audio.addEventListener("playing",()=>{if(activePreview&&playing){started=true;clearInterval(playTimer);playTimer=setInterval(tickPreview,50);tickPreview();previewStatus.textContent=activePreview==="original"?"Playing original audio.":"Playing enhanced audio.";}});
 audio.addEventListener("timeupdate",tickPreview);audio.addEventListener("ended",stopPreview);audio.addEventListener("pause",()=>{if(started&&playing&&audio.paused&&!audio.ended)stopPreview();});audio.addEventListener("error",()=>{if(activePreview&&previewUrl){stopPreview();previewStatus.textContent="Playback failed.";}});
 async function generateProcessed(){
- if(!record||!db||results.hidden||!Object.keys(choices).length||choices.noise&&!ambientProfile)return;
+ if(!record||!db||results.hidden||ambientJob||!Object.keys(choices).length||choices.noise&&!ambientProfile)return;
  invalidateEnhanced();const inspection=inspectionResult,selection=processingChoices(choices),controller=new AbortController(),v=version,token=newLocalId(),store=db,sourceRecord=record;
  renderJob=controller;updatePreviewButtons();
  const current=()=>v===version&&renderJob===controller&&!controller.signal.aborted;
@@ -203,30 +203,63 @@ function setAmbientReadiness(sample,m){
  ambientAvailable=Boolean(ambientProfile);
  ambientReference=ambientSilenceReference(sample,m);
  ambientTrimDb=ambientAvailable&&Number.isFinite(sample.result?.max)&&!sample.result?.uncertain?sample.result.max:undefined;
+ const sameMic=m.microphoneId?"":" using the same microphone";
+ $("processing-start-ambient").textContent="Start Ambient Sound Test"+sameMic;$("processing-repeat-ambient").textContent="Repeat Ambient Test"+sameMic;
  ambientReason=ambientAvailable?"":!hasUsableAmbientSample(sample)?"No usable ambient recording is saved.":!m.microphoneId?"An ambient recording is saved, but this older recording has no microphone identification. Confirm the same microphone by running the test here.":sample.profile.deviceId!==m.microphoneId?"An ambient recording is saved, but it was made with a different microphone.":"An ambient recording is saved, but its sample rate differs from this recording.";
 }
 function showAmbientRequired(){
  clearPreview();results.hidden=true;progress.hidden=true;analysisHeading.textContent="Audio File Inspection Incomplete";analysisStatus.hidden=true;$("processing-ambient-reason").textContent=ambientReason;ambientRequired.hidden=false;ambientPanel.hidden=true;
 }
-function openAmbientTest(){
- if(!record||!db)return;
- analysisJob?.abort();analysisJob=null;clearPreview();results.hidden=true;progress.hidden=true;
- ambientAvailable=false;render();analysisHeading.textContent="Audio File Inspection Incomplete";ambientRequired.hidden=true;ambientPanel.hidden=false;
- // Request the original recording microphone where known; never silently associate a different mic.
- ambientPanel.dataset.microphoneId=record.microphoneId||"";ambientPanel.dataset.sampleRate=String(record.sampleRate);
- ambientPanel.dataset.legacyRecordingId=record.microphoneId?"":record.id;
- $("processing-legacy-mic").hidden=!!record.microphoneId;
- $("quality-start").textContent=record.microphoneId?"Record":"Record using the same microphone";
- ambientPanel.dispatchEvent(new Event("ambient-test-reset"));$("ambient-title").focus();
+const ambientLive=$("processing-ambient-live"),ambientError=$("processing-ambient-error"),ambientAnnouncement=$("processing-ambient-announcement"),ambientTime=$("processing-ambient-time"),ambientDbLabel=$("processing-ambient-db"),ambientSegments=[...$("processing-ambient-meter").children];
+const startAmbient=$("processing-start-ambient"),repeatAmbient=$("processing-repeat-ambient");
+function lockAmbientControls(testing){
+ startAmbient.disabled=testing;
+ for(const entry of optionButtons.values())entry.toggle.disabled=testing;
+ updatePreviewButtons();
 }
-$("processing-start-ambient").addEventListener("click",openAmbientTest);
-$("processing-repeat-ambient").addEventListener("click",openAmbientTest);
-ambientPanel.addEventListener("ambient-test-complete",async()=>{
- if(!record||!db)return;const v=version;
- try{const sample=await db.getAmbientSample();if(v!==version)return;setAmbientReadiness(sample,record);if(!ambientAvailable){$("ambient-save-status").textContent=ambientReason+" Repeat the test.";return;}
- ambientPanel.hidden=true;ambientRequired.hidden=true;render();if(await restoreProcessedOnLoad(v)){if(v===version&&choices.noise)void generateProcessed();return;}if(v===version)void analyzeOnLoad();
- }catch{if(v===version)$("ambient-save-status").textContent="Could not read the saved ambient sample. Repeat the test.";}
-});
+async function openAmbientTest(event){
+ if(!record||!db||ambientJob||renderJob)return;
+ const clicked=event.currentTarget,v=version,controller=new AbortController(),sourceRecord=record;
+ ambientJob=controller;
+ // Place the same compact meter immediately beneath whichever button
+ // started the test, without hiding the existing analysis or switching pages.
+ clicked.after(ambientPanel);ambientPanel.hidden=false;ambientError.hidden=true;ambientError.textContent="";
+ ambientAnnouncement.textContent="Ambient test started. Keep quiet and breathe normally.";
+ ambientTime.textContent="15s";ambientDbLabel.textContent="— dB";drawDbMeter(ambientSegments,-60,"ambient");
+ ambientLive.hidden=false;stopPreview();lockAmbientControls(true);
+ const current=()=>v===version&&ambientJob===controller&&!controller.signal.aborted;
+ let succeeded=false;
+ try{
+  const candidate=await runInlineAmbientTest(sourceRecord,{signal:controller.signal,onTick:({seconds,level})=>{
+   if(!current())return;ambientTime.textContent=seconds+"s";ambientDbLabel.textContent=Math.round(level)+" dB";drawDbMeter(ambientSegments,level,"ambient");
+  },onCaptureEnd:()=>{if(current())ambientLive.hidden=true;}});
+  if(!current())return;
+  ambientLive.hidden=true;
+  const saved=await saveLatestAmbient(candidate.audio,candidate.profile,candidate.capturedAt,{result:candidate.result,confirmedRecordingId:candidate.confirmedRecordingId});
+  if(!current())return;
+  if(!saved)throw Error("A newer ambient sample is already saved. Repeat the test.");
+  window.dispatchEvent(new Event("recording-readiness-change"));
+  const sample=await db.getAmbientSample();if(!current())return;
+  setAmbientReadiness(sample,record);
+  if(!ambientAvailable)throw Error(ambientReason+" Repeat the test.");
+  succeeded=true;ambientAnnouncement.textContent="Ambient test passed.";
+ }catch(error){
+  if(v===version&&ambientJob===controller){ambientError.textContent=error.message||"Ambient test failed. Try again.";ambientError.hidden=false;ambientAnnouncement.textContent="";}
+ }finally{
+  if(v===version&&ambientJob===controller){
+   ambientJob=null;ambientLive.hidden=true;lockAmbientControls(false);
+   if(succeeded){
+    ambientPanel.hidden=true;ambientRequired.hidden=true;render();
+    if(!results.hidden){updateOptions();if(choices.noise)void generateProcessed();}
+    else if(await restoreProcessedOnLoad(v)){if(v===version&&choices.noise)void generateProcessed();}
+    else if(v===version)void analyzeOnLoad();
+   }
+  }
+ }
+}
+startAmbient.addEventListener("click",openAmbientTest);
+repeatAmbient.addEventListener("click",openAmbientTest);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")ambientJob?.abort();});
 // Reuse completed processing on navigation; inspect only unprocessed or missing derivatives.
 void load();
 

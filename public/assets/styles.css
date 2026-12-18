@@ -470,7 +470,10 @@ html[data-contrast="high"] .record-state[data-state="recording"] { color:var(--i
 /* The embedded ambient test is the sole processing action until a sample exists. */
 #processing-ambient-test[hidden],#processing-ambient-required[hidden]{display:none!important;}
 #processing-start-ambient{width:100%;min-height:64px;}
-#processing-ambient-test{margin:1rem 0;max-width:none;}
+#processing-ambient-test{margin:.5rem 0;max-width:none;}
+.processing-ambient-time,.processing-ambient-db{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600;}
+.processing-ambient-error{color:var(--ink);border-inline-start:4px solid #d32f2f;padding:.5rem .75rem;margin:.5rem 0;background:var(--notice);}
+@media(max-width:32rem){.processing-ambient-time,.processing-ambient-db{font-size:.85rem;}}
 
 /* Record card is disabled in markup until setup and permission are verified. */
 #home-record[aria-disabled="true"] { opacity:.55;cursor:default;box-shadow:none;transform:none; }
