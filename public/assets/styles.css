@@ -355,9 +355,6 @@ html[data-contrast="high"] .record-state[data-state="recording"] { color:var(--i
 .record-controls { grid-template-columns:repeat(3,minmax(0,1fr)); }
 @media(max-width:26rem){.record-controls{grid-template-columns:repeat(2,minmax(0,1fr));}.record-controls #record-stop{grid-column:1/-1;}}
 
-.record-save-confirmation { margin:1rem 0;padding:1rem;border:2px solid #18723f;border-radius:.65rem;background:#eaf5ed;color:#165b34;font-size:1.15rem;font-weight:700;overflow-wrap:anywhere; }
-.record-save-confirmation[hidden] { display:none!important; }
-html[data-contrast="high"] .record-save-confirmation { color:var(--ink);background:var(--surface);border-color:var(--ink); }
 
 .record-secondary-controls { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem; }
 .record-secondary-controls > * { min-height:64px;width:100%; }

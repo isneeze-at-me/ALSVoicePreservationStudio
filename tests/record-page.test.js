@@ -5,7 +5,7 @@ test("completed audio remains accessible after navigation",()=>{assert.match(rea
 
 test("Pause and Resume share one stable button; redundant home link removed",()=>{const h=read("record.html"),s=read("src/record-page.js");assert.match(h,/id="record-pause"/);assert.doesNotMatch(h,/id="record-resume"|>Back to home</);assert.match(s,/pause.textContent=.*"Resume":"Pause"/);assert.match(s,/transition\("pause",pause\)/);assert.match(s,/transition\("resume",pause\)/);});
 
-test("save confirmation follows committed stop and remains separate from storage readiness",()=>{const h=read("record.html"),s=read("src/record-page.js");assert.match(h,/id="record-save-confirmation"[^>]*role="status"[^>]*hidden/);assert.match(s,/const m=await recorder.stop\(\);[^\n]*if\(m.frames\)\{showSaveConfirmation\(m\)/);assert.match(s,/clearSaveConfirmation\(\);[^\n]*busy=true/);});
+test("committed stop exposes save and backup options without redundant confirmation banner",()=>{const h=read("record.html"),s=read("src/record-page.js");assert.doesNotMatch(h+s,/record-save-confirmation|Recording saved in this browser/);assert.match(s,/const m=await recorder.stop\(\);[^\n]*if\(m.frames\)\{\$\("record-backup-reminder"\).hidden=false;deviceSave.show\(m\)/);assert.match(s,/clearSaveOptions\(\);[^\n]*busy=true/);});
 
 test("record page sends review to library and blocks library navigation during capture",()=>{const h=read("record.html"),s=read("src/record-page.js");assert.doesNotMatch(h,/id="record-cancel"|id="record-review"/);assert.match(h,/id="record-library"[^>]*href="recordings.html"/);assert.match(s,/enabled\(library,!active&&!busy\)/);assert.doesNotMatch(s,/buildOriginalWav|clearReview/);});
 
