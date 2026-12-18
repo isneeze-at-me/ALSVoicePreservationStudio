@@ -3,7 +3,8 @@
  * but comparable for equal FFT size and sample rate. Original PCM is untouched.
  */
 export const FFT_SIZE=2048;
-export const MIN_GAIN=10**(-6/20);
+export const NOISE_REDUCTION_VERSION=2;
+export const MIN_GAIN=10**(-18/20);
 const HOP=FFT_SIZE/2;
 const window=Float64Array.from({length:FFT_SIZE},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/FFT_SIZE));
 function fft(re,im,inverse=false){
@@ -48,8 +49,9 @@ export function validProfile(p){
 }
 export function gentleGain(signalPower,backgroundPower){
  if(!(signalPower>0)||!(backgroundPower>0))return 1;
- // Conservative subtraction: preserve at least half amplitude in every bin.
- return Math.max(MIN_GAIN,Math.sqrt(Math.max(0,1-.5*backgroundPower/signalPower)));
+ // Median calibration power understates fluctuating noise. Subtract a
+ // bounded estimate while allowing strong speech components to pass.
+ return Math.max(MIN_GAIN,Math.sqrt(Math.max(0,1-1.9*backgroundPower/signalPower)));
 }
 /** Process a mono Float32Array offline; caller must explicitly opt in and
  * verify that the actual capture device and sample rate match the profile.
@@ -58,12 +60,29 @@ export function gentleGain(signalPower,backgroundPower){
 export function enhanceMono(samples,{enabled=false,profile=null,sampleRate,deviceId=null}={}){
  if(!enabled||!validProfile(profile)||!deviceId||profile.deviceId!==deviceId||profile.sampleRate!==sampleRate)return new Float32Array(samples);
  const output=new Float32Array(samples.length),weights=new Float32Array(samples.length);
- const prior=new Float64Array(HOP+1).fill(1);
+ const prior=new Float64Array(HOP+1).fill(1),power=new Float64Array(HOP+1);
+ // When the ambient spectrum is dominated by sub-80 Hz rumble, a
+ // calibrated low-frequency ceiling also handles its large fluctuations.
+ // Do not apply this ceiling to the speech bands or a clean calibration.
+ let low=0,total=0;
+ for(let k=0;k<=HOP;k++){const p=profile.power[k]*(k===0||k===HOP?1:2);total+=p;if(k*sampleRate/FFT_SIZE<80)low+=p;}
+ const rumble=total>0&&low/total>=.65;
+ const ceiling=Float64Array.from({length:HOP+1},(_,k)=>rumble?MIN_GAIN+(1-MIN_GAIN)*Math.max(0,Math.min(1,(k*sampleRate/FFT_SIZE-35)/45)):1);
  for(let offset=-HOP;offset<samples.length;offset+=HOP){
   const {re,im}=spectrum(samples,offset);
+  for(let k=0;k<=HOP;k++)power[k]=re[k]**2+im[k]**2;
   for(let k=0;k<=HOP;k++){
-   const gain=gentleGain(re[k]**2+im[k]**2,profile.power[k]);
-   const smooth=.35*prior[k]+.65*gain;prior[k]=smooth;
+   let p=2*power[k],n=2*profile.power[k];
+   if(k>0){p+=power[k-1];n+=profile.power[k-1];}if(k<HOP){p+=power[k+1];n+=profile.power[k+1];}
+   const individual=gentleGain(power[k],profile.power[k]),local=gentleGain(p,n);
+   // A very strong component above the calibration may be low-pitched
+   // speech rather than rumble. Release the ceiling gradually above 35 Hz.
+   const ratio=power[k]/Math.max(1e-12,profile.power[k]);
+   const release=k*sampleRate/FFT_SIZE>=35?Math.max(0,Math.min(1,(ratio-20)/40)):0;
+   const cap=ceiling[k]+(1-ceiling[k])*release;
+   const gain=Math.min(cap,.65*individual+.35*local);
+   // Restore speech onsets promptly; smooth attenuation across frames.
+   const smooth=Math.min(cap,gain>prior[k] ? .15*prior[k]+.85*gain : .4*prior[k]+.6*gain);prior[k]=smooth;
    re[k]*=smooth;im[k]*=smooth;
    if(k>0&&k<HOP){re[FFT_SIZE-k]*=smooth;im[FFT_SIZE-k]*=smooth;}
   }

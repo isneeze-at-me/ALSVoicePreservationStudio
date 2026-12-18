@@ -1,5 +1,6 @@
 import {renderStatusRow} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-next-2";
+import {NOISE_REDUCTION_VERSION} from "./noise-reduction.js?v=effective-noise-2";
 import {runInlineAmbientTest} from "./inline-ambient-test.js?v=1";
 import {openRecordingStore,newLocalId} from "./recording-storage.js?v=spectral-edge-5";
 import {recordingDuration} from "./recovery.js";
@@ -13,7 +14,7 @@ import {createFolderSaver,canVerifySave} from "./device-save.js?v=audio-folders-
 import {sha256} from "./zip-store.js";
 import {encodeProcessedMp3,processingChoices} from "./processed-audio.js?v=edge-option-1";
 import {findEdgeTrim,currentEdgeTrim} from "./edge-trim.js?v=5";
-import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=spectral-edge-5";
+import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=effective-noise-2";
 import {inspectionAmbientProfile,hasUsableAmbientSample,ambientSilenceReference,saveLatestAmbient} from "./ambient-sample.js?v=spectral-edge-5";
 const $=id=>document.getElementById(id),status=$("processing-status"),name=$("processing-title"),saveName=$("processing-save-name");
 let db=null,record=null,busy=false,editingName=false,version=0,analysisJob=null,choices={},recommendations={},optionButtons=new Map(),ambientProfile=null,ambientAvailable=false,ambientReason="",ambientTrimDb,ambientReference=null,inspectionResult=null,resetEdgeRecommendation=false,ambientJob=null;
@@ -53,7 +54,7 @@ function showAnalysis(a,{reuse=false}={}){
 }
 // Current derivatives remain read-only on entry. Older crops must be
 // recalculated once, preserving the saved processing choices.
-async function restoreProcessedOnLoad(v){
+async function restoreProcessedOnLoad(v,{refreshNoise=true}={}){
  if(record?.deviceCopy?.processing?.state!=="ready")return false;
  const store=db,recordId=record.id;
  const artifact=await store.getProcessedAudio(recordId);if(v!==version)return true;
@@ -73,6 +74,12 @@ async function restoreProcessedOnLoad(v){
  analysisHeading.textContent="Audio File Inspection Completed";progress.hidden=true;analysisStatus.hidden=true;
  renderStatus.textContent=savedToDevice?"Processed MP3 previously saved to your device (192 kbps).":"Processed MP3 ready (192 kbps).";
  if(!savedToDevice)offerMp3Save(artifact,artifact.token);
+ // Upgrade only previously noise-reduced derivatives. Reuse the stored
+ // inspection and crop; do not re-inspect or touch the original WAV.
+ if(refreshNoise&&artifact.choices.noise&&inspection.noiseReductionVersion!==NOISE_REDUCTION_VERSION){
+  if(ambientAvailable)void generateProcessed();
+  else renderStatus.textContent="Repeat Ambient Test to update noise reduction. Existing MP3 retained.";
+ }
  return true;
 }
 async function analyzeOnLoad(){
@@ -153,7 +160,7 @@ async function generateProcessed(){
   const levels=await playbackEnvelope(w,{signal:controller.signal});
   const artifact=await encodeProcessedMp3(w,{signal:controller.signal,onProgress:p=>{if(current())renderStatus.textContent="Creating 192 kbps MP3… "+Math.round(p*100)+"%";}});
   if(!current())return;
-  const meta=await store.commitProcessed(sourceRecord.id,token,{...artifact,inspection:inspection?{...inspection,edgeTrim:crop}:null,levels});if(!current())return;
+  const meta=await store.commitProcessed(sourceRecord.id,token,{...artifact,inspection:inspection?{...inspection,edgeTrim:crop,noiseReductionVersion:NOISE_REDUCTION_VERSION}:null,levels});if(!current())return;
   if(!meta)throw Error("Processing selections changed in another tab. Reopen this recording.");
   // Play the actual MP3. The meter follows the processed PCM envelope.
   enhancedWav=artifact;enhancedLevels=levels;setProcessing(meta);renderStatus.textContent="Processed MP3 ready (192 kbps).";
@@ -251,7 +258,7 @@ async function openAmbientTest(event){
    if(succeeded){
     ambientPanel.hidden=true;ambientRequired.hidden=true;render();
     if(!results.hidden){updateOptions();if(choices.noise)void generateProcessed();}
-    else if(await restoreProcessedOnLoad(v)){if(v===version&&choices.noise)void generateProcessed();}
+    else if(await restoreProcessedOnLoad(v,{refreshNoise:false})){if(v===version&&choices.noise)void generateProcessed();}
     else if(v===version)void analyzeOnLoad();
    }
   }

@@ -66,3 +66,21 @@ test("ambient distribution avoids mistaking quiet opening speech for silence aft
  assert.ok(aware.frames>old.frames);
  assert.equal(aware.frames,rate*6.7);
 });
+
+test("calibrated noise reduction measurably suppresses rumble, fans and hiss without reducing a distinct low or normal voice",async()=>{
+ const rate=48000,tone=(i,h)=>Math.sin(2*Math.PI*h*i/rate);
+ const energy=s=>10*Math.log10(s.reduce((a,x)=>a+x*x,0)/s.length);
+ const projection=(s,h,start,end)=>{let a=0,b=0;for(let i=start;i<end;i++){a+=s[i]*tone(i,h);b+=s[i]*Math.cos(2*Math.PI*h*i/rate);}return 20*Math.log10(Math.hypot(a,b)*2/(end-start));};
+ for(const kind of ["rumble","fan","hiss","mixed","lowvoice"]){
+  let seed=123;const rand=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/2**32)*2-1;
+  const bg=i=>kind==="rumble"||kind==="lowvoice"?.025*(.7+.3*tone(i,.8))*tone(i,32)+.001*rand():kind==="fan"?.012*tone(i,470)+.006*tone(i,940)+.002*rand():kind==="hiss"?.008*rand():.013*tone(i,50)+.007*tone(i,1000)+.003*rand();
+  const calibration=Float32Array.from({length:rate*2},(_,i)=>bg(i)),profile=profileFromSelection(calibration,rate,0,2);
+  const s=Float32Array.from({length:rate*4},(_,i)=>bg(i)+(i>=rate&&i<3*rate?(kind==="lowvoice"?.04*tone(i,75)+.016*tone(i,150):.035*tone(i,220)+.012*tone(i,660)):0));
+  const before=s.slice(),w=await renderEnhanced(s,rate,{noise:true},{ambientProfile:profile}),data=new DataView(await w.blob.arrayBuffer()),o=Float32Array.from({length:s.length},(_,i)=>data.getInt16(44+2*i,true)/32768);
+  const attenuation=energy(s.slice(3000,rate-3000))-energy(o.slice(3000,rate-3000));
+  assert.ok(attenuation>=(kind==="hiss"?5:10),kind+" noise attenuation "+attenuation);
+  const f=kind==="lowvoice"?75:220,change=projection(o,f,rate+1000,3*rate-1000)-projection(s,f,rate+1000,3*rate-1000);
+  assert.ok(Math.abs(change)<1.5,kind+" voice change "+change);
+  assert.equal(w.frames,s.length);assert.deepEqual(s,before);
+ }
+});

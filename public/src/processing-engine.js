@@ -3,7 +3,7 @@
  * Never infer a noise-only sample from a quiet voice.
  */
 import {findEdgeTrim,validEdgeTrim} from "./edge-trim.js?v=5";
-import {FFT_SIZE,noisePower,enhanceMono,validProfile} from "./noise-reduction.js";
+import {FFT_SIZE,noisePower,enhanceMono,validProfile} from "./noise-reduction.js?v=effective-noise-2";
 import {wavHeader,validateWavManifest} from "./wav-export.js";
 import {pcmSample} from "./pcm-format.js";
 export const MAX_PREVIEW_BYTES=16*1024*1024;
