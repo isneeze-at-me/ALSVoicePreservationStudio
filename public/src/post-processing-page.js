@@ -1,6 +1,6 @@
 import {renderStatusRow} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-next-2";
-import {NOISE_REDUCTION_VERSION} from "./noise-reduction.js?v=record-noise-3";
+import {NOISE_REDUCTION_VERSION} from "./noise-reduction.js?v=smooth-noise-4";
 import {runInlineAmbientTest} from "./inline-ambient-test.js?v=1";
 import {openRecordingStore,newLocalId} from "./recording-storage.js?v=spectral-edge-5";
 import {recordingDuration} from "./recovery.js";
@@ -14,7 +14,7 @@ import {createFolderSaver,canVerifySave} from "./device-save.js?v=audio-folders-
 import {sha256} from "./zip-store.js";
 import {encodeProcessedMp3,processingChoices} from "./processed-audio.js?v=edge-option-1";
 import {findEdgeTrim,currentEdgeTrim} from "./edge-trim.js?v=5";
-import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=record-noise-3";
+import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=smooth-noise-4";
 import {inspectionAmbientProfile,hasUsableAmbientSample,ambientSilenceReference,saveLatestAmbient} from "./ambient-sample.js?v=spectral-edge-5";
 const $=id=>document.getElementById(id),status=$("processing-status"),name=$("processing-title"),saveName=$("processing-save-name");
 let db=null,record=null,busy=false,editingName=false,version=0,analysisJob=null,choices={},recommendations={},optionButtons=new Map(),ambientProfile=null,ambientAvailable=false,ambientReason="",ambientTrimDb,ambientReference=null,inspectionResult=null,resetEdgeRecommendation=false,ambientJob=null;

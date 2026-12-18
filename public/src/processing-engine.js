@@ -3,7 +3,7 @@
  * Never infer a noise-only sample from a quiet voice.
  */
 import {findEdgeTrim,validEdgeTrim,currentEdgeTrim} from "./edge-trim.js?v=5";
-import {FFT_SIZE,noisePower,enhanceMono,validProfile} from "./noise-reduction.js?v=record-noise-3";
+import {FFT_SIZE,noisePower,enhanceMono,validProfile} from "./noise-reduction.js?v=smooth-noise-4";
 import {wavHeader,validateWavManifest} from "./wav-export.js";
 import {pcmSample} from "./pcm-format.js";
 export const MAX_PREVIEW_BYTES=16*1024*1024;
@@ -137,7 +137,7 @@ export async function renderEnhanced(samples,rate,choices,{noiseStart,noiseEnd,a
   onStage("Reducing background noise…");
   // Process overlapping 2-second blocks, crossfade overlaps; bounded FFT
   // allocations and cooperative cancellation, without resetting at hard cuts.
-  const block=Math.max(FFT_SIZE*4,Math.round(rate*2)),overlap=FFT_SIZE*2,hop=block-overlap,out=new Float32Array(work.length),weights=new Float32Array(work.length);
+  const block=Math.max(FFT_SIZE*4,Math.round(rate*2)),overlap=Math.max(FFT_SIZE*2,Math.round(rate*.25)),hop=block-overlap,out=new Float32Array(work.length),weights=new Float32Array(work.length);
   for(let at=0;at<work.length;at+=hop){
    check(signal);const end=Math.min(work.length,at+block),part=enhanceMono(work.subarray(at,end),{enabled:true,profile,sampleRate:rate,deviceId:"same-recording"});
    for(let i=0;i<part.length;i++){const w=Math.min(1,at===0?1:(i+1)/overlap,end===work.length?1:(part.length-i)/overlap);out[at+i]+=part[i]*w;weights[at+i]+=w;}
