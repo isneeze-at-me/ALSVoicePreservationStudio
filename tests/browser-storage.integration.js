@@ -28,6 +28,9 @@ export async function runStorageIntegration(){
   await b.finish(next.manifest.id,next.owner);
   check((await b.list()).length===2,"Both recordings retained");
   const recId=next.manifest.id,t1=newLocalId(),t2=newLocalId();
+  const trim={sourceFrames:4,sampleRate:48000,startFrame:1,endFrame:3},other={...trim,startFrame:0,endFrame:4};
+  check((await b.lockEdgeTrim(recId))===null,"No crop yet");
+  check((await b.lockEdgeTrim(recId,trim)).startFrame===1,"First crop saved");
   const artifact={blob:new Blob(["synthetic transaction payload"],{type:"audio/mpeg"}),bitrate:192,frames:4,sampleRate:48000};
   await b.beginProcessing(recId,t1,{compression:true});await b.beginProcessing(recId,t2,{compression:false});
   check(await b.commitProcessed(recId,t1,artifact)===null,"Stale processing token must not commit");
@@ -36,10 +39,24 @@ export async function runStorageIntegration(){
   check((await b.getProcessedAudio(recId)).choices.compression===false,"Deselection persisted");
   const t3=newLocalId();await b.beginProcessing(recId,t3,{noise:true});
   check(await b.getProcessedAudio(recId)===null,"Superseded audio not available");
+  await b.failProcessing(recId,t3);
+  const c=await openRecordingStore(options);
+  try{
+   const fixed=await c.lockEdgeTrim(recId,other);
+   check(fixed.startFrame===1&&fixed.endFrame===3,"Crop survived failure and reopening; cannot expand");
+  }finally{c.close();}
+  await b.beginProcessing(recId,t3,{noise:true});
   const updated={...artifact,blob:new Blob(["replacement"],{type:"audio/mpeg"}),inspection:{peakDb:-12,wave:[.25]},levels:{peaks:new Float32Array([.25]),windowFrames:2400,sampleRate:48000}};
   await b.commitProcessed(recId,t3,updated);
   const cached=await b.getProcessedAudio(recId);check(await cached.blob.text()==="replacement","MP3 replaced");check(cached.inspection.peakDb===-12&&cached.levels.peaks[0]===.25,"Inspection and meter cache persisted");
+  check((await b.lockEdgeTrim(recId)).endFrame===3,"Crop survived MP3 replacement without crop in the inspection");
+  const legacy={sourceFrames:4,sampleRate:44100,startFrame:1,endFrame:3},oldToken=newLocalId();
+  await b.beginProcessing(id,oldToken,{});
+  await b.commitProcessed(id,oldToken,{...artifact,inspection:{edgeTrim:legacy}});
+  await b.beginProcessing(id,newLocalId(),{compression:true});
+  check((await b.lockEdgeTrim(id,{...legacy,startFrame:0,endFrame:4})).startFrame===1,"Existing inspection crop migrated despite superseded MP3");
   await b.deleteRecording(recId);check(await b.getProcessedAudio(recId)===null,"Derived audio deleted with recording");
+  await rejects(()=>b.lockEdgeTrim(recId,trim),"invalid");
   return "Storage integration passed";
  }finally{a.close();b.close();await new Promise((resolve,reject)=>{const q=indexedDB.deleteDatabase(name);q.onsuccess=resolve;q.onerror=()=>reject(q.error);q.onblocked=()=>reject(Error("Test database blocked"));});}
 }

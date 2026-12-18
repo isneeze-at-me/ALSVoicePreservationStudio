@@ -26,3 +26,12 @@ test("matching ambient threshold trims low background at edges and leaves quiet 
  const w=await renderEnhanced(s,rate,{},{ambientDb:-39});
  assert.equal(w.frames,rate*4-800);
 });
+
+test("saved edge bounds stay fixed even when ambient threshold and effects change",async()=>{
+ const s=new Float32Array(rate*10).fill(.008);s.fill(.15,rate*3,rate*7);
+ const crop={sourceFrames:s.length,sampleRate:rate,startFrame:rate*2,endFrame:rate*8};
+ for(const options of [{},{normalize:true},{compression:true},{normalize:true,compression:true},{silence:true}]){
+  const w=await renderEnhanced(s,rate,options,{edgeTrim:crop,ambientDb:-65});
+  assert.equal(w.frames,rate*6);
+ }
+});

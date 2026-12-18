@@ -1,7 +1,7 @@
 import {renderStatusRow} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-next-2";
 import "./comfort-loader.js?v=storage-validation-1";
-import {openRecordingStore,newLocalId} from "./recording-storage.js?v=reuse-processed-1";
+import {openRecordingStore,newLocalId} from "./recording-storage.js?v=persistent-crop-1";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";
 import {analyzeRecording,analysisAdvice} from "./recording-analysis.js?v=edge-trim-1";
@@ -12,6 +12,7 @@ import {saveProcessedDevice,processedFilename} from "./processed-device.js?v=aut
 import {createFolderSaver,canVerifySave} from "./device-save.js?v=clean-wav-name-1";
 import {sha256} from "./zip-store.js";
 import {encodeProcessedMp3,processingChoices} from "./processed-audio.js";
+import {findEdgeTrim} from "./edge-trim.js";
 import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=edge-trim-1";
 import {inspectionAmbientProfile,hasUsableAmbientSample} from "./ambient-sample.js?v=ambient-match-1";
 const $=id=>document.getElementById(id),status=$("processing-status"),name=$("processing-title"),saveName=$("processing-save-name");
@@ -72,7 +73,7 @@ async function analyzeOnLoad(){
  if(!ambientAvailable){showAmbientRequired();return;}
  if(!record.frames){results.hidden=true;progress.hidden=true;analysisHeading.textContent="Audio File Analysis Unavailable";analysisStatus.hidden=false;analysisStatus.textContent="This recording contains no audio to analyze.";return;}
  clearPreview();const v=version,controller=new AbortController();analysisJob=controller;results.hidden=true;progress.hidden=false;progress.value=0;analysisHeading.textContent="Inspecting Audio File";analysisStatus.textContent="";analysisStatus.hidden=true;
- try{const a=await analyzeRecording(db,record.id,{signal:controller.signal,ambientDb:ambientTrimDb,onProgress:p=>{if(v===version)progress.value=Math.round(p*100);}});if(v!==version||controller.signal.aborted)return;setAmbientReadiness(await db.getAmbientSample(),record);if(v!==version||controller.signal.aborted)return;if(!ambientAvailable){render();showAmbientRequired();return;}showAnalysis(a);analysisHeading.textContent="Audio File Inspection Completed";void generateProcessed();}
+ try{const a=await analyzeRecording(db,record.id,{signal:controller.signal,ambientDb:ambientTrimDb,onProgress:p=>{if(v===version)progress.value=Math.round(p*100);}});if(v!==version||controller.signal.aborted)return;setAmbientReadiness(await db.getAmbientSample(),record);if(v!==version||controller.signal.aborted)return;if(!ambientAvailable){render();showAmbientRequired();return;}a.edgeTrim=await db.lockEdgeTrim(record.id,a.edgeTrim);if(v!==version||controller.signal.aborted)return;showAnalysis(a);analysisHeading.textContent="Audio File Inspection Completed";void generateProcessed();}
  catch(e){if(v===version){analysisHeading.textContent="Audio File Analysis Unavailable";analysisStatus.hidden=false;analysisStatus.textContent=controller.signal.aborted?"Analysis cancelled.":e.message||"Analysis failed.";}}
  finally{if(v===version&&analysisJob===controller){analysisJob=null;progress.hidden=true;}}
 }
@@ -126,7 +127,7 @@ audio.addEventListener("playing",()=>{if(activePreview&&playing){started=true;cl
 audio.addEventListener("timeupdate",tickPreview);audio.addEventListener("ended",stopPreview);audio.addEventListener("pause",()=>{if(started&&playing&&audio.paused&&!audio.ended)stopPreview();});audio.addEventListener("error",()=>{if(activePreview&&previewUrl){stopPreview();previewStatus.textContent="Playback failed.";}});
 async function generateProcessed(){
  if(!record||!db||results.hidden||!Object.keys(choices).length||choices.noise&&!ambientProfile)return;
- invalidateEnhanced();const selection=processingChoices(choices),controller=new AbortController(),v=version,token=newLocalId(),store=db,sourceRecord=record;
+ invalidateEnhanced();const inspection=inspectionResult,selection=processingChoices(choices),controller=new AbortController(),v=version,token=newLocalId(),store=db,sourceRecord=record;
  renderJob=controller;updatePreviewButtons();
  const current=()=>v===version&&renderJob===controller&&!controller.signal.aborted;
  const setProcessing=meta=>{record={...record,deviceCopy:{...record.deviceCopy,processing:meta}};renderStatusRow($("processing-status-row"),record);};
@@ -137,11 +138,14 @@ async function generateProcessed(){
   const latest=selection.noise?inspectionAmbientProfile(await store.getAmbientSample(),sourceRecord):null;
   if(selection.noise&&!latest)throw Error("The latest ambient sample no longer matches this recording. Repeat the ambient test.");
   const source=await readOriginalSamples(store,sourceRecord.id,{signal:controller.signal});
-  const w=await renderEnhanced(source.samples,source.sampleRate,selection,{ambientProfile:latest,edgeTrim:inspectionResult?.edgeTrim,ambientDb:ambientTrimDb,signal:controller.signal,onStage:s=>{if(current())renderStatus.textContent=s;}});
+  // Resolve the durable source-frame crop once, before applying any DSP.
+   let crop=await store.lockEdgeTrim(sourceRecord.id,inspection?.edgeTrim);if(!current())return;
+   if(!crop){crop=await store.lockEdgeTrim(sourceRecord.id,findEdgeTrim(source.samples,source.sampleRate,ambientTrimDb));if(!current())return;}
+   const w=await renderEnhanced(source.samples,source.sampleRate,selection,{ambientProfile:latest,edgeTrim:crop,signal:controller.signal,onStage:s=>{if(current())renderStatus.textContent=s;}});
   const levels=await playbackEnvelope(w,{signal:controller.signal});
   const artifact=await encodeProcessedMp3(w,{signal:controller.signal,onProgress:p=>{if(current())renderStatus.textContent="Creating 192 kbps MP3… "+Math.round(p*100)+"%";}});
   if(!current())return;
-  const meta=await store.commitProcessed(sourceRecord.id,token,{...artifact,inspection:inspectionResult,levels});if(!current())return;
+  const meta=await store.commitProcessed(sourceRecord.id,token,{...artifact,inspection:inspection?{...inspection,edgeTrim:crop}:null,levels});if(!current())return;
   if(!meta)throw Error("Processing selections changed in another tab. Reopen this recording.");
   // Play the actual MP3. The meter follows the processed PCM envelope.
   enhancedWav=artifact;enhancedLevels=levels;setProcessing(meta);renderStatus.textContent="Processed MP3 ready (192 kbps).";

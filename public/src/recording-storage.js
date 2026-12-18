@@ -1,6 +1,7 @@
 import {verifiedWavState} from "./recording-status.js?v=device-delete-1";
 import {deviceRecordingTitle} from "./wav-export.js?v=clean-wav-name-1";
 import {processingChoices,MP3_BITRATE,MP3_RATES} from "./processed-audio.js";
+import {validEdgeTrim} from "./edge-trim.js";
 import {applyBackupProgress} from "./backup-history.js";
 /**
  * Local recording store, schema v2. IndexedDB is the common denominator across
@@ -214,6 +215,25 @@ function makeStore(db,clock,crypto){
    if(!remaining){set(result);return;}
    for(const id of ids)get("control","device-copy-"+id,v=>get("control","processing-"+id,processing=>{if(v||processing)result[id]={...v,processing:processing||null};if(!--remaining)set(result);}));
   }),
+  // The first confirmed crop is independent of the replaceable MP3 and its
+  // processing token. IndexedDB serializes competing tabs' first writes.
+  lockEdgeTrim:(id,candidate=null)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("recordings",id,m=>{
+   if(!m||!["completed","interrupted"].includes(m.status)||!m.frames)throw fail("invalid","Invalid recording for silence trimming.");
+   const key="edge-trim-"+id,valid=trim=>validEdgeTrim(trim,m.frames,m.sampleRate);
+   get("control",key,saved=>{
+    if(saved){if(!valid(saved.trim))throw fail("invalid","Saved silence crop is invalid.");set(saved.trim);return;}
+    // Migrate crop boundaries saved in the first implementation, even if
+    // a failed or interrupted regeneration has superseded its MP3 token.
+    get("control","processed-audio-"+id,previous=>{
+     const trim=valid(previous?.inspection?.edgeTrim)?previous.inspection.edgeTrim:candidate;
+     if(trim===null){set(null);return;}
+     if(!valid(trim))throw fail("invalid","Invalid silence crop.");
+     const {sourceFrames,sampleRate,startFrame,endFrame}=trim;
+     const fixed={sourceFrames,sampleRate,startFrame,endFrame};
+     tx.objectStore("control").put({id:key,trim:fixed});set(fixed);
+    });
+   });
+  })),
   beginProcessing:(id,token,choices)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("recordings",id,m=>{
    if(!m||!["completed","interrupted"].includes(m.status)||!m.frames||!validId(token))throw fail("invalid","Invalid processing request.");
    const meta={id:"processing-"+id,token,choices:processingChoices(choices),state:"pending"};
@@ -278,7 +298,7 @@ function makeStore(db,clock,crypto){
    get("recordings",id,m=>{
     if(!m||!["completed","interrupted"].includes(m.status))throw fail("invalid","Only saved recordings can be deleted.");
     const cursor=tx.objectStore("chunks").index("recordingId").openCursor(id);
-    cursor.onsuccess=()=>{try{const c=cursor.result;if(c){c.delete();c.continue();}else{tx.objectStore("recordings").delete(id);tx.objectStore("control").delete("device-copy-"+id);tx.objectStore("control").delete("processing-"+id);tx.objectStore("control").delete("processed-audio-"+id);tx.objectStore("control").delete("processed-device-"+id);set(true);}}catch{tx.abort();}};
+    cursor.onsuccess=()=>{try{const c=cursor.result;if(c){c.delete();c.continue();}else{tx.objectStore("recordings").delete(id);tx.objectStore("control").delete("device-copy-"+id);tx.objectStore("control").delete("processing-"+id);tx.objectStore("control").delete("processed-audio-"+id);tx.objectStore("control").delete("processed-device-"+id);tx.objectStore("control").delete("edge-trim-"+id);set(true);}}catch{tx.abort();}};
    });
   })),
   /** Acquire exclusive capture lease and create manifest in one transaction.

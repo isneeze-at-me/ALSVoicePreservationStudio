@@ -52,3 +52,11 @@ test("opening a processed recording reads its existing MP3 without inspecting, e
  assert.deepEqual(events,[["reuse",null,true],["playback"]]);
  assert.match(source,/if\(await restoreProcessedOnLoad\(v\)\|\|v!==version\)return;void analyzeOnLoad\(\)/);
 });
+
+test("inspection saves persistent crop before generation, and every update uses the stored crop",()=>{
+ const source=readFileSync(new URL("../public/src/post-processing-page.js",import.meta.url),"utf8");
+ assert.match(source,/a\.edgeTrim=await db\.lockEdgeTrim\(record\.id,a\.edgeTrim\)/);
+ assert.match(source,/store\.lockEdgeTrim\(sourceRecord\.id,inspection\?\.edgeTrim\)/);
+ assert.match(source,/store\.lockEdgeTrim\(sourceRecord\.id,findEdgeTrim\(/);
+ assert.match(source,/renderEnhanced\(source\.samples,source\.sampleRate,selection,\{ambientProfile:latest,edgeTrim:crop/);
+});
