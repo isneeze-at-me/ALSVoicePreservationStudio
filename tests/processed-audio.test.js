@@ -18,7 +18,7 @@ test("local encoder produces real complete mono MPEG-1 Layer III at 192 kbps",as
  }
 });
 test("processing status only reflects a ready current 192 kbps file; all deselections persist",()=>{
- assert.deepEqual(processingChoices({noise:false,compression:true}),{normalize:false,noise:false,silence:false,compression:true});
+ assert.deepEqual(processingChoices({noise:false,compression:true}),{edgeTrim:false,normalize:false,noise:false,silence:false,compression:true});
  for(const state of ["pending","failed"])assert.equal(recordingStatus({}, {processing:{state,bitrate:192,bytes:100}}).processed,false);
  assert.equal(recordingStatus({}, {processing:{state:"ready",bitrate:192,bytes:100}}).processed,true);
 });
@@ -40,7 +40,7 @@ test("processing tries automatic first device save and offers manual Save only w
 test("opening a processed recording reads its existing MP3 without inspecting, encoding or saving",async()=>{
  const source=readFileSync(new URL("../public/src/post-processing-page.js",import.meta.url),"utf8");
  const fn=source.slice(source.indexOf("async function restoreProcessedOnLoad(v)"),source.indexOf("async function analyzeOnLoad()"));
- const artifact={token:"current",state:"ready",bitrate:192,blob:new Blob(["existing"],{type:"audio/mpeg"}),choices:{noise:true},inspection:{peakDb:-12,edgeTrim:{version:2,sourceFrames:100,sampleRate:48000,startFrame:0,endFrame:100}},levels:{peaks:new Float32Array([.25])}};
+ const artifact={token:"current",state:"ready",bitrate:192,blob:new Blob(["existing"],{type:"audio/mpeg"}),choices:{noise:true,edgeTrim:true},inspection:{peakDb:-12,edgeTrim:{version:3,sourceFrames:100,sampleRate:48000,startFrame:0,endFrame:100,leadingSilenceFrames:0,trailingSilenceFrames:0}},levels:{peaks:new Float32Array([.25])}};
  const events=[],nodes={};const sandbox=vm.createContext({version:1,currentEdgeTrim,record:{id:"story",frames:100,sampleRate:48000,deviceCopy:{processing:{state:"ready"}}},db:{getProcessedAudio:async()=>artifact,getProcessedDevice:async()=>({token:"current"})},showAnalysis:(analysis,opts)=>events.push(["reuse",analysis,opts.reuse]),renderStatusRow(){},$:(id)=>nodes[id]??=( {} ),updatePreviewButtons:()=>events.push(["playback"]),analysisHeading:{},progress:{},analysisStatus:{},renderStatus:{},offerMp3Save:()=>events.push(["offer"]),enhancedWav:null,enhancedLevels:null});
  vm.runInContext(fn,sandbox);
  assert.equal(await sandbox.restoreProcessedOnLoad(1),true);
@@ -66,11 +66,19 @@ test("actual 192 kbps MP3 uses adaptive cropped frame count, not original durati
  const rate=32000,s=Float32Array.from({length:rate*8},(_,i)=>.02*Math.sin(i*.7));
  for(let i=rate*3;i<rate*5;i++)s[i]+=.12*Math.sin(i*.1);
  s[rate/5]=.7;s[rate*7]=.8;
- const wav=await renderEnhanced(s,rate,{},{ambientDb:-48});
+ const wav=await renderEnhanced(s,rate,{edgeTrim:true},{ambientDb:-48});
  const artifact=await encodeProcessedMp3(wav,{Encoder});
  assert.equal(artifact.frames,wav.frames);
  assert.equal(artifact.frames/rate,3.7);
  assert.ok(artifact.frames<s.length);
  const parsed=validateMp3Frames(new Uint8Array(await artifact.blob.arrayBuffer()));
  assert.ok(parsed.frameCount*1152/rate<4);
+});
+
+test("legacy choices default to the inspection recommendation while manual Off persists",()=>{
+ assert.equal(processingChoices({edgeTrim:true}).edgeTrim,true);
+ assert.equal(processingChoices({edgeTrim:false}).edgeTrim,false);
+ const source=readFileSync(new URL("../public/src/post-processing-page.js",import.meta.url),"utf8");
+ assert.match(source,/if\(savedChoices&&!Object.hasOwn\(savedChoices,"edgeTrim"\)\)choices.edgeTrim=recommendations.edgeTrim.on/);
+ assert.match(source,/choices\[option.key\]=!choices\[option.key\];updateOptions\(\);void generateProcessed\(\)/);
 });

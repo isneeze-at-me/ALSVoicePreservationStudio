@@ -2,7 +2,7 @@
  * An explicit listener-selected noise-only interval supplies the spectral profile.
  * Never infer a noise-only sample from a quiet voice.
  */
-import {findEdgeTrim,validEdgeTrim} from "./edge-trim.js?v=2";
+import {findEdgeTrim,validEdgeTrim} from "./edge-trim.js?v=3";
 import {FFT_SIZE,noisePower,enhanceMono,validProfile} from "./noise-reduction.js";
 import {wavHeader,validateWavManifest} from "./wav-export.js";
 import {pcmSample} from "./pcm-format.js";
@@ -52,7 +52,7 @@ export function shortenSilence(samples,rate){
  while(at<samples.length){
   if(samples[at]!==0){out[write++]=samples[at++];continue;}
   const start=at;while(at<samples.length&&samples[at]===0)at++;
-  const count=at-start,n=count>=minimum?Math.min(count,keep):count;write+=n;removed+=count-n;
+  const count=at-start,n=start>0&&at<samples.length&&count>=minimum?Math.min(count,keep):count;write+=n;removed+=count-n;
  }
  return {samples:out.subarray(0,write),removed};
 }
@@ -72,10 +72,10 @@ export function encodePreview(samples,rate){
  for(let i=0;i<samples.length;i++)v.setInt16(i*2,pcmSample(samples[i]),true);
  return new Blob([wavHeader(rate,pcm.byteLength),pcm],{type:"audio/wav"});
 }
-export async function renderEnhanced(samples,rate,choices,{noiseStart,noiseEnd,ambientProfile=null,edgeTrim,ambientDb,signal,onStage=()=>{}}={}){
+export async function renderEnhanced(samples,rate,choices,{noiseStart,noiseEnd,ambientProfile=null,edgeTrim,ambientDb,ambientReference,signal,onStage=()=>{}}={}){
  check(signal);
- const trim=validEdgeTrim(edgeTrim,samples.length,rate)?edgeTrim:findEdgeTrim(samples,rate,ambientDb);
- let work=samples.slice(trim.startFrame,trim.endFrame),removed=samples.length-work.length,gainDb=0;
+ const trim=choices.edgeTrim?(validEdgeTrim(edgeTrim,samples.length,rate)?edgeTrim:findEdgeTrim(samples,rate,ambientDb,ambientReference)):null;
+ let work=trim?samples.slice(trim.startFrame,trim.endFrame):new Float32Array(samples),removed=samples.length-work.length,gainDb=0;
  if(removed){onStage("Trimming beginning and ending silence…");await yieldUI();check(signal);}
  // Preserve exact-zero evidence by shortening gaps before filtering.
  if(choices.silence){onStage("Shortening digital silence…");await yieldUI();check(signal);const s=shortenSilence(work,rate);work=s.samples;removed+=s.removed;}

@@ -7,6 +7,11 @@ test("inspection finds edge crop across chunk boundaries without cutting interna
  const rate=8000,samples=new Int16Array(rate*12);
  samples.fill(15000,rate*3,rate*4);samples.fill(12000,rate*7,rate*8);
  const s=fixture(samples,333),a=await analyzeRecording(s,s.id);
- assert.deepEqual(a.edgeTrim,{version:2,sourceFrames:samples.length,sampleRate:rate,startFrame:rate*2+1200,endFrame:rate*9-1200});
+ assert.deepEqual(a.edgeTrim,{version:3,sourceFrames:samples.length,sampleRate:rate,startFrame:rate*2+1200,endFrame:rate*9-1200,leadingSilenceFrames:rate*3,trailingSilenceFrames:rate*4});
  assert.equal(a.seconds,12);
+});
+
+test("exact edge gaps do not contribute to the internal silence option",async()=>{
+ const rate=8000,samples=new Int16Array(rate*14);samples.fill(10000,rate*6,rate*8);
+ const s=fixture(samples),a=await analyzeRecording(s,s.id);assert.equal(a.longestDigitalSilence,6);assert.equal(a.longestInternalDigitalSilence,0);
 });

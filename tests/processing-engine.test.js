@@ -7,9 +7,9 @@ test("noise profile must come from explicit valid interval",()=>{const s=Float32
 test("real spectral processing reduces steady tone with selected profile",async()=>{const s=Float32Array.from({length:rate},(_,i)=>.03*Math.sin(i*.1)),before=s.slice();const w=await renderEnhanced(s,rate,{noise:true},{noiseStart:0,noiseEnd:1});const v=new DataView(await w.blob.arrayBuffer());let beforeE=0,afterE=0;for(let i=1000;i<7000;i++){beforeE+=s[i]**2;afterE+=(v.getInt16(44+i*2,true)/32768)**2;}assert.ok(afterE<beforeE*.9);assert.deepEqual(s,before);assert.equal(w.frames,s.length);});
 test("all effects off yields original sample count and PCM",async()=>{const s=Float32Array.of(0,1,-1,.5),w=await renderEnhanced(s,rate,{});const v=new DataView(await w.blob.arrayBuffer());assert.equal(w.frames,4);assert.equal(v.getInt16(46,true),32767);assert.equal(v.getInt16(48,true),-32768);});
 
-test("automatic edge trimming retains speech and internal pauses with all optional effects off",async()=>{
+test("enabled edge trimming retains speech and internal pauses",async()=>{
  const s=new Float32Array(rate*12);s.fill(.15,rate*3,rate*4);s.fill(.2,rate*7,rate*8);
- const before=s.slice(),w=await renderEnhanced(s,rate,{}),v=new DataView(await w.blob.arrayBuffer());
+ const before=s.slice(),w=await renderEnhanced(s,rate,{edgeTrim:true}),v=new DataView(await w.blob.arrayBuffer());
  assert.equal(w.frames,rate*7-2400);assert.equal(w.removedSeconds,5.3);
  assert.equal(v.getInt16(44+6799*2,true),0);
  assert.ok(v.getInt16(44+6800*2,true)>0);
@@ -18,12 +18,12 @@ test("automatic edge trimming retains speech and internal pauses with all option
 });
 test("edge trimming preserves already-short edges, very quiet unidentified audio and empty-signal recordings",async()=>{
  for(const s of [new Float32Array(rate*3).fill(.0002),new Float32Array(rate*3),Float32Array.from({length:rate*2},(_,i)=>i>=rate/2&&i<rate*1.5?.08:0)]){
-  const w=await renderEnhanced(s,rate,{});assert.equal(w.frames,s.length);
+  const w=await renderEnhanced(s,rate,{edgeTrim:true});assert.equal(w.frames,s.length);
  }
 });
 test("matching ambient threshold trims low background at edges and leaves quiet voice",async()=>{
  const s=new Float32Array(rate*8).fill(.01);s.fill(.06,rate*3,rate*5);
- const w=await renderEnhanced(s,rate,{},{ambientDb:-39});
+ const w=await renderEnhanced(s,rate,{edgeTrim:true},{ambientDb:-39});
  assert.equal(w.frames,rate*4-2400);
 });
 
@@ -31,7 +31,7 @@ test("saved edge bounds stay fixed even when ambient threshold and effects chang
  const s=new Float32Array(rate*10).fill(.008);s.fill(.15,rate*3,rate*7);
  const crop={sourceFrames:s.length,sampleRate:rate,startFrame:rate*2,endFrame:rate*8};
  for(const options of [{},{normalize:true},{compression:true},{normalize:true,compression:true},{silence:true}]){
-  const w=await renderEnhanced(s,rate,options,{edgeTrim:crop,ambientDb:-65});
+  const w=await renderEnhanced(s,rate,{...options,edgeTrim:true},{edgeTrim:crop,ambientDb:-65});
   assert.equal(w.frames,rate*6);
  }
 });
@@ -40,13 +40,29 @@ test("adaptive crop ignores background above the old ambient cap and isolated ed
  const s=Float32Array.from({length:rate*10},(_,i)=>.024*Math.sin(i*.91));
  for(let i=rate*3;i<rate*7;i++)s[i]+=.16*Math.sin(i*.14);
  s[rate/4]=.9;s[rate*9+rate/2]=.9;
- const before=s.slice(),w=await renderEnhanced(s,rate,{},{ambientDb:-48});
+ const before=s.slice(),w=await renderEnhanced(s,rate,{edgeTrim:true},{ambientDb:-48});
  assert.equal(w.frames,rate*6-2400);assert.equal(w.removedSeconds,4.3);
  assert.deepEqual(s,before);
 });
 test("quiet speech near the noise floor is preserved if boundaries are uncertain",async()=>{
  const s=Float32Array.from({length:rate*8},(_,i)=>.01*Math.sin(i*.8));
  for(let i=rate*3;i<rate*5;i++)s[i]+=.009*Math.sin(i*.17);
- const w=await renderEnhanced(s,rate,{},{ambientDb:-44});
+ const w=await renderEnhanced(s,rate,{edgeTrim:true},{ambientDb:-44});
  assert.equal(w.frames,s.length);
+});
+
+test("edge trimming off restores original edges even with internal silence shortening enabled",async()=>{
+ const s=new Float32Array(rate*16);s.fill(.15,rate*6,rate*7);s.fill(.15,rate*12,rate*13);
+ const off=await renderEnhanced(s,rate,{edgeTrim:false}),on=await renderEnhanced(s,rate,{edgeTrim:true}),offAgain=await renderEnhanced(s,rate,{edgeTrim:false,silence:true});
+ assert.equal(off.frames,s.length);assert.ok(on.frames<s.length);assert.equal(offAgain.frames,s.length-rate*3);
+ const v=new DataView(await offAgain.blob.arrayBuffer());assert.equal(v.getInt16(44+rate*6*2,true),4915);
+});
+test("ambient distribution avoids mistaking quiet opening speech for silence after a loud calibration transient",async()=>{
+ const s=Float32Array.from({length:rate*10},(_,i)=>.0045*Math.sin(i*.9));
+ for(let i=rate*2;i<rate*3;i++)s[i]+=.012*Math.sin(i*.1);
+ for(let i=rate*5;i<rate*7;i++)s[i]+=.15*Math.sin(i*.13);
+ const old=await renderEnhanced(s,rate,{edgeTrim:true},{ambientDb:-20});
+ const aware=await renderEnhanced(s,rate,{edgeTrim:true},{ambientDb:-20,ambientReference:{floorDb:-50,upperDb:-49}});
+ assert.ok(aware.frames>old.frames);
+ assert.equal(aware.frames,rate*6.7);
 });
