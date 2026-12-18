@@ -8,7 +8,7 @@ export const DATABASE_NAME="alsvoice-recordings";
 export const SCHEMA_VERSION=2;
 export const LEASE_MS=30000;
 export const MAX_CHUNK_BYTES=1024*1024;
-const LOCK="capture";
+const LOCK="capture",RESTORE="restore-stage",RESTORE_MS=5*60*1000;
 const validId=x=>typeof x==="string"&&/^[a-f0-9]{32}$/.test(x);
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 export function newLocalId(crypto=globalThis.crypto){
@@ -107,8 +107,73 @@ function makeStore(db,clock,crypto){
   if(!lock||lock.recordingId!==recordingId||lock.owner!==owner||!leaseIsLive(lock,now))throw fail("lease","Recording ownership expired. Recover the saved recording before continuing.");
   fn(lock);
  });
+ function restoreOwned(get,owner,fn,{allowExpired=false}={}){
+  get("control",RESTORE,j=>{if(!j||j.owner!==owner||(!allowExpired&&j.expiresAt<=clock()))throw fail("restore","Restore session expired. Select the ZIP files again.");fn(j);});
+ }
+ function removeStaged(tx,get,j,set){
+  const records=tx.objectStore("recordings"),chunks=tx.objectStore("chunks");
+  // Only remove chunks known to have been added by this journal. Never touch
+  // any manifest or any other chunk, even after a crashed or competing tab.
+  for(const entry of j.entries){
+   const req=records.get(entry.m.id);
+   req.onsuccess=()=>{if(req.result){tx.abort();return;}for(let i=0;i<entry.count;i++)chunks.delete([entry.m.id,i]);};
+  }
+  tx.objectStore("control").delete(RESTORE);set(true);
+ }
  return {
   close:()=>db.close(),
+  clearExpiredRestore:()=>run(write,"readwrite",({tx,get,set})=>get("control",RESTORE,j=>{
+   if(!j){set(false);return;}if(j.expiresAt>clock())throw fail("busy","Another restore is in progress.");
+   removeStaged(tx,get,j,set);
+  })),
+  beginRestore:async manifests=>{
+   await run(write,"readwrite",({tx,get,set})=>get("control",RESTORE,j=>{
+    if(!j){set(false);return;}if(j.expiresAt>clock())throw fail("busy","Another restore is in progress.");removeStaged(tx,get,j,set);
+   }));
+   const owner=newLocalId(crypto);
+   if(!Array.isArray(manifests)||manifests.length>10000||new Set(manifests.map(m=>m.id)).size!==manifests.length)throw fail("invalid","Invalid restore manifest.");
+   return run(write,"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
+    if(lock)throw fail("busy","Finish or recover the active recording before restoring.");
+    get("control",RESTORE,j=>{
+     if(j)throw fail("busy","Another restore is in progress.");
+     const entries=[],skipped=[];
+     let i=0;function next(){
+      if(i===manifests.length){tx.objectStore("control").add({id:RESTORE,owner,entries,expiresAt:clock()+RESTORE_MS});set({owner,ids:entries.map(e=>e.m.id),skipped});return;}
+      const m=manifests[i++];
+      if(!validId(m.id)||!["completed","interrupted"].includes(m.status)||!Number.isSafeInteger(m.frames)||m.frames<0||m.bytes!==m.frames*2||!Number.isSafeInteger(m.chunkCount)||m.chunkCount<0||m.chunkCount>m.frames)throw fail("invalid","Invalid recording metadata.");
+      get("recordings",m.id,existing=>{if(existing)skipped.push(m.id);else entries.push({m,count:0,bytes:0});next();});
+     }next();
+    });
+   }));
+  },
+  appendRestore:(owner,id,sequence,buffer)=>{
+   validateChunk(buffer,sequence);const pcm=buffer.slice(0);
+   return run(write,"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
+    if(lock)throw fail("busy","A recording started during restore.");
+    restoreOwned(get,owner,j=>{const e=j.entries.find(e=>e.m.id===id);
+     if(!e||e.count!==sequence||sequence>=e.m.chunkCount||e.bytes+pcm.byteLength>e.m.bytes)throw fail("invalid","Invalid restore audio sequence.");
+     get("recordings",id,existing=>{if(existing)throw fail("conflict","A recording with this ID already exists.");
+      tx.objectStore("chunks").add({recordingId:id,sequence,frames:pcm.byteLength/2,pcm});e.count++;e.bytes+=pcm.byteLength;j.expiresAt=clock()+RESTORE_MS;tx.objectStore("control").put(j);set(true);
+     });
+    });
+   }));
+  },
+  finishRestore:(owner,historical)=>run(write,"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
+   if(lock)throw fail("busy","A recording started during restore.");
+   restoreOwned(get,owner,j=>{
+    if(j.entries.some(e=>e.count!==e.m.chunkCount||e.bytes!==e.m.bytes))throw fail("invalid","Incomplete restored recording.");
+    for(const e of j.entries)tx.objectStore("recordings").add(e.m);
+    // Historical calibrations are deliberately isolated from active microphone
+    // setup: a browser/device change must never silently activate old gain.
+    const key="restored-calibration-"+historical.backupId;
+    get("control",key,existing=>{
+     if(!existing)tx.objectStore("control").add({...historical,id:key});
+     tx.objectStore("control").delete(RESTORE);set({imported:j.entries.length,historicalSaved:!existing});
+    });
+   });
+  })),
+  cancelRestore:owner=>run(write,"readwrite",({tx,get,set})=>restoreOwned(get,owner,j=>removeStaged(tx,get,j,set),{allowExpired:true})),
+
   getSaveFolder:()=>run(["control"],"readonly",({get,set})=>get("control","save-folder",v=>set(v?.handle||null))),
   setSaveFolder:handle=>run(["control"],"readwrite",({tx,set})=>{if(!handle||handle.kind!=="directory")throw fail("invalid","Choose a folder.");tx.objectStore("control").put({id:"save-folder",handle});set(true);}),
   /** Actual write/read/delete probe, without creating a recording. */
@@ -159,9 +224,11 @@ function makeStore(db,clock,crypto){
    const manifest=recordingManifest({...settings,id,now});
    return run(["recordings","control"],"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
     if(lock)throw fail(leaseIsLive(lock,now)?"busy":"recovery-required","Another recording must finish or be recovered first.");
-    tx.objectStore("recordings").add(manifest);
-    tx.objectStore("control").add({id:LOCK,recordingId:id,owner,expiresAt:now+LEASE_MS});
-    set({manifest,owner});
+    get("control",RESTORE,j=>{if(j&&j.expiresAt>now)throw fail("busy","Restore is in progress.");
+     tx.objectStore("recordings").add(manifest);
+     tx.objectStore("control").add({id:LOCK,recordingId:id,owner,expiresAt:now+LEASE_MS});
+     set({manifest,owner});
+    });
    }));
   },
   /** Append exactly one sequential mono PCM chunk; caller must await commit.
@@ -255,3 +322,4 @@ export async function requestStoragePersistence(storage=globalThis.navigator?.st
   return await storage.persist()?"granted":"denied";
  }catch{return "unavailable";}
 }
+
