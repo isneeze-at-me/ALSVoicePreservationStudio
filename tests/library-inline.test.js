@@ -28,3 +28,5 @@ test("save prepares original automatically and uses one location-aware save acti
  assert.doesNotMatch(s,/Choose Location & Verify/);
  for(const page of ["record.html","backup.html","recovery.html"])assert.doesNotMatch(read(page),/Choose Location &amp; Verify/);
 });
+
+test("completed verified WAV saves collapse format options; partial and cancelled saves leave them open",()=>{const s=read("src/library-page.js");assert.match(s,/if\(recordingStatus\(item\).saved\)\{closeDownloadOptions\(\)/);assert.match(s,/function hideDownloadOptions\(\)\{if\(formatPanel\)formatPanel.hidden=true;if\(formatButton\)formatButton.setAttribute\("aria-expanded","false"\)/);assert.match(s,/function closeDownloadOptions\(\)\{clearDownload\(\);hideDownloadOptions\(\);\}/);assert.match(s,/if\(!canVerifySave\(folderSaver\)\|\|nativeFallback\)\{status.textContent="Save requested. Verify the saved file.";[^\n]*hideDownloadOptions\(\);return;\}/);});
