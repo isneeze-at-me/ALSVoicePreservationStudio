@@ -137,13 +137,13 @@ test("clean device name still detects legacy ID-based original in the same folde
  assert.equal(await existingWavFile(selectedOriginal.folder,"Renamed title.wav","aabbccdd"+"a".repeat(24)),false);
 });
 
-test("WAVs and MP3s use separate subfolders while ZIPs stay in the selected root",async()=>{
+test("WAVs, MP3s and ZIP backups use separate subfolders",async()=>{
  const root=fakeFolder(),env={crypto:globalThis.crypto,showDirectoryPicker:async()=>root.folder};
  const saver=createFolderSaver(()=>null,env),blob=new Blob(["audio"]);
  assert.equal(await saver.save(blob,"voice.wav"),"verified");
  assert.equal(await saver.save(blob,"voice.mp3"),"verified");
  assert.equal(await saver.save(blob,"backup.zip"),"verified");
- assert.equal(root.files.size,1);assert.ok([...root.files.keys()][0].endsWith(".zip"));
+ assert.equal(root.files.size,0);assert.ok([...root.children.get("Backup").files.keys()][0].endsWith(".zip"));
  assert.ok([...root.children.get("Original").files.keys()][0].endsWith(".wav"));
  assert.ok([...root.children.get("Processed").files.keys()][0].endsWith(".mp3"));
 });

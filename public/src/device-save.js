@@ -3,9 +3,9 @@ import {buildOriginalWav,planWavParts,wavFilename,deviceWavFilename,deviceRecord
 // The picker must be called from a fresh user gesture. No automatic overwrite,
 // server transfer, or claim of verification from an ordinary browser save event.
 // Folder selection always remembers the parent. Create audio-type folders
-// below it; ZIP backup files remain in the selected parent directory.
+// below it, keeping ZIP backups in a separate Backup folder.
 export async function audioSaveFolder(root,filename){
- const subfolder=/\.wav$/i.test(filename)?"Original":/\.mp3$/i.test(filename)?"Processed":null;
+ const subfolder=/\.wav$/i.test(filename)?"Original":/\.mp3$/i.test(filename)?"Processed":/\.zip$/i.test(filename)?"Backup":null;
  return subfolder?root.getDirectoryHandle(subfolder,{create:true}):root;
 }
 export function canPickFile(env=globalThis){return typeof env.showSaveFilePicker==="function";}
