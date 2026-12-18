@@ -1,16 +1,19 @@
-import {openRecordingStore} from "./recording-storage.js?v=recovery-3";
+import {openRecordingStore} from "./recording-storage.js?v=backup-management-1";
+import {createFolderSaver} from "./device-save.js?v=backup-management-1";
 import {recoverySnapshot,recoverInterruptedAudio,recordingDuration} from "./recovery.js?v=recovery-3";
 import {buildOriginalWav,planWavParts,wavFilename,createWavPreview} from "./wav-export.js";
 const $=id=>document.getElementById(id),status=$("recovery-status"),refresh=$("recovery-refresh"),recover=$("recover-recording"),list=$("recovered-list"),panel=$("recovery-player"),audio=$("recovery-audio"),download=$("recovery-download"),play=$("recovery-play"),parts=$("recovery-parts"),partSelect=$("recovery-part"),prepare=$("recovery-prepare");
-const preview=createWavPreview(audio,download);
-let db=null,opening=null,busy=false,closed=false,epoch=0,job=null,selected=null,plan=[];
+const preview=createWavPreview(audio,download),native=$("recovery-native-save");
+const folder=createFolderSaver(()=>db);
+let db=null,opening=null,busy=false,closed=false,epoch=0,job=null,selected=null,plan=[],preparedBlob=null,preparedName=null;
 async function store(){
  if(db)return db;
- if(!opening)opening=openRecordingStore({onVersionChange:()=>{db=null;opening=null;invalidate();status.textContent="Storage changed. Check again.";}}).then(s=>{if(closed){s.close();throw Error("Page closed.");}db=s;return s;}).finally(()=>{opening=null;});
+ if(!opening)opening=openRecordingStore({onVersionChange:()=>{db=null;opening=null;invalidate();status.textContent="Storage changed. Check again.";}}).then(async s=>{if(closed){s.close();throw Error("Page closed.");}db=s;await folder.load();return s;}).finally(()=>{opening=null;});
  return opening;
 }
-function invalidate(){epoch++;job?.abort();job=null;preview.clear();panel.hidden=true;selected=null;plan=[];play.textContent="Play Recording";}
-function controls(value){busy=value;refresh.setAttribute("aria-disabled",String(value));recover.setAttribute("aria-disabled",String(value));prepare.disabled=value;}
+function clearPrepared(){preparedBlob=preparedName=null;native.hidden=true;native.removeAttribute("href");native.removeAttribute("download");preview.clear();}
+function invalidate(){epoch++;job?.abort();job=null;clearPrepared();panel.hidden=true;selected=null;plan=[];play.textContent="Play Recording";}
+function controls(value){busy=value;refresh.setAttribute("aria-disabled",String(value));recover.setAttribute("aria-disabled",String(value));prepare.disabled=partSelect.disabled=value;}
 function button(label,handler){const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",handler);return b;}
 async function show(){
  const s=await store(),snapshot=await recoverySnapshot(s);
@@ -41,21 +44,32 @@ async function select(m){
  });
 }
 async function build(index,generation,signal){
- preview.clear();play.disabled=true;
+ clearPrepared();play.disabled=true;
  const m=selected,p=plan[index];if(!m||!p)return;
  status.textContent="Preparing original WAV…";
  const result=await buildOriginalWav(await store(),m.id,{...p,signal});
  if(generation!==epoch||closed)return;
- preview.load(result.blob,wavFilename(m.title,m.id,plan.length>1?index+1:undefined));play.disabled=false;
+ preparedBlob=result.blob;preparedName=wavFilename(m.title,m.id,plan.length>1?index+1:undefined);preview.load(preparedBlob,preparedName);play.disabled=false;
  status.textContent="Recovered audio ready. Save a copy and verify it opens on your device.";
 }
 refresh.addEventListener("click",()=>void action(show));
 recover.addEventListener("click",()=>void action(async()=>{invalidate();const result=await recoverInterruptedAudio(await store());await show();status.textContent=result.invalid.length?"Some audio could not be validated. No audio was deleted.":result.recovered.length?"Interrupted recordings recovered. Listen or save below.":"No unfinished recordings found.";}));
 prepare.addEventListener("click",()=>void action(async()=>{job?.abort();job=new AbortController();await build(Number(partSelect.value),++epoch,job.signal);}));
-partSelect.addEventListener("change",()=>{preview.clear();play.disabled=true;});
+partSelect.addEventListener("change",()=>{clearPrepared();play.disabled=true;});
 play.addEventListener("click",async()=>{if(!audio.paused){audio.pause();audio.currentTime=0;return;}try{await audio.play();}catch{status.textContent="Playback failed. You can still save the original WAV."; }});
 audio.addEventListener("playing",()=>{play.textContent="Stop Playback";});audio.addEventListener("pause",()=>{play.textContent="Play Recording";});audio.addEventListener("ended",()=>{play.textContent="Play Recording";});
-download.addEventListener("click",()=>{status.textContent="Save requested. Open the saved WAV to verify your backup.";});
+download.addEventListener("click",event=>{
+ if(busy||closed||!preparedBlob){event.preventDefault();return;}
+ if(!folder.supported){status.textContent="Save requested. Open the saved WAV to verify it.";return;}
+ event.preventDefault();
+ void action(async()=>{
+  try{const result=await folder.save(preparedBlob,preparedName);if(result==="verified"){status.textContent="WAV saved and verified in your selected folder.";return;}status.textContent=result==="cancelled"?"Saving cancelled.":"Folder permission is needed.";}
+  catch{status.textContent="Folder save could not be verified. Try the alternative save option.";}
+  if(preparedBlob){native.href=download.href;native.download=preparedName;native.hidden=false;}
+ });
+});
+native.addEventListener("click",event=>{if(busy||closed||!preparedBlob){event.preventDefault();return;}status.textContent="Save requested. Open the saved WAV to verify it.";});
 window.addEventListener("pagehide",()=>{closed=true;invalidate();db?.close();db=null;});
 window.addEventListener("pageshow",event=>{if(event.persisted){closed=false;void action(show);}});
 void action(show);
+
