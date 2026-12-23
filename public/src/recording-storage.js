@@ -1,5 +1,5 @@
 import {parseCategories} from "./categories.js?v=2";
-import {verifiedWavState} from "./recording-status.js?v=save-all-1";
+import {verifiedWavState,saveFingerprint,recordingStatus} from "./recording-status.js?v=save-all-1";
 import {deviceRecordingTitle} from "./wav-export.js?v=clean-wav-name-1";
 import {processingChoices,MP3_BITRATE,MP3_RATES} from "./processed-audio.js?v=preserve-pauses-1";
 import {currentEdgeTrim,EDGE_TRIM_VERSION} from "./edge-trim.js?v=5";
@@ -284,6 +284,10 @@ function makeStore(db,clock,crypto){
    get("control","processed-audio-"+id,entry=>set(entry?.token===meta.token&&entry.pcmWav?{...entry.pcmWav,token:meta.token}:null));
   })),
   recordFullSave:(id,fingerprint)=>run(["control"],"readwrite",({tx,set})=>{tx.objectStore("control").put({id:"full-save-"+id,fingerprint});set(true);}),
+  recordFullSaveIfCurrent:(id,token,fingerprint)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("recordings",id,m=>get("control","processing-"+id,processing=>get("control","processed-device-"+id,device=>get("control","device-copy-"+id,copy=>{
+   if(!m||!recordingStatus(m,copy).saved||processing?.state!=="ready"||processing.token!==token||device?.token!==token||saveFingerprint(m,processing)!==fingerprint){set(false);return;}
+   tx.objectStore("control").put({id:"full-save-"+id,fingerprint});set(true);
+  }))))),
   getProcessedDevice:id=>run(["control"],"readonly",({get,set})=>get("control","processed-device-"+id,v=>set(v||null))),
   recordProcessedDevice:(id,file)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("recordings",id,m=>{
    if(!m||!file?.filename||!file.handle||!file.sha256)throw fail("invalid","Invalid device MP3.");

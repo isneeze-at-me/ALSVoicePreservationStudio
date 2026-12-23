@@ -1,3 +1,4 @@
+import {completeFilterSave} from "./filter-save-state.js?v=1";
 import {assessVoiceFilters} from "./voice-filter-assessment.js?v=1";
 import {assessNoiseReduction} from "./noise-assessment.js?v=1";
 import {startAcapelaSync} from "./acapela-auto.js?v=save-all-1";
@@ -5,7 +6,7 @@ import {renderStatusRow} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-next-2";
 import {NOISE_REDUCTION_VERSION} from "./noise-reduction.js?v=smooth-noise-4";
 import {runInlineAmbientTest} from "./inline-ambient-test.js?v=1";
-import {openRecordingStore,newLocalId} from "./recording-storage.js?v=voice-filters-1";
+import {openRecordingStore,newLocalId} from "./recording-storage.js?v=filter-save-state-1";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";
 import {analyzeRecording} from "./recording-analysis.js?v=spectral-edge-5";
@@ -192,7 +193,10 @@ async function generateProcessed(){
    const rememberedFolder=prior?null:await store.getSaveFolder();
    const latest=await store.getProcessedAudio(sourceRecord.id);if(!current()||latest?.token!==token)return;
    const file=await saveProcessedDevice({artifact:latest,prior,automatic:true,rememberedFolder,filename:processedFilename(sourceRecord.title)});
-   if(file){await store.recordProcessedDevice(sourceRecord.id,{...file,token:latest.token});if(current())renderStatus.textContent="Processed MP3 saved to your device (192 kbps).";}
+   if(file){await store.recordProcessedDevice(sourceRecord.id,{...file,token:latest.token});if(!current())return;
+    try{const complete=await completeFilterSave(store,sourceRecord.id,token,{signal:controller.signal,onStatus:message=>{if(current()&&message)renderStatus.textContent=message;}});if(!complete&&current()){renderStatus.textContent="Processed MP3 saved. Select Save in My Recordings to finish saving the other files.";return;}}
+    catch(e){if(current()){renderStatus.textContent="Processed MP3 saved. ZIP packages still need updating in My Recordings.";return;}}
+    if(current())renderStatus.textContent="Processed MP3 saved to your device (192 kbps).";}
    else throw Error("Device save unavailable.");
   };
   try{if(navigator.locks)await navigator.locks.request("alsvoice-processed-device-"+sourceRecord.id,updateDevice);else await updateDevice();}
@@ -215,7 +219,7 @@ saveMp3.addEventListener("click",async event=>{
    const latest=await store.getProcessedAudio(recordId);if(!stillCurrent()||latest?.token!==token)throw Error("Processing changed. Wait for the new MP3.");
    const prior=await store.getProcessedDevice(recordId);if(!stillCurrent())return;
    const file=await saveProcessedDevice({folderSaver,artifact:latest,prior,filename:processedFilename(record.title)});
-   if(file){await store.recordProcessedDevice(recordId,{...file,token:latest.token});if(stillCurrent()){hideMp3Save();renderStatus.textContent="Processed MP3 saved to your device (192 kbps).";}}
+   if(file){await store.recordProcessedDevice(recordId,{...file,token:latest.token});if(stillCurrent()){let warning=false;try{warning=!await completeFilterSave(store,recordId,token,{onStatus:message=>{if(stillCurrent()&&message)renderStatus.textContent=message;}});}catch{warning=true;}if(stillCurrent()){hideMp3Save();renderStatus.textContent=warning?"Processed MP3 saved. Select Save in My Recordings to finish saving the other files.":"Processed MP3 saved to your device (192 kbps).";}}}
    else if(stillCurrent())renderStatus.textContent="Save cancelled. The processed MP3 is kept in this browser.";
   };
   if(navigator.locks)await navigator.locks.request("alsvoice-processed-device-"+recordId,save);else await save();
