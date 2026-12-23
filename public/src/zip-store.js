@@ -13,7 +13,13 @@ export async function zipStore(entries,{limit=ZIP_LIMIT,signal}={}){
   if(!safePath(path)||seen.has(path.toLowerCase())||!(blob instanceof Blob))throw Error("Invalid or duplicate backup path.");
   seen.add(path.toLowerCase());const name=encoder.encode(path);
   if(csize+46+name.length>ZIP_MAX_DIRECTORY||offset+blob.size+30+name.length+csize+46+name.length+22>limit)throw Error("Backup part exceeds the size limit.");
-  const bytes=new Uint8Array(await blob.arrayBuffer()),crc=crc32(bytes);
+  let crc=0xffffffff;
+  for(let start=0;start<blob.size;start+=1024*1024){
+   if(signal?.aborted)throw Error("Backup cancelled.");
+   const bytes=new Uint8Array(await blob.slice(start,start+1024*1024).arrayBuffer());
+   for(const byte of bytes)crc=(crc>>>8)^table[(crc^byte)&255];
+  }
+  crc=(crc^0xffffffff)>>>0;
   const a=new Uint8Array(30+name.length),av=new DataView(a.buffer);
   av.setUint32(0,0x04034b50,true);av.setUint16(4,20,true);av.setUint16(6,0x800,true);av.setUint16(12,33,true);av.setUint32(14,crc,true);av.setUint32(18,blob.size,true);av.setUint32(22,blob.size,true);av.setUint16(26,name.length,true);a.set(name,30);
   const b=new Uint8Array(46+name.length),bv=new DataView(b.buffer);

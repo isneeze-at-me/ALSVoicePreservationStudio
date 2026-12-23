@@ -1,8 +1,9 @@
+import {startAcapelaSync} from "./acapela-auto.js?v=1";
 import {renderStatusRow} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-next-2";
 import {NOISE_REDUCTION_VERSION} from "./noise-reduction.js?v=smooth-noise-4";
 import {runInlineAmbientTest} from "./inline-ambient-test.js?v=1";
-import {openRecordingStore,newLocalId} from "./recording-storage.js?v=preserve-pauses-1";
+import {openRecordingStore,newLocalId} from "./recording-storage.js?v=acapela-1";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";
 import {analyzeRecording,analysisAdvice} from "./recording-analysis.js?v=spectral-edge-5";
@@ -275,5 +276,5 @@ startAmbient.addEventListener("click",openAmbientTest);
 repeatAmbient.addEventListener("click",openAmbientTest);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")ambientJob?.abort();});
 // Reuse completed processing on navigation; inspect only unprocessed or missing derivatives.
+startAcapelaSync({getStore:()=>db,status:$("acapela-status"),canRun:()=>!!db&&!busy});
 void load();
-

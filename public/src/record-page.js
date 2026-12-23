@@ -1,9 +1,10 @@
+import {startAcapelaSync} from "./acapela-auto.js?v=1";
 import {createTranscriptionQueue,transcriptionProgress} from "./whisper-queue.js?v=2";
 import {deviceRecordingTitle,defaultRecordingTitle} from "./wav-export.js?v=clean-wav-name-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=1";
 import {recordingReadiness} from "./record-readiness.js?v=storage-validation-1";
 import {createPCMRecorder} from "./pcm-recorder.js?v=whisper-1";
-import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=whisper-backfill-1";
+import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=acapela-1";
 import {recordingDuration,recoverySnapshot,recoverInterruptedAudio} from "./recovery.js?v=recovery-3";
 import {createLastPlayback} from "./last-playback.js?v=2";
 import {playbackTime} from "./playback-meter.js?v=2";
@@ -14,7 +15,8 @@ const segments=[...$("record-meter").children];
 drawDbMeter(segments,-90);
 const playback=createLastPlayback({audio:$("record-last-audio"),button:$("record-playback"),onError:message=>{if(!closed)status.textContent=message;},onState:showPlaybackState,onProgress:({seconds,peak})=>{if(!closed){saved.textContent=playbackTime(seconds);meter(peak);}}});
 let recorder=null,db=null,closed=false,busy=false,ready=false,previousDisplay=null,calibratedDevice=null;
-const queue=createTranscriptionQueue({getStore:()=>db,canRun:()=>!closed&&!busy&&ready&&document.visibilityState!=="hidden",onProgress:(_id,p)=>{if(!closed&&!busy)$("record-transcription-status").textContent=transcriptionProgress(p);}});
+const acapela=startAcapelaSync({getStore:()=>db,status:$("acapela-status"),canRun:()=>!closed&&!busy&&ready});
+const queue=createTranscriptionQueue({getStore:()=>db,canRun:()=>!closed&&!busy&&ready&&document.visibilityState!=="hidden",onRecord:()=>void acapela.run(),onProgress:(_id,p)=>{if(!closed&&!busy)$("record-transcription-status").textContent=transcriptionProgress(p);}});
 const deviceSave=createDeviceSavePanel({panel:$("device-save-panel"),link:$("device-save-link"),select:$("device-save-part"),status:$("device-save-status"),getStore:()=>db});
 function showPlaybackState(playing){
  if(closed)return;
@@ -72,7 +74,7 @@ start.addEventListener("click",async()=>{
   $("record-quality").textContent=p.clipped?"Clipping detected in the latest saved audio.":"Original audio saved locally.";
  }});
  recorder=current;
- try{const beforeCapture=queue.pauseForCapture();void beforeCapture.catch(()=>{});$("record-transcription-status").textContent="";await current.start({beforeCapture,title:deviceRecordingTitle(title.value.trim()||defaultRecordingTitle()),deviceId:calibratedDevice});if(!closed)status.textContent="Recording. Speak naturally and pause whenever you need a rest.";}
+ try{acapela.stop();const beforeCapture=queue.pauseForCapture();void beforeCapture.catch(()=>{});$("record-transcription-status").textContent="";await current.start({beforeCapture,title:deviceRecordingTitle(title.value.trim()||defaultRecordingTitle()),deviceId:calibratedDevice});if(!closed)status.textContent="Recording. Speak naturally and pause whenever you need a rest.";}
  catch(e){if(!closed){if(e?.code==="ambient-required"||e?.name==="NotAllowedError"||e?.name==="NotFoundError"||e?.name==="OverconstrainedError"){requireGettingStarted();return;}status.textContent=e?.message||"Recording could not start.";if(current.state==="interrupted")status.textContent+=" Use Recover Recordings.";else await checkStorage();}}
  finally{busy=false;if(!closed){state(current.state);if(!["recording","paused","starting"].includes(current.state))void queue.resume();}}
 });

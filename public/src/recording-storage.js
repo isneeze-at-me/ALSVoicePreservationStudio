@@ -189,6 +189,9 @@ function makeStore(db,clock,crypto){
 
   getBackupHistory:()=>run(["control"],"readonly",({get,set})=>get("control","backup-history",v=>set(v||null))),
   recordBackupProgress:update=>run(["control"],"readwrite",({tx,get,set})=>get("control","backup-history",history=>{const next=applyBackupProgress(history,update,clock());tx.objectStore("control").put(next);set(next);})),
+  getAcapelaExport:()=>run(["control"],"readonly",({get,set})=>get("control","acapela-export",v=>set(v||null))),
+  setAcapelaExport:value=>run(["control"],"readwrite",({tx,set})=>{tx.objectStore("control").put({...value,id:"acapela-export"});set(true);}),
+  clearAcapelaExport:()=>run(["control"],"readwrite",({tx,set})=>{tx.objectStore("control").delete("acapela-export");set(true);}),
   clearSaveFolder:()=>run(["control"],"readwrite",({tx,set})=>{tx.objectStore("control").delete("save-folder");set(true);}),
   getSaveFolder:()=>run(["control"],"readonly",({get,set})=>get("control","save-folder",v=>set(v?.handle||null))),
   setSaveFolder:handle=>run(["control"],"readwrite",({tx,set})=>{if(!handle||handle.kind!=="directory")throw fail("invalid","Choose a folder.");tx.objectStore("control").put({id:"save-folder",handle});set(true);}),

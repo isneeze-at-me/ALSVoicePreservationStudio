@@ -24,18 +24,18 @@ export function validateWavManifest(m){
  wavHeader(m.sampleRate,0);
  return m;
 }
-export async function buildOriginalWav(store,id,{signal,onProgress=()=>{},startChunk=0,endChunk}={}){
+export async function buildOriginalWav(store,id,{signal,onProgress=()=>{},startChunk=0,endChunk,maxData=WAV_MAX_DATA}={}){
  const check=()=>{if(signal?.aborted)throw Error("Export cancelled.");};
  check();const m=validateWavManifest(await store.get(id));
  const end=endChunk??m.chunkCount;
  ensure(Number.isInteger(startChunk)&&Number.isInteger(end)&&startChunk>=0&&end>startChunk&&end<=m.chunkCount,"Invalid export range.");
- if(startChunk===0&&end===m.chunkCount)ensure(m.bytes<=WAV_MAX_DATA,"Recording exceeds the single-file memory budget. Export smaller parts.");
+ if(startChunk===0&&end===m.chunkCount)ensure(m.bytes<=maxData,"Recording exceeds the single-file memory budget. Export smaller parts.");
  const parts=[];let bytes=0,frames=0;
  for(let sequence=startChunk;sequence<end;sequence++){
   check();const c=await store.readChunk(id,sequence);check();
   ensure(c&&c.recordingId===id&&c.sequence===sequence&&c.pcm instanceof ArrayBuffer&&c.pcm.byteLength>0&&c.pcm.byteLength<=1024*1024&&c.pcm.byteLength===c.frames*2&&Number.isSafeInteger(c.frames),"Missing or invalid original audio chunk.");
   bytes+=c.pcm.byteLength;frames+=c.frames;
-  ensure(bytes<=WAV_MAX_DATA,"Export part exceeds memory budget. Choose a smaller range.");
+  ensure(bytes<=maxData,"Export part exceeds memory budget. Choose a smaller range.");
   parts.push(new Blob([c.pcm]));onProgress(sequence-startChunk+1,end-startChunk);
  }
  if(startChunk===0&&end===m.chunkCount)ensure(bytes===m.bytes&&frames===m.frames,"Original audio length mismatch.");
