@@ -6,8 +6,8 @@ import {runInlineAmbientTest} from "./inline-ambient-test.js?v=1";
 import {openRecordingStore,newLocalId} from "./recording-storage.js?v=save-all-1";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";
-import {analyzeRecording,analysisAdvice} from "./recording-analysis.js?v=spectral-edge-5";
-import {OPTIONS,recommendProcessing} from "./processing-options.js?v=preserve-pauses-1";
+import {analyzeRecording} from "./recording-analysis.js?v=spectral-edge-5";
+import {OPTIONS,recommendProcessing,explainFilterSelection} from "./processing-options.js?v=plain-summary-1";
 import {playbackTime,playbackEnvelope,playbackPeak,decodedPlaybackEnvelope} from "./playback-meter.js?v=reuse-processed-1";
 import {buildOriginalWav} from "./wav-export.js";
 import {saveProcessedDevice,processedFilename} from "./processed-device.js?v=save-all-1";
@@ -44,9 +44,7 @@ function showAnalysis(a,{reuse=false}={}){
  resetEdgeRecommendation=false;
  if(!reuse&&!ambientProfile)choices.noise=false;renderOptions();
  const technical=results.querySelector(".analysis-technical");technical.hidden=!a;
- if(!a){$("analysis-verdict").textContent="Previously inspected";$("analysis-advice").textContent="Using the existing processed audio.";results.hidden=false;return;}
- const advice=analysisAdvice(a);$("analysis-verdict").textContent=advice.label;$("analysis-advice").textContent=advice.detail;
-  if(a.edgeTrim){const {startFrame,endFrame}=a.edgeTrim,total=(startFrame+a.frames-endFrame)/a.sampleRate;$("analysis-advice").textContent+=total>0?" Crop removes, when enabled, "+(startFrame/a.sampleRate).toFixed(1)+" seconds from the beginning and "+((a.frames-endFrame)/a.sampleRate).toFixed(1)+" seconds from the end. The original WAV is unchanged.":" No excess edge silence could be reliably identified. The original WAV is unchanged.";}
+ if(!a){results.hidden=false;return;}
  $("analysis-peak").textContent=levelText(a.peakDb);$("analysis-rms").textContent=levelText(a.rmsDb);$("analysis-typical").textContent=levelText(a.typicalPeakDb);$("analysis-noise").textContent=levelText(a.quietRmsDb);$("analysis-quiet").textContent=a.quietPercent.toFixed(1)+"%";$("analysis-clipped").textContent=a.clippedSamples.toLocaleString()+" ("+a.clippedPercent.toFixed(3)+"%)";$("analysis-end").textContent=playbackTime(a.seconds);
  const svg=$("analysis-wave");svg.replaceChildren();
  const ns="http://www.w3.org/2000/svg",center=document.createElementNS(ns,"line");for(const [key,value] of Object.entries({x1:0,x2:600,y1:55,y2:55,class:"analysis-wave-center"}))center.setAttribute(key,value);svg.append(center);
@@ -115,6 +113,7 @@ function showNoiseMeasurement(measurement){
  if(measurement.refined)entry.reason.textContent+=" Calibrated using the recording’s detected quiet edges.";
 }
 function updateOptions(){
+ const summary=explainFilterSelection(inspectionResult,recommendations,choices);$("analysis-verdict").textContent=summary.heading;$("analysis-advice").textContent=summary.text;
  for(const option of OPTIONS){const entry=optionButtons.get(option.key),rec=recommendations[option.key];entry.toggle.textContent=choices[option.key]?"On":"Off";entry.toggle.setAttribute("aria-pressed",String(choices[option.key]));entry.reason.textContent=option.description+" "+(rec.on?"Recommended: ":"Default off: ")+rec.reason+(choices[option.key]!==rec.on?" (Manually changed.)":"");}
   $("processing-noise-selection").hidden=false;
  $("processing-ambient-status").textContent=ambientProfile?"Using the latest matching ambient test sample.":"No compatible ambient sample is saved. Older recordings without microphone identification cannot be matched safely.";
