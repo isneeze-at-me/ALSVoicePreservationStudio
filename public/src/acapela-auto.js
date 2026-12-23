@@ -1,4 +1,4 @@
-import {syncAcapelaPackage} from "./acapela-export.js?v=3";
+import {syncAcapelaPackage} from "./acapela-export.js?v=4";
 export function startAcapelaSync({getStore,status,choose,chooseFolder,canRun=()=>true}){
  let running=false,controller=null,blockedUntil=0,hasError=false;
  const text=message=>{if(status){if(status.textContent!==message)status.textContent=message;status.hidden=!message;}};

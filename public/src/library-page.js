@@ -1,9 +1,10 @@
-import {startAcapelaSync} from "./acapela-auto.js?v=3";
+import {createCategoryField} from "./category-field.js?v=1";
+import {startAcapelaSync} from "./acapela-auto.js?v=4";
 import {createTranscriptionQueue,transcriptionProgress} from "./whisper-queue.js?v=2";
 import {createTranscriptionField} from "./transcription-field.js?v=whisper-blink-1";
 import {renderStatusRow,recordingStatus} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb,METER_SEGMENTS} from "./db-meter.js?v=1";
-import {openRecordingStore,needsTranscription} from "./recording-storage.js?v=acapela-pcm-1";
+import {openRecordingStore,needsTranscription} from "./recording-storage.js?v=categories-1";
 import {refreshBackupStatus} from "./backup-history.js";
 import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,deviceWavFilename,WAV_MAX_DATA} from "./wav-export.js?v=clean-wav-name-1";
@@ -19,6 +20,7 @@ const folderSaver=createFolderSaver(()=>db);
 const nativeRequests=new Set();
 const acapela=startAcapelaSync({getStore:()=>db,status:$("acapela-status"),choose:$("acapela-choose-folder"),chooseFolder:async()=>{await folderSaver.load();return folderSaver.ensureFolder();},canRun:()=>!closed&&!busy});
 const transcriptionDrafts=new Map();
+const categoryDrafts=new Map();
 const transcriptionProgressById=new Map();
 const fieldFor=id=>list.querySelector('[data-transcription-for="'+id+'"]');
 const queue=createTranscriptionQueue({getStore:()=>db,canRun:()=>!closed&&document.visibilityState!=="hidden",onProgress:(id,p)=>{if(closed)return;const active=["loading","download","ready","transcribing"].includes(p.stage);if(active)transcriptionProgressById.set(id,p);else transcriptionProgressById.delete(id);fieldFor(id)?.setProgress(active?transcriptionProgress(p):"",active?p.stage:"");},onRecord:m=>{if(closed)return;const item=items.find(r=>r.id===m.id);if(item)Object.assign(item,{transcription:m.transcription,transcriptionState:m.transcriptionState});fieldFor(m.id)?.updateTranscription(m);void acapela.run();void refreshBackupStatus(db,$("library-backup-status"));}});
@@ -150,7 +152,7 @@ function render(){
   const confirmRow=document.createElement("div");confirmRow.className="library-download-options library-inline-delete";confirmRow.id="delete-options-"+m.id;confirmRow.hidden=true;
   const warning=document.createElement("p");warning.textContent="Permanently delete this recording and any verified audio files saved by the studio? This cannot be undone.";
   const keep=button("Cancel",()=>{closeDelete();remove.focus();});
-  const confirm=button("Confirm Delete",()=>{if(busy||closed||deletePanel!==confirmRow||confirmRow.hidden)return;void mutate(async()=>{const copies=await db.getRecordingStatuses([m.id]);await deleteDeviceWavs({store:db,record:m,copy:copies[m.id],folderSaver});let mp3Device;const removeProcessed=async()=>{mp3Device=await db.getProcessedDevice(m.id);await deleteProcessedDevice(mp3Device);await db.deleteRecording(m.id);transcriptionDrafts.delete(m.id);};if(navigator.locks)await navigator.locks.request("alsvoice-processed-device-"+m.id,removeProcessed);else await removeProcessed();return hasDeviceCopy(copies[m.id])||mp3Device?"Recording and its verified device audio files deleted.":"Recording deleted from My Recordings. Any unverified device files must be deleted separately.";});});
+  const confirm=button("Confirm Delete",()=>{if(busy||closed||deletePanel!==confirmRow||confirmRow.hidden)return;void mutate(async()=>{const copies=await db.getRecordingStatuses([m.id]);await deleteDeviceWavs({store:db,record:m,copy:copies[m.id],folderSaver});let mp3Device;const removeProcessed=async()=>{mp3Device=await db.getProcessedDevice(m.id);await deleteProcessedDevice(mp3Device);await db.deleteRecording(m.id);transcriptionDrafts.delete(m.id);categoryDrafts.delete(m.id);};if(navigator.locks)await navigator.locks.request("alsvoice-processed-device-"+m.id,removeProcessed);else await removeProcessed();return hasDeviceCopy(copies[m.id])||mp3Device?"Recording and its verified device audio files deleted.":"Recording deleted from My Recordings. Any unverified device files must be deleted separately.";});});
   confirmRow.append(warning,keep,confirm);
   const remove=button("Delete",()=>{if(busy||closed)return;const wasOpen=deletePanel===confirmRow&&!confirmRow.hidden;closeDelete();closeDownloadOptions();if(wasOpen)return;stopPlayback();deletePanel=confirmRow;deleteButton=remove;confirmRow.hidden=false;remove.setAttribute("aria-expanded","true");});
   remove.setAttribute("aria-controls",confirmRow.id);remove.setAttribute("aria-expanded","false");
@@ -160,7 +162,13 @@ function render(){
    try{const saved=await db.updateRecording(m.id,{transcription:value});m.transcription=saved.transcription;m.transcriptionState=saved.transcriptionState;void refreshBackupStatus(db,$("library-backup-status"));}
    finally{busy=false;void acapela.run();}
   }});
-  transcription.dataset.transcriptionFor=m.id;const progress=transcriptionProgressById.get(m.id);if(progress)transcription.setProgress(transcriptionProgress(progress),progress.stage);actions.append(play,download,editAudio,remove);card.append(h,p,tag,transcription,actions,player.row,partBox,confirmRow);list.append(card);
+  const categories=createCategoryField(m,{drafts:categoryDrafts,save:async value=>{
+   if(busy||closed||!db)throw Error("Please finish the current action and try again.");
+   busy=true;
+   try{const saved=await db.updateRecording(m.id,{categories:value});m.categories=saved.categories;void refreshBackupStatus(db,$("library-backup-status"));return saved.categories;}
+   finally{busy=false;void acapela.run();}
+  }});
+  transcription.dataset.transcriptionFor=m.id;const progress=transcriptionProgressById.get(m.id);if(progress)transcription.setProgress(transcriptionProgress(progress),progress.stage);actions.append(play,download,editAudio,remove);card.append(h,p,tag,transcription,categories,actions,player.row,partBox,confirmRow);list.append(card);
  }
  status.textContent=rows.length?rows.length+" of "+totals.count+" recordings · "+totals.savedCount+" saved to device.":totals.count?"No recordings match this filter.":"No saved recordings yet.";
 }

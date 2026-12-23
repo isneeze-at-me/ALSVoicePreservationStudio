@@ -1,3 +1,4 @@
+import {parseCategories} from "./categories.js?v=1";
 import {verifiedWavState} from "./recording-status.js?v=device-delete-1";
 import {deviceRecordingTitle} from "./wav-export.js?v=clean-wav-name-1";
 import {processingChoices,MP3_BITRATE,MP3_RATES} from "./processed-audio.js?v=preserve-pauses-1";
@@ -35,7 +36,7 @@ export function recordingManifest({id,title="Untitled recording",sampleRate,gain
  return {id,title:title.trim(),schemaVersion:1,createdAt:now,updatedAt:now,
   sampleRate,channels:1,bitDepth:16,encoding:"pcm-s16le",gainDb,
   microphoneId:typeof microphoneId==="string"&&microphoneId.length<=1024?microphoneId:null,
-  status:"recording",chunkCount:0,frames:0,bytes:0,approved:false,exportedAt:null,transcription:""};
+  status:"recording",chunkCount:0,frames:0,bytes:0,approved:false,exportedAt:null,transcription:"",categories:[]};
 }
 export function validateChunk(buffer,sequence){
  if(!(buffer instanceof ArrayBuffer)||!Number.isSafeInteger(sequence)||sequence<0||
@@ -52,10 +53,11 @@ export function nextManifest(manifest,sequence,buffer,now){
  * updatedAt (finalization time), PCM counters, format and original samples. */
 export function editRecordingManifest(m,patch){
  if(!m||!["completed","interrupted"].includes(m.status))throw fail("invalid","Only saved recordings can be changed.");
- if(!patch||Object.keys(patch).some(k=>k!=="title"&&k!=="transcription"))throw fail("invalid","Invalid library edit.");
+ if(!patch||Object.keys(patch).some(k=>k!=="title"&&k!=="transcription"&&k!=="categories"))throw fail("invalid","Invalid library edit.");
  const next={...m};
  if(Object.hasOwn(patch,"title")){if(typeof patch.title!=="string"||!patch.title.trim()||patch.title.length>160)throw fail("invalid","Enter a recording name of up to 160 characters.");next.title=deviceRecordingTitle(patch.title);}
  if(Object.hasOwn(patch,"transcription")){if(typeof patch.transcription!=="string"||patch.transcription.length>MAX_TRANSCRIPTION_LENGTH)throw fail("invalid","Transcription must be text of up to "+MAX_TRANSCRIPTION_LENGTH+" characters.");next.transcription=patch.transcription;next.transcriptionState="manual";}
+ if(Object.hasOwn(patch,"categories"))next.categories=parseCategories(patch.categories);
  return next;
 }
 /** Explicit field whitelist: never persist voice-test audio or unexpected payloads. */
@@ -295,7 +297,7 @@ function makeStore(db,clock,crypto){
    const copy=recordingManifest({id,title,sampleRate:source.sampleRate,gainDb:source.gainDb,microphoneId:source.microphoneId,now});
    let current=start,frames=0,bytes=0;
    function next(){
-    if(current===end){const m={...copy,status:"completed",chunkCount:end-start,frames,bytes};
+    if(current===end){const m={...copy,categories:source.categories||[],status:"completed",chunkCount:end-start,frames,bytes};
      if(!frames)throw fail("invalid","Copy has no audio.");
      tx.objectStore("recordings").add(m);tx.objectStore("control").add({...verifiedWavState(m,null,0,m.chunkCount,now,deviceFile),filename});set(m);return;}
     get("chunks",[sourceId,current],chunk=>{

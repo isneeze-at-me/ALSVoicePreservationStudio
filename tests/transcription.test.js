@@ -90,3 +90,16 @@ test("transcribing status blinks only during inference and clears when paused or
  assert.doesNotMatch(f.status.className,/is-transcribing/);
  assert.equal(f.preview.children[0].textContent,"Recognized");
 });
+
+test("category edits preserve transcription and survive backup/restore",async()=>{
+ const tagged=editRecordingManifest({...original,transcription:"Hello",transcriptionState:"complete"},{categories:" Family, Greetings, family, , Meals "});
+ assert.deepEqual(tagged.categories,["Family","Greetings","Meals"]);
+ assert.equal(tagged.transcription,"Hello");assert.equal(tagged.transcriptionState,"complete");
+ assert.deepEqual(editRecordingManifest(tagged,{categories:""}).categories,[]);
+ assert.throws(()=>editRecordingManifest(tagged,{categories:123}));
+ const db=store([tagged]),zip=await buildBackupVolume(db,await planBackup(db),0),plan=await inspectBackup([zip]);
+ assert.deepEqual(plan.records[0].target.categories,tagged.categories);
+ const legacy={...original};delete legacy.categories;
+ const old=store([legacy]),oldZip=await buildBackupVolume(old,await planBackup(old),0);
+ assert.deepEqual((await inspectBackup([oldZip])).records[0].target.categories,[]);
+});

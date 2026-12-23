@@ -1,3 +1,4 @@
+import {normalizeCategories} from "./categories.js?v=1";
 import {wavHeader,wavFilename} from "./wav-export.js?v=acapela-1";
 import {zipStore,sha256} from "./zip-store.js?v=acapela-1";
 import {md5Blob} from "./md5.js?v=1";
@@ -5,7 +6,7 @@ import {encodePreview} from "./processing-engine.js?v=preserve-pauses-1";
 import {writeVerifiedFile} from "./device-save.js?v=audio-folders-1";
 export const ACAPELA_FILENAME="ALSVoicePreservationStudio.zip";
 const ZIP32_LIMIT=0xffffffff;
-const EXPORT_VERSION="processed-mono-wav-1";
+const EXPORT_VERSION="processed-mono-wav-categories-1";
 function guid(id){return id.replace(/^(........)(....)(....)(....)(............)$/,"$1-$2-$3-$4-$5");}
 function timeSpan(frames,rate){const s=Math.floor(frames/rate);return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(v=>String(v).padStart(2,"0")).join(":");}
 export async function acapelaSnapshot(store){
@@ -53,7 +54,7 @@ export async function buildAcapelaZip(store,records,{signal,decode}={}){
   names.add(filename.toLowerCase());
   const {blob,frames,sampleRate}=await processedMonoWav(store,m,{signal,decode});
   messages.push({Id:guid(m.id),FileName:filename,FileContentMd5:await md5Blob(blob,{signal}),Label:m.transcription,
-   TranscribeFileWhenUploaded:false,Transcription:{Text:m.transcription,Source:"user",Verified:m.transcriptionState==="manual"},Tags:[],
+   TranscribeFileWhenUploaded:false,Transcription:{Text:m.transcription,Source:"user",Verified:m.transcriptionState==="manual"},Tags:normalizeCategories(m.categories??[]).map(Name=>({Name})),
    Length:timeSpan(frames,sampleRate),LastModified:new Date(m.updatedAt).toISOString(),CreatedTime:new Date(m.createdAt).toISOString(),
    LanguageModelId:"8EB8B3B3-3BFB-4B5B-8311-41A83FE82CB7"});
   entries.push({path:filename,blob});

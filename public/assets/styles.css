@@ -546,3 +546,5 @@ html[data-contrast="high"] .recording-status-pill[data-complete="true"] { backgr
 .library-transcription-status.is-transcribing { color:var(--ink); font-weight:650; animation:transcription-blink 1.6s ease-in-out infinite; }
 @keyframes transcription-blink { 0%,100% { opacity:1; } 50% { opacity:.25; } }
 @media (prefers-reduced-motion: reduce) { .library-transcription-status.is-transcribing { animation:none; } }
+
+.library-categories .library-transcription-editor input { display:block; width:100%; min-height:60px; padding:.75rem; font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:.5rem; }

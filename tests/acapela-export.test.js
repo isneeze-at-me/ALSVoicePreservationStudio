@@ -67,3 +67,15 @@ test("existing processed MP3 is decoded to 16-bit mono and never uses original a
  const data=Buffer.from(await result.blob.arrayBuffer());assert.equal(data.readUInt16LE(22),1);assert.equal(data.readUInt16LE(34),16);assert.equal(data.readUInt32LE(40),6);assert.ok(Math.abs(data.readInt16LE(44)-13107)<=1);
  await assert.rejects(processedMonoWav(store,{id,processingToken:"stale"}),/Current processed audio/);
 });
+
+test("categories export as named tags and category-only edits replace the ZIP",async()=>{
+ const f=fixture();
+ f.setRows([{...row(id,"Hello."),categories:["Family","Greetings"]},row(id2,"Goodbye.")]);
+ assert.equal(await syncAcapelaPackage(f.store),"saved");
+ let zip=await readStudioZip(f.files.get(ACAPELA_FILENAME).blob),messages=JSON.parse(await zip.get("MessageBank.json").text()).RecordedMessages;
+ assert.deepEqual(messages[0].Tags,[{Name:"Family"},{Name:"Greetings"}]);assert.deepEqual(messages[1].Tags,[]);
+ f.setRows([{...row(id,"Hello."),categories:["Meals"]},row(id2,"Goodbye.")]);
+ assert.equal(await syncAcapelaPackage(f.store),"saved");assert.equal(f.files.size,1);
+ zip=await readStudioZip(f.files.get(ACAPELA_FILENAME).blob);messages=JSON.parse(await zip.get("MessageBank.json").text()).RecordedMessages;
+ assert.deepEqual(messages[0].Tags,[{Name:"Meals"}]);
+});
