@@ -22,7 +22,7 @@ test("recording automatically prepares the WAV and exposes only the save action"
  const html=read("record.html"),page=read("src/record-page.js"),save=read("src/device-save.js");
  assert.doesNotMatch(html,/device-save-prepare|>Prepare WAV</);
  assert.doesNotMatch(page,/device-save-prepare/);
- assert.match(html,/id="device-save-link"[^>]*hidden>Save WAV/);
+ assert.match(html,/id="device-save-link"[^>]*hidden>Save/);
  assert.match(save,/void folderSaver\.load\(\)\.then\(\(\)=>\{if\(v===version\)void preparePart\(\);\}\)/);
  assert.match(save,/select\.addEventListener\("change",\(\)=>\{if\(!saving\)void preparePart\(\);\}\)/);
 });

@@ -1,5 +1,5 @@
 import {parseCategories} from "./categories.js?v=2";
-import {verifiedWavState} from "./recording-status.js?v=device-delete-1";
+import {verifiedWavState} from "./recording-status.js?v=save-all-1";
 import {deviceRecordingTitle} from "./wav-export.js?v=clean-wav-name-1";
 import {processingChoices,MP3_BITRATE,MP3_RATES} from "./processed-audio.js?v=preserve-pauses-1";
 import {currentEdgeTrim,EDGE_TRIM_VERSION} from "./edge-trim.js?v=5";
@@ -194,6 +194,9 @@ function makeStore(db,clock,crypto){
   getAcapelaExport:()=>run(["control"],"readonly",({get,set})=>get("control","acapela-export",v=>set(v||null))),
   setAcapelaExport:value=>run(["control"],"readwrite",({tx,set})=>{tx.objectStore("control").put({...value,id:"acapela-export"});set(true);}),
   clearAcapelaExport:()=>run(["control"],"readwrite",({tx,set})=>{tx.objectStore("control").delete("acapela-export");set(true);}),
+  getMessageBankingExport:()=>run(["control"],"readonly",({get,set})=>get("control","message-banking-export",v=>set(v||null))),
+  setMessageBankingExport:value=>run(["control"],"readwrite",({tx,set})=>{tx.objectStore("control").put({...value,id:"message-banking-export"});set(true);}),
+  clearMessageBankingExport:()=>run(["control"],"readwrite",({tx,set})=>{tx.objectStore("control").delete("message-banking-export");set(true);}),
   clearSaveFolder:()=>run(["control"],"readwrite",({tx,set})=>{tx.objectStore("control").delete("save-folder");set(true);}),
   getSaveFolder:()=>run(["control"],"readonly",({get,set})=>get("control","save-folder",v=>set(v?.handle||null))),
   setSaveFolder:handle=>run(["control"],"readwrite",({tx,set})=>{if(!handle||handle.kind!=="directory")throw fail("invalid","Choose a folder.");tx.objectStore("control").put({id:"save-folder",handle});set(true);}),
@@ -227,7 +230,7 @@ function makeStore(db,clock,crypto){
   getRecordingStatuses:ids=>run(["control"],"readonly",({get,set})=>{
    const result=Object.create(null);let remaining=ids.length;
    if(!remaining){set(result);return;}
-   for(const id of ids)get("control","device-copy-"+id,v=>get("control","processing-"+id,processing=>{if(v||processing)result[id]={...v,processing:processing||null};if(!--remaining)set(result);}));
+   for(const id of ids)get("control","device-copy-"+id,v=>get("control","processing-"+id,processing=>{get("control","full-save-"+id,fullSave=>{if(v||processing||fullSave)result[id]={...v,processing:processing||null,fullSave:fullSave?.fingerprint||null};if(!--remaining)set(result);});}));
   }),
   // The first confirmed crop is independent of the replaceable MP3 and its
   // processing token. IndexedDB serializes competing tabs' first writes.
@@ -273,6 +276,7 @@ function makeStore(db,clock,crypto){
    if(meta?.state!=="ready"){set(null);return;}
    get("control","processed-audio-"+id,entry=>set(entry?.token===meta.token&&entry.pcmWav?{...entry.pcmWav,token:meta.token}:null));
   })),
+  recordFullSave:(id,fingerprint)=>run(["control"],"readwrite",({tx,set})=>{tx.objectStore("control").put({id:"full-save-"+id,fingerprint});set(true);}),
   getProcessedDevice:id=>run(["control"],"readonly",({get,set})=>get("control","processed-device-"+id,v=>set(v||null))),
   recordProcessedDevice:(id,file)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("recordings",id,m=>{
    if(!m||!file?.filename||!file.handle||!file.sha256)throw fail("invalid","Invalid device MP3.");
@@ -354,7 +358,7 @@ function makeStore(db,clock,crypto){
    get("recordings",id,m=>{
     if(!m||!["completed","interrupted"].includes(m.status))throw fail("invalid","Only saved recordings can be deleted.");
     const cursor=tx.objectStore("chunks").index("recordingId").openCursor(id);
-    cursor.onsuccess=()=>{try{const c=cursor.result;if(c){c.delete();c.continue();}else{tx.objectStore("recordings").delete(id);tx.objectStore("control").delete("device-copy-"+id);tx.objectStore("control").delete("processing-"+id);tx.objectStore("control").delete("processed-audio-"+id);tx.objectStore("control").delete("processed-device-"+id);tx.objectStore("control").delete("edge-trim-"+id);set(true);}}catch{tx.abort();}};
+    cursor.onsuccess=()=>{try{const c=cursor.result;if(c){c.delete();c.continue();}else{tx.objectStore("recordings").delete(id);tx.objectStore("control").delete("device-copy-"+id);tx.objectStore("control").delete("processing-"+id);tx.objectStore("control").delete("processed-audio-"+id);tx.objectStore("control").delete("processed-device-"+id);tx.objectStore("control").delete("edge-trim-"+id);tx.objectStore("control").delete("full-save-"+id);set(true);}}catch{tx.abort();}};
    });
   })),
   /** Acquire exclusive capture lease and create manifest in one transaction.

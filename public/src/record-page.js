@@ -1,15 +1,15 @@
-import {startAcapelaSync} from "./acapela-auto.js?v=4";
+import {startAcapelaSync} from "./acapela-auto.js?v=save-all-1";
 import {createTranscriptionQueue,transcriptionProgress} from "./whisper-queue.js?v=2";
 import {deviceRecordingTitle,defaultRecordingTitle} from "./wav-export.js?v=clean-wav-name-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=1";
 import {recordingReadiness} from "./record-readiness.js?v=storage-validation-1";
 import {createPCMRecorder} from "./pcm-recorder.js?v=whisper-1";
-import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=categories-1";
+import {openRecordingStore,storageEstimate,requestStoragePersistence} from "./recording-storage.js?v=save-all-1";
 import {recordingDuration,recoverySnapshot,recoverInterruptedAudio} from "./recovery.js?v=recovery-3";
 import {createLastPlayback} from "./last-playback.js?v=2";
 import {playbackTime} from "./playback-meter.js?v=2";
 const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),library=$("record-library"),backupNav=$("record-backup-nav");
-import {createDeviceSavePanel} from "./device-save.js?v=auto-wav-1";
+import {createDeviceSavePanel} from "./device-save.js?v=save-all-1";
 import {storageRisk,storageRiskMessage} from "./storage-protection.js?v=1";
 const segments=[...$("record-meter").children];
 drawDbMeter(segments,-90);
@@ -67,7 +67,7 @@ async function checkStorage(){
 }
 
 start.addEventListener("click",async()=>{
- if(!available(start)||busy||closed)return;
+ if(!available(start)||busy||closed||deviceSave.isSaving())return;
  clearSaveOptions();$("record-storage-warning").textContent="";busy=true;playback.clear();ready=false;enabled(start,false);saved.textContent="00:00";meter(0);
  const current=createPCMRecorder({store:db,requireAmbient:true,onStorageRisk:risk=>{if(!closed&&recorder===current)$("record-storage-warning").textContent=storageRiskMessage(risk);},onState:({state:s,detail})=>{if(!closed&&recorder===current)state(s,detail);},onLevel:peak=>{if(!closed&&recorder===current&&current.state==="recording")meter(peak);},onProgress:p=>{
   if(closed||recorder!==current)return;saved.textContent=recordingDuration(p.manifest);

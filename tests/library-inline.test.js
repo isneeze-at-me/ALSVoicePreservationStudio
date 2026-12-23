@@ -38,5 +38,5 @@ test("Edit stays disabled until a complete verified WAV is saved and refreshes i
  assert.match(s,/const saved=recordingStatus\(m\).saved;edit.disabled=!saved/);
  assert.match(s,/tip.textContent="Save file before editing"/);
  assert.match(s,/if\(busy\|\|closed\|\|!recordingStatus\(m\).saved\)return/);
- assert.match(s,/if\(edit\)updateEdit\(edit,item\)/);
+ assert.match(s,/closePanels\(\);await refresh\(\)/);
 });

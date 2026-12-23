@@ -1,16 +1,18 @@
+import {finishRecordingSave} from "./save-all.js?v=save-all-1";
+import {isSaveCurrent} from "./recording-status.js?v=save-all-1";
 import {createCategoryField} from "./category-field.js?v=3";
-import {startAcapelaSync} from "./acapela-auto.js?v=4";
+import {startAcapelaSync} from "./acapela-auto.js?v=save-all-1";
 import {createTranscriptionQueue,transcriptionProgress} from "./whisper-queue.js?v=2";
 import {createTranscriptionField} from "./transcription-field.js?v=whisper-blink-1";
 import {renderStatusRow,recordingStatus} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb,METER_SEGMENTS} from "./db-meter.js?v=1";
-import {openRecordingStore,needsTranscription} from "./recording-storage.js?v=tags-1";
+import {openRecordingStore,needsTranscription} from "./recording-storage.js?v=save-all-1";
 import {refreshBackupStatus} from "./backup-history.js";
 import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,deviceWavFilename,WAV_MAX_DATA} from "./wav-export.js?v=clean-wav-name-1";
 import {playbackEnvelope,playbackPeak,playbackTime} from "./playback-meter.js?v=2";
-import {canVerifySave,saveRecordingWav,confirmNativeWav,createFolderSaver} from "./device-save.js?v=audio-folders-1";
-import {deleteProcessedDevice} from "./processed-device.js?v=audio-folders-1";
+import {canVerifySave,saveRecordingWav,confirmNativeWav,createFolderSaver} from "./device-save.js?v=save-all-1";
+import {deleteProcessedDevice} from "./processed-device.js?v=save-all-1";
 import {deleteDeviceWavs,hasDeviceCopy} from "./device-delete.js?v=audio-folders-1";
 import {savedRecordings,libraryTotals,sortedRecordings,formatBytes} from "./library-model.js?v=auto-mp3-1";
 const $=id=>document.getElementById(id),status=$("library-status"),list=$("library-list"),audio=$("library-audio");
@@ -23,7 +25,7 @@ const transcriptionDrafts=new Map();
 const categoryDrafts=new Map();
 const transcriptionProgressById=new Map();
 const fieldFor=id=>list.querySelector('[data-transcription-for="'+id+'"]');
-const queue=createTranscriptionQueue({getStore:()=>db,canRun:()=>!closed&&document.visibilityState!=="hidden",onProgress:(id,p)=>{if(closed)return;const active=["loading","download","ready","transcribing"].includes(p.stage);if(active)transcriptionProgressById.set(id,p);else transcriptionProgressById.delete(id);fieldFor(id)?.setProgress(active?transcriptionProgress(p):"",active?p.stage:"");},onRecord:m=>{if(closed)return;const item=items.find(r=>r.id===m.id);if(item)Object.assign(item,{transcription:m.transcription,transcriptionState:m.transcriptionState});fieldFor(m.id)?.updateTranscription(m);void acapela.run();void refreshBackupStatus(db,$("library-backup-status"));}});
+const queue=createTranscriptionQueue({getStore:()=>db,canRun:()=>!closed&&document.visibilityState!=="hidden",onProgress:(id,p)=>{if(closed)return;const active=["loading","download","ready","transcribing"].includes(p.stage);if(active)transcriptionProgressById.set(id,p);else transcriptionProgressById.delete(id);fieldFor(id)?.setProgress(active?transcriptionProgress(p):"",active?p.stage:"");},onRecord:m=>{if(closed)return;const item=items.find(r=>r.id===m.id);if(item){Object.assign(item,{transcription:m.transcription,transcriptionState:m.transcriptionState,updatedAt:m.updatedAt});updateSave(list.querySelector('[data-save-for="'+m.id+'"]'),item);}fieldFor(m.id)?.updateTranscription(m);void acapela.run();void refreshBackupStatus(db,$("library-backup-status"));}});
 async function saveReady(event){
  if(busy||closed||!preparedWav){event.preventDefault();return;}
  const part=preparedRange,item=items.find(m=>m.id===part.id);
@@ -39,10 +41,13 @@ async function saveReady(event){
   if(closed||v!==downloadVersion)return;
   if(outcome.result==="verified"){
    if(outcome.statusWarning){status.textContent="WAV saved and verified, but My Recordings could not be updated.";return;}
-   if(outcome.duplicate){closePanels();await refresh();if(!closed)status.textContent="Extra WAV saved and added to My Recordings.";return;}
-   if(item&&outcome.copy&&outcome.copy.recordingTitle&&item.title!==outcome.copy.recordingTitle){closePanels();await refresh();if(!closed)status.textContent="WAV saved and verified on your device.";return;}
-   if(item&&outcome.copy){item.deviceCopy={...item.deviceCopy,...outcome.copy};const row=list.querySelector('[data-status-for="'+item.id+'"]');if(row)renderStatusRow(row,item);const edit=list.querySelector('[data-edit-for="'+item.id+'"]');if(edit)updateEdit(edit,item);$("library-saved-time").textContent=playbackTime(libraryTotals(items).savedSeconds);if($("library-filter").value==="unsaved"&&recordingStatus(item).saved){closePanels();render();}}
-   status.textContent="WAV saved and verified on your device.";
+   let state="permission";
+   try{if(folderSaver.supported)state=await finishRecordingSave(db,part.id,message=>{if(!closed)status.textContent=message;});}
+   catch(e){closePanels();await refresh();if(!closed)status.textContent=e.message||"Original WAV saved, but the other formats could not be saved. Try Save again.";return;}
+   if(closed)return;
+   if(state==="parts"){if(item){item.deviceCopy=(await db.getRecordingStatuses([part.id]))[part.id];}status.textContent="Save every remaining WAV part.";return;}
+   closePanels();await refresh();
+   status.textContent=state==="saved"?"WAV, MP3 and ZIP packages saved.":state==="waiting"?"WAV and MP3 saved. ZIP packages update when transcription finishes.":state==="parts"?"Save every remaining WAV part.":"WAV saved. Use folder access to save the other formats.";
   }else if(outcome.result==="cancelled")status.textContent="Saving cancelled. The browser copy is unchanged.";
   else if(outcome.result==="existing")status.textContent="That file already exists. Open Save again and choose a different name.";
   else if(outcome.result==="permission-required")status.textContent="Folder access is needed. Open Save again to choose a location.";
@@ -97,6 +102,7 @@ audio.addEventListener("pause",()=>{if(started&&playing&&audio.paused&&!audio.en
 audio.addEventListener("ended",async()=>{if(!active||!playing||!started)return;const v=playVersion;offset+=partPlan[partIndex].bytes/2/active.m.sampleRate;if(++partIndex>=partPlan.length){stopPlayback();status.textContent="Playback finished.";return;}try{await loadPart(v);}catch(e){if(v===playVersion){stopPlayback();status.textContent=e.message;}}});
 audio.addEventListener("error",()=>{if(active&&playUrl){stopPlayback();status.textContent="Playback failed.";}});
 // Edit must follow a complete verified original, not merely browser storage.
+function updateSave(save,m){if(!save)return;const current=isSaveCurrent(m);save.setAttribute("aria-disabled",String(!m.frames||current));save.title=current?"All files saved. Edit to enable Save again.":"";}
 function updateEdit(edit,m){
  const saved=recordingStatus(m).saved;edit.disabled=!saved;edit.replaceChildren(document.createTextNode("Edit"));
  if(!saved){const tip=document.createElement("span");tip.className="library-edit-tip";tip.textContent="Save file before editing";edit.append(tip);edit.title=tip.textContent;edit.setAttribute("aria-label","Edit — save file before editing");}
@@ -123,8 +129,8 @@ async function prepareDownload(m,link,partBox,selectedRange=null,index){
   const wav=await buildOriginalWav(db,m.id,{...plan[0],signal});if(v!==downloadVersion||closed)return;
   preparedWav=wav.blob;preparedRange={id:m.id,startChunk:wav.startChunk,endChunk:wav.endChunk};preparedName=deviceWavFilename(m.title,index);
   downloadUrl=URL.createObjectURL(wav.blob);link.href=downloadUrl;link.download=preparedName;link.removeAttribute("aria-disabled");nativeFallback=fallbackRecordingId===m.id;
-  link.textContent=index?"Save Part "+index:"Save WAV";
-  status.textContent="WAV ready. Select Save WAV if your browser requires another click.";ready=true;
+  link.textContent=index?"Save Part "+index:"Save";
+  status.textContent="Audio ready. Select Save if your browser requires another click.";ready=true;
  }catch(e){if(v===downloadVersion){status.textContent=e?.name==="AbortError"?"Saving cancelled. The browser copy is unchanged.":e.message||"Could not prepare the file for saving.";clearDownload();}}
  finally{busy=false;}
  // Directory handles already have permission; use them immediately. A
@@ -141,9 +147,9 @@ function render(){
   const play=button("Playback",()=>void togglePlayback(player));play.disabled=!m.frames;
   const player=createCardPlayback(m,play),partBox=document.createElement("div");partBox.className="library-download-parts";partBox.hidden=true;
   const download=document.createElement("a");download.className="button";download.href="#";download.textContent="Save";download.dataset.label="Save";
-  download.setAttribute("aria-disabled",String(!m.frames));
+  download.dataset.saveFor=m.id;updateSave(download,m);
   download.addEventListener("click",e=>{
-   if(busy||closed||!m.frames){e.preventDefault();return;}
+   if(busy||closed||!m.frames||isSaveCurrent(m)){e.preventDefault();return;}
    if(download.hasAttribute("download")){void saveReady(e);return;}
    e.preventDefault();closeDelete();closeDownloadOptions();activePartBox=partBox;void prepareDownload(m,download,partBox);
   });
@@ -159,13 +165,13 @@ function render(){
   const transcription=createTranscriptionField(m,{drafts:transcriptionDrafts,retry:async()=>{const updated=await db.retryTranscription(m.id);if(updated){m.transcriptionState=updated.transcriptionState;transcription.updateTranscription(updated);void queue.run();}},save:async value=>{
    if(busy||closed||!db)throw Error("Please finish the current action and try again.");
    busy=true;
-   try{const saved=await db.updateRecording(m.id,{transcription:value});m.transcription=saved.transcription;m.transcriptionState=saved.transcriptionState;void refreshBackupStatus(db,$("library-backup-status"));}
+   try{const saved=await db.updateRecording(m.id,{transcription:value});m.transcription=saved.transcription;m.transcriptionState=saved.transcriptionState;m.updatedAt=saved.updatedAt;updateSave(download,m);void refreshBackupStatus(db,$("library-backup-status"));}
    finally{busy=false;void acapela.run();}
   }});
   const categories=createCategoryField(m,{drafts:categoryDrafts,getTags:()=>items.flatMap(r=>r.categories||[]),save:async value=>{
    if(busy||closed||!db)throw Error("Please finish the current action and try again.");
    busy=true;
-   try{const saved=await db.updateRecording(m.id,{categories:value});m.categories=saved.categories;void refreshBackupStatus(db,$("library-backup-status"));return saved.categories;}
+   try{const saved=await db.updateRecording(m.id,{categories:value});m.categories=saved.categories;m.updatedAt=saved.updatedAt;updateSave(download,m);void refreshBackupStatus(db,$("library-backup-status"));return saved.categories;}
    finally{busy=false;void acapela.run();}
   }});
   transcription.dataset.transcriptionFor=m.id;const progress=transcriptionProgressById.get(m.id);if(progress)transcription.setProgress(transcriptionProgress(progress),progress.stage);actions.append(play,download,editAudio,remove);card.append(h,p,tag,transcription,categories,actions,player.row,partBox,confirmRow);list.append(card);
@@ -191,11 +197,14 @@ window.addEventListener("pagehide",()=>{closed=true;transcriptionProgressById.cl
 // A different tab may finish a queued recording. Update only the field,
  // preserving playback and any open transcription editor.
 async function syncPendingTranscripts(){
- if(closed||!db||document.hidden)return;
+ if(closed||!db||document.hidden||busy)return;
+ const copies=await db.getRecordingStatuses(items.map(m=>m.id)).catch(()=>null);
+ if(!copies||closed||busy)return;
+ for(const item of items){item.deviceCopy=copies[item.id];updateSave(list.querySelector('[data-save-for="'+item.id+'"]'),item);const row=list.querySelector('[data-status-for="'+item.id+'"]');if(row)renderStatusRow(row,item);const edit=list.querySelector('[data-edit-for="'+item.id+'"]');if(edit)updateEdit(edit,item);}
  for(const item of items.filter(needsTranscription)){
   try{const latest=await db.get(item.id);if(closed||!latest)continue;
    if(latest.transcriptionState!==item.transcriptionState||latest.transcription!==item.transcription){
-    Object.assign(item,{transcription:latest.transcription,transcriptionState:latest.transcriptionState});fieldFor(item.id)?.updateTranscription(latest);
+    Object.assign(item,{transcription:latest.transcription,transcriptionState:latest.transcriptionState,updatedAt:latest.updatedAt});updateSave(list.querySelector('[data-save-for="'+item.id+'"]'),item);fieldFor(item.id)?.updateTranscription(latest);
     void refreshBackupStatus(db,$("library-backup-status"));
    }
   }catch{}

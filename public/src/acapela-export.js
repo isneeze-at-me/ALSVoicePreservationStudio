@@ -3,7 +3,7 @@ import {wavHeader,wavFilename} from "./wav-export.js?v=acapela-1";
 import {zipStore,sha256} from "./zip-store.js?v=acapela-1";
 import {md5Blob} from "./md5.js?v=1";
 import {encodePreview} from "./processing-engine.js?v=preserve-pauses-1";
-import {writeVerifiedFile} from "./device-save.js?v=audio-folders-1";
+import {writeVerifiedFile} from "./device-save.js?v=save-all-1";
 export const ACAPELA_FILENAME="ALSVoicePreservationStudio.zip";
 const ZIP32_LIMIT=0xffffffff;
 const EXPORT_VERSION="processed-mono-wav-categories-1";
@@ -44,15 +44,17 @@ export async function processedMonoWav(store,record,{signal,decode=decodeMp3}={}
  }
  check();return {blob:encodePreview(samples,audio.sampleRate),frames,sampleRate:audio.sampleRate};
 }
-export async function buildAcapelaZip(store,records,{signal,decode}={}){
+export async function buildAcapelaZip(store,records,{signal,decode,format="wav"}={}){
  const entries=[],messages=[],names=new Set();
  for(const m of records){
   if(signal?.aborted)throw Error("Export cancelled.");
   if(!m.transcription?.trim())throw Error("A recording needs a transcription.");
-  let filename=wavFilename(m.title,m.id);
-  if(names.has(filename.toLowerCase()))filename="Recording_"+m.id+".wav";
+  let filename=wavFilename(m.title,m.id).replace(/\.wav$/i,"."+format);
+  if(names.has(filename.toLowerCase()))filename="Recording_"+m.id+"."+format;
   names.add(filename.toLowerCase());
-  const {blob,frames,sampleRate}=await processedMonoWav(store,m,{signal,decode});
+  const audio=format==="mp3"?await store.getProcessedAudio(m.id):await processedMonoWav(store,m,{signal,decode});
+  if(!audio||format==="mp3"&&(audio.token!==m.processingToken||audio.bitrate!==192))throw Error("Current 192 kbps MP3 is unavailable.");
+  const {blob,frames,sampleRate}=audio;
   messages.push({Id:guid(m.id),FileName:filename,FileContentMd5:await md5Blob(blob,{signal}),Label:m.transcription,
    TranscribeFileWhenUploaded:false,Transcription:{Text:m.transcription,Source:"user",Verified:m.transcriptionState==="manual"},Tags:normalizeCategories(m.categories??[]).map(Name=>({Name})),
    Length:timeSpan(frames,sampleRate),LastModified:new Date(m.updatedAt).toISOString(),CreatedTime:new Date(m.createdAt).toISOString(),
@@ -63,36 +65,40 @@ export async function buildAcapelaZip(store,records,{signal,decode}={}){
  return zipStore(entries,{limit:ZIP32_LIMIT,signal});
 }
 const missing=e=>e?.name==="NotFoundError";
-export async function syncAcapelaPackage(store,{signal,onStatus=()=>{}}={}){
+export async function syncAcapelaPackage(store,{signal,onStatus=()=>{},format="wav"}={}){
+ const message=format==="mp3",directory=message?"Message_Banking":"Acapela",label=message?"Message Banking":"Acapela";
+ const get=()=>message?store.getMessageBankingExport():store.getAcapelaExport(),set=value=>message?store.setMessageBankingExport(value):store.setAcapelaExport(value),clear=()=>message?store.clearMessageBankingExport():store.clearAcapelaExport();
  const snapshot=await acapelaSnapshot(store);
  if(snapshot.state==="recording")return "recording";
  if(snapshot.state==="waiting")return "waiting";
  const root=await store.getSaveFolder();
  if(!root||await root.queryPermission({mode:"readwrite"})!=="granted")return "permission";
- const prior=await store.getAcapelaExport();
+ const prior=await get();
  if(snapshot.state==="empty"){
   if(prior?.root&&await root.isSameEntry(prior.root)){
-   try{const folder=await root.getDirectoryHandle("Acapela");const file=await (await folder.getFileHandle(ACAPELA_FILENAME)).getFile();
+   try{const folder=await root.getDirectoryHandle(directory);const file=await (await folder.getFileHandle(ACAPELA_FILENAME)).getFile();
     if(file.size===prior.size&&file.lastModified===prior.lastModified)await folder.removeEntry(ACAPELA_FILENAME);
-    else {onStatus("Acapela ZIP was changed outside the Studio; it was not deleted.");await store.clearAcapelaExport();return "empty";}
+    else {onStatus(label+" ZIP was changed outside the Studio; it was not deleted.");await clear();return "empty";}
    }catch(e){if(!missing(e))throw e;}
-   await store.clearAcapelaExport();
+   await clear();
   }
   return "empty";
  }
- const folder=await root.getDirectoryHandle("Acapela",{create:true});
+ const folder=await root.getDirectoryHandle(directory,{create:true});
  if(prior?.fingerprint===snapshot.fingerprint&&await root.isSameEntry(prior.root)){
   try{const file=await (await folder.getFileHandle(ACAPELA_FILENAME)).getFile();if(file.size===prior.size&&file.lastModified===prior.lastModified){return "current";}}catch(e){if(!missing(e))throw e;}
  }
- onStatus("Saving Acapela ZIP…");
+ onStatus("Saving "+label+" ZIP…");
  try{
- const blob=await buildAcapelaZip(store,snapshot.records,{signal});
+ const blob=await buildAcapelaZip(store,snapshot.records,{signal,format});
  const latest=await acapelaSnapshot(store),currentRoot=await store.getSaveFolder();
  if(signal?.aborted||latest.state!=="ready"||latest.fingerprint!==snapshot.fingerprint||!currentRoot||!await root.isSameEntry(currentRoot))return "changed";
  const handle=await folder.getFileHandle(ACAPELA_FILENAME,{create:true});
  await writeVerifiedFile(handle,blob);
  const saved=await handle.getFile();
- await store.setAcapelaExport({fingerprint:snapshot.fingerprint,root,size:saved.size,lastModified:saved.lastModified});
+ await set({fingerprint:snapshot.fingerprint,root,size:saved.size,lastModified:saved.lastModified});
  return "saved";
  }finally{onStatus("");}
 }
+
+export const syncMessageBankingPackage=(store,options={})=>syncAcapelaPackage(store,{...options,format:"mp3"});

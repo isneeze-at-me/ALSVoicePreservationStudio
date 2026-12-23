@@ -1,4 +1,4 @@
-import {writeVerifiedFile,writeNewVerifiedFile,canPickFile,audioSaveFolder} from "./device-save.js?v=audio-folders-1";
+import {writeVerifiedFile,writeNewVerifiedFile,canPickFile,audioSaveFolder} from "./device-save.js?v=save-all-1";
 import {deviceRecordingTitle} from "./wav-export.js?v=clean-wav-name-1";
 import {sha256} from "./zip-store.js";
 const missing=e=>e?.name==="NotFoundError";

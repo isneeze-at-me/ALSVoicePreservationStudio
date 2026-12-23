@@ -8,7 +8,7 @@ function fixture(){
   if(!files.has(name)){if(!options?.create)throw missing();files.set(name,new Blob());}
   return {name,getFile:async()=>{if(!files.has(name))throw missing();return files.get(name);},createWritable:async()=>({write:async blob=>files.set(name,blob),close:async()=>{}})};
  },removeEntry:async name=>files.delete(name)};
- const root={queryPermission:async()=>"granted",getDirectoryHandle:async(name,options)=>{assert.equal(name,"Processed");assert.equal(options.create,true);return folder;},getFileHandle:()=>assert.fail("MP3 must not access the root")};
+ const root={queryPermission:async()=>"granted",getDirectoryHandle:async(name,options)=>{assert.equal(name,"Eleven_Labs");assert.equal(options.create,true);return folder;},getFileHandle:()=>assert.fail("MP3 must not access the root")};
  return {folder:root,processedFolder:folder,files,rootFiles,originalFiles,folderSaver:{supported:true,ensureFolder:async()=>root}};
 }
 test("one verified MP3 is replaced in place and removed without affecting WAVs",async()=>{

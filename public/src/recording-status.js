@@ -7,7 +7,7 @@ export function verifiedWavState(m,previous,startChunk,endChunk,now=Date.now(),d
  const ranges=[...old,[startChunk,endChunk]].filter(r=>Array.isArray(r)&&r.length===2&&Number.isSafeInteger(r[0])&&Number.isSafeInteger(r[1])&&r[0]>=0&&r[1]>r[0]&&r[1]<=m.chunkCount).sort((a,b)=>a[0]-b[0]);
  const merged=[];for(const r of ranges){const last=merged.at(-1);if(last&&r[0]<=last[1])last[1]=Math.max(last[1],r[1]);else merged.push([...r]);}
  const files=previous?.chunkCount===m.chunkCount&&Array.isArray(previous.files)?[...previous.files]:[];
- if(deviceFile?.filename&&(deviceFile.folder||deviceFile.handle))files.push({...deviceFile,startChunk,endChunk});
+ if(deviceFile?.filename&&(deviceFile.folder||deviceFile.handle)){const i=files.findIndex(f=>f.filename===deviceFile.filename&&f.startChunk===startChunk&&f.endChunk===endChunk);if(i>=0)files.splice(i,1);files.push({...deviceFile,startChunk,endChunk});}
  return {id:"device-copy-"+m.id,chunkCount:m.chunkCount,ranges:merged,verifiedAt:now,...(files.length?{files}:{}),...(previous?.filename?{filename:previous.filename}:{})};
 }
 export function recordingStatus(m,copy=m?.deviceCopy){
@@ -28,3 +28,6 @@ export function renderStatusRow(row,m,copy=m?.deviceCopy){
 }
 
 export function isVerifiedRange(copy,start,end){return Boolean(Array.isArray(copy?.ranges)&&copy.ranges.some(r=>Array.isArray(r)&&r[0]<=start&&r[1]>=end));}
+
+export const saveFingerprint=(m,processing)=>JSON.stringify([m.id,m.title,m.transcription||"",m.transcriptionState||"",m.categories||[],m.updatedAt,processing?.token||null]);
+export function isSaveCurrent(m,copy=m?.deviceCopy){const s=recordingStatus(m,copy);return s.saved&&s.processed&&copy.fullSave===saveFingerprint(m,copy.processing);}
