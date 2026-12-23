@@ -541,3 +541,8 @@ html[data-contrast="high"] .recording-status-pill[data-complete="true"] { backgr
 .library-transcription-controls button { flex:1; min-height:60px; }
 .library-transcription-status { margin:.4rem 0 0; color:var(--muted); }
 .library-transcription-status:empty { display:none; }
+
+/* Slow, readable status blink; never animate for reduced-motion users. */
+.library-transcription-status.is-transcribing { color:var(--ink); font-weight:650; animation:transcription-blink 1.6s ease-in-out infinite; }
+@keyframes transcription-blink { 0%,100% { opacity:1; } 50% { opacity:.25; } }
+@media (prefers-reduced-motion: reduce) { .library-transcription-status.is-transcribing { animation:none; } }

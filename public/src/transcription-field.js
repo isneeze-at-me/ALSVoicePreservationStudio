@@ -20,7 +20,16 @@ export function createTranscriptionField(record,{save,retry,drafts=new Map(),doc
  const retryButton=doc.createElement("button");retryButton.type="button";retryButton.textContent="Retry transcription";retryButton.hidden=true;
  if(retry){root.append(retryButton);retryButton.addEventListener("click",async()=>{try{await retry();}catch{status.textContent="Could not retry. Please try again.";}});}
  let phase=needsTranscription(record)?"pending":record.transcriptionState;
- function showStatus(){retryButton.hidden=phase!=="failed";status.textContent=phase==="pending"?"Waiting for local transcription…":phase==="failed"?"Automatic transcription unavailable. Retry or enter text manually.":phase==="complete"&&!committed?"No speech recognized. You can enter text manually.":"";}
+ let progressMessage="",progressStage="";
+ function setStatus(message,blinking=false){
+  status.className="library-transcription-status"+(blinking?" is-transcribing":"");
+  if(status.textContent!==message)status.textContent=message;
+ }
+ function showStatus(){
+  retryButton.hidden=phase!=="failed";
+  const blinking=phase==="pending"&&progressStage==="transcribing";
+  setStatus(blinking?"Transcribing audio...":phase==="pending"?progressMessage||"Waiting for local transcription…":phase==="failed"?"Automatic transcription unavailable. Retry or enter text manually.":phase==="complete"&&!committed?"No speech recognized. You can enter text manually.":"",blinking);
+ }
  let committed=typeof record.transcription==="string"?record.transcription:"",saving=false;
  function showPreview(){
   content.textContent=committed||"Click to add transcription";
@@ -31,19 +40,19 @@ export function createTranscriptionField(record,{save,retry,drafts=new Map(),doc
   drafts.set(record.id,input.value);editor.hidden=false;preview.hidden=true;preview.setAttribute("aria-expanded","true");
   if(focus)input.focus();
  }
- preview.addEventListener("click",()=>{status.textContent="";open(true);});
+ preview.addEventListener("click",()=>{showStatus();open(true);});
  input.addEventListener("input",()=>drafts.set(record.id,input.value));
  cancel.addEventListener("click",()=>{if(saving)return;drafts.delete(record.id);showStatus();showPreview();preview.focus();});
  saveButton.addEventListener("click",async()=>{
-  if(saving)return;saving=true;saveButton.disabled=true;cancel.disabled=true;input.readOnly=true;status.textContent="Saving transcription…";
+  if(saving)return;saving=true;saveButton.disabled=true;cancel.disabled=true;input.readOnly=true;setStatus("Saving transcription…");
   try{
    const value=input.value;await save(value);committed=value;phase="manual";retryButton.hidden=true;drafts.delete(record.id);
-   showPreview();status.textContent="Transcription saved.";preview.focus();
+   showPreview();setStatus("Transcription saved.");preview.focus();
   }catch(e){status.textContent=e.message||"Transcription could not be saved. Try again.";}
   finally{saving=false;saveButton.disabled=false;cancel.disabled=false;input.readOnly=false;}
  });
  root.updateTranscription=updated=>{committed=updated.transcription||"";phase=needsTranscription(updated)?"pending":updated.transcriptionState;if(!drafts.has(record.id))showPreview();if(!saving)showStatus();};
- root.setProgress=message=>{if(!saving&&phase==="pending"&&message)status.textContent=message;};
+ root.setProgress=(message,stage)=>{progressMessage=message||"";progressStage=stage||"";if(!saving&&phase==="pending")showStatus();};
  if(drafts.has(record.id))open(false);else showPreview();showStatus();
  return root;
 }

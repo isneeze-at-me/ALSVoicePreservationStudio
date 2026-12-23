@@ -70,3 +70,23 @@ test("large transcripts split backup volumes before manifest exceeds JSON limit"
  const restored=await inspectBackup(zips);
  assert.equal(restored.records.length,50);assert.ok(restored.records.every(r=>r.target.transcription.length===MAX_TRANSCRIPTION_LENGTH));
 });
+
+test("transcribing status blinks only during inference and clears when paused or completed",()=>{
+ const f=field(original);
+ f.root.setProgress("Loading Whisper…","loading");
+ assert.equal(f.status.textContent,"Loading Whisper…");
+ assert.doesNotMatch(f.status.className,/is-transcribing/);
+ f.root.setProgress("Transcribing locally with Whisper tiny…","transcribing");
+ assert.equal(f.status.textContent,"Transcribing audio...");
+ assert.match(f.status.className,/is-transcribing/);
+ f.preview.events.click();assert.equal(f.status.textContent,"Transcribing audio...");
+ f.cancel.events.click();assert.match(f.status.className,/is-transcribing/);
+ f.root.setProgress("","paused");
+ assert.equal(f.status.textContent,"Waiting for local transcription…");
+ assert.doesNotMatch(f.status.className,/is-transcribing/);
+ f.root.setProgress("Transcribing locally…","transcribing");
+ f.root.updateTranscription({...original,transcription:"Recognized",transcriptionState:"complete"});
+ assert.equal(f.status.textContent,"");
+ assert.doesNotMatch(f.status.className,/is-transcribing/);
+ assert.equal(f.preview.children[0].textContent,"Recognized");
+});
