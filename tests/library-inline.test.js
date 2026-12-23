@@ -40,3 +40,5 @@ test("Filters stay disabled until a complete verified WAV is saved and refreshes
  assert.match(s,/if\(busy\|\|closed\|\|!recordingStatus\(m\).saved\)return/);
  assert.match(s,/closePanels\(\);await refresh\(\)/);
 });
+
+test("Filters has an accessible Back control in its page heading",()=>{const h=read("post-processing.html"),css=read("assets/styles.css");assert.match(h,/<div class="filters-page-heading"><h1>Filters<\/h1><a[^>]*href="recordings.html"[^>]*aria-label="Back to My Recordings">Back<\/a><\/div>/);assert.match(css,/\.filters-page-heading\s*\{[^}]*justify-content:space-between/);});

@@ -574,3 +574,7 @@ button[data-media-icon="pause"]::before {
   clip-path:inset(5% 0);
 }
 button[data-media-icon="record"]::before { clip-path:circle(46%); }
+
+.filters-page-heading { display:flex;align-items:center;justify-content:space-between;gap:1rem; }
+.filters-page-heading h1 { margin:0; }
+.filters-page-heading .button { flex:none;min-height:60px;min-width:100px;margin-inline-start:auto; }
