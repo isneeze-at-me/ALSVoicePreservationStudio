@@ -9,7 +9,7 @@ import {recordingDuration,recoverySnapshot,recoverInterruptedAudio} from "./reco
 import {createLastPlayback} from "./last-playback.js?v=2";
 import {playbackTime} from "./playback-meter.js?v=2";
 const $=id=>document.getElementById(id),status=$("record-status"),saved=$("record-saved"),title=$("record-name"),start=$("record-start"),pause=$("record-pause"),stop=$("record-stop"),library=$("record-library"),backupNav=$("record-backup-nav");
-import {createDeviceSavePanel} from "./device-save.js?v=auto-noise-1";
+import {createDeviceSavePanel} from "./device-save.js?v=voice-filters-1";
 import {storageRisk,storageRiskMessage} from "./storage-protection.js?v=1";
 const segments=[...$("record-meter").children];
 drawDbMeter(segments,-90);

@@ -68,22 +68,25 @@ export function refineNoiseProfile(samples,rate,profile,edgeTrim){
  const refined={...profile,power};
  return validProfile(refined)?{profile:refined,refined:true}:{profile,refined:false};
 }
-export function compressMono(samples,rate){
- const output=new Float32Array(samples.length),attack=Math.exp(-1/(rate*.02)),release=Math.exp(-1/(rate*.18));
- let envelope=0;
+export function compressMono(samples,rate,{thresholdDb=-18}={}){
+ const output=new Float32Array(samples.length),attack=Math.exp(-1/(rate*.025)),release=Math.exp(-1/(rate*.16));
+ const threshold=clamp(Number.isFinite(thresholdDb)?thresholdDb:-18,-36,-18);
+ let energy=0;
  for(let i=0;i<samples.length;i++){
-  const a=Math.abs(samples[i]),c=a>envelope?attack:release;envelope=c*envelope+(1-c)*a;
-  const reduction=Math.min(6,Math.max(0,db(envelope)+18)/3);
-  output[i]=samples[i]*10**(-reduction/20);
+  const x=samples[i],power=x*x,c=power>energy?attack:release;energy=c*energy+(1-c)*power;
+  // Downward-only RMS compression, ratio 2.5:1, maximum reduction 6 dB.
+  // No makeup gain: never boost silence, breaths or quiet speech here.
+  const reduction=Math.min(6,Math.max(0,(10*Math.log10(Math.max(1e-12,energy))-threshold)*.6));
+  output[i]=x*10**(-reduction/20);
  }
  return output;
 }
-export function normalizeMono(samples,rate){
+export function normalizeMono(samples,rate,{minimumActiveDb=-45}={}){
  const size=Math.max(1,Math.round(rate*.05));let peak=0,energy=0,count=0,clipped=false;
  for(let start=0;start<samples.length;start+=size){
   let sum=0;const end=Math.min(start+size,samples.length);
   for(let i=start;i<end;i++){const a=Math.abs(samples[i]);peak=Math.max(peak,a);clipped||=a>=.999;sum+=a*a;}
-  if(db(Math.sqrt(sum/(end-start)))>-45){energy+=sum;count+=end-start;}
+  if(db(Math.sqrt(sum/(end-start)) )>minimumActiveDb){energy+=sum;count+=end-start;}
  }
  if(!count||!peak)return {samples:new Float32Array(samples),gainDb:0};
  const rms=db(Math.sqrt(energy/count)),gainDb=clamp(Math.min(-20.5-rms,-6-db(peak),clipped?0:18),-24,18);
@@ -94,7 +97,7 @@ export function encodePreview(samples,rate){
  for(let i=0;i<samples.length;i++)v.setInt16(i*2,pcmSample(samples[i]),true);
  return new Blob([wavHeader(rate,pcm.byteLength),pcm],{type:"audio/wav"});
 }
-export async function renderEnhanced(samples,rate,choices,{noiseStart,noiseEnd,ambientProfile=null,edgeTrim,ambientDb,ambientReference,signal,onStage=()=>{}}={}){
+export async function renderEnhanced(samples,rate,choices,{noiseStart,noiseEnd,ambientProfile=null,edgeTrim,ambientDb,ambientReference,voiceAssessment,signal,onStage=()=>{}}={}){
  check(signal);
  const trim=choices.edgeTrim?(validEdgeTrim(edgeTrim,samples.length,rate)?edgeTrim:findEdgeTrim(samples,rate,ambientDb,ambientReference)):null;
  let work=trim?samples.slice(trim.startFrame,trim.endFrame):new Float32Array(samples),removed=samples.length-work.length,gainDb=0,noiseReduction=null;
@@ -137,8 +140,8 @@ export async function renderEnhanced(samples,rate,choices,{noiseStart,noiseEnd,a
   if(before.audible>0)noiseReduction.audibleNoiseDb=10*Math.log10(before.audible/Math.max(1e-12,after.audible));
   work=out;
  }
- if(choices.compression){onStage("Evening out volume…");await yieldUI();check(signal);work=compressMono(work,rate);}
- if(choices.normalize){onStage("Adjusting volume…");await yieldUI();check(signal);const n=normalizeMono(work,rate);work=n.samples;gainDb=n.gainDb;}
+ if(choices.compression){onStage("Evening out volume…");await yieldUI();check(signal);work=compressMono(work,rate,{thresholdDb:voiceAssessment?.compression?.thresholdDb});}
+ if(choices.normalize){onStage("Adjusting volume…");await yieldUI();check(signal);const n=normalizeMono(work,rate,{minimumActiveDb:voiceAssessment?.minimumActiveDb});work=n.samples;gainDb=n.gainDb;}
  check(signal);return {blob:encodePreview(work,rate),frames:work.length,sampleRate:rate,gainDb,removedSeconds:removed/rate,noiseReduction};
 }
 

@@ -178,7 +178,7 @@ export function createDeviceSavePanel({panel,link,select,status,getStore,env=glo
    if(v!==version)return;
    if(outcome.copy)knownCopy=outcome.copy;
    if(outcome.result==="verified"&&!outcome.statusWarning&&folderSaver.supported){
-    const {finishRecordingSave}=await import("./save-all.js?v=auto-noise-1");
+    const {finishRecordingSave}=await import("./save-all.js?v=voice-filters-1");
     const result=await finishRecordingSave(getStore(),verifiedRange.id,message=>{if(v===version)status.textContent=message;});
     if(v===version){status.textContent=result==="parts"?"Save each remaining WAV part.":result==="waiting"?"WAV and MP3 saved. ZIP packages update when transcription finishes.":result==="permission"?"WAV saved. Allow folder access to save remaining files.":"WAV, MP3 and ZIP packages saved.";if(result==="saved"||result==="waiting")link.setAttribute("aria-disabled","true");}
    }else status.textContent=outcome.result==="verified"?"WAV saved. Use a browser with folder access to save all formats.":outcome.result==="cancelled"?"Saving cancelled.":"Folder access is needed. Select Save again.";

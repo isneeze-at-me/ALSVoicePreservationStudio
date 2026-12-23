@@ -60,3 +60,20 @@ test("first Save automatically selects noise reduction when the trial improves t
  await ensureProcessed(store,m);
  assert.equal(choices.noise,true);assert.equal(inspection.noiseAssessment.recommended,true);assert.ok(inspection.noiseAssessment.reductionDb>=3);
 });
+
+test("first Save automatically selects and applies tested compression on uneven speech",async()=>{
+ const id="c".repeat(32),rate=32000,frames=rate*8,pcm=new Int16Array(frames);
+ for(let i=rate;i<rate*7;i++){const t=i/rate,amp=t<3||t>=5?.04:.38;pcm[i]=Math.round(32767*amp*Math.sin(i*.06));}
+ const m={id,title:"Uneven voice",sampleRate:rate,encoding:"pcm-s16le",channels:1,bitDepth:16,frames,bytes:pcm.byteLength,chunkCount:1,status:"completed"};
+ let selected,processed;
+ const store={get:async()=>m,getAmbientSample:async()=>null,getRecordingStatuses:async()=>({}),getProcessedAudio:async()=>null,
+ readChunk:async()=>({recordingId:id,sequence:0,frames,pcm:pcm.buffer}),lockEdgeTrim:async(_,trim)=>trim,beginProcessing:async(_,token,choices)=>{selected=choices;},
+ commitProcessed:async(_,token,artifact)=>{processed=artifact;return {token};},failProcessing:async()=>{}};
+ await ensureProcessed(store,m);
+ assert.equal(selected.compression,true);assert.ok(processed.inspection.voiceAssessment.compression.improvementDb>=2.5);
+ const wav=processed.pcmWav,view=new DataView(await wav.blob.arrayBuffer());
+ assert.equal(wav.frames,frames); // exactly one second at both ends is not trimmed
+ const rms=(first,last)=>{let e=0;for(let i=first;i<last;i++)e+=(view.getInt16(44+i*2,true)/32768)**2;return Math.sqrt(e/(last-first));};
+ const louder=rms(rate*4,rate*4.5),quieter=rms(rate*2,rate*2.5);
+ assert.ok(louder<.22);assert.ok(quieter>.025);
+});

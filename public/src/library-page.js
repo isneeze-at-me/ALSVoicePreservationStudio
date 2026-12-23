@@ -1,5 +1,5 @@
 import {createFilenameEditor,canBrowseSavedLocation,browseSavedLocation} from "./recording-card-controls.js?v=1";
-import {finishRecordingSave} from "./save-all.js?v=auto-noise-1";
+import {finishRecordingSave} from "./save-all.js?v=voice-filters-1";
 import {isSaveCurrent} from "./recording-status.js?v=save-all-1";
 import {createCategoryField} from "./category-field.js?v=3";
 import {startAcapelaSync} from "./acapela-auto.js?v=save-all-1";
@@ -12,7 +12,7 @@ import {refreshBackupStatus} from "./backup-history.js";
 import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,deviceWavFilename,WAV_MAX_DATA} from "./wav-export.js?v=clean-wav-name-1";
 import {playbackEnvelope,playbackPeak,playbackTime} from "./playback-meter.js?v=2";
-import {canVerifySave,saveRecordingWav,confirmNativeWav,createFolderSaver} from "./device-save.js?v=auto-noise-1";
+import {canVerifySave,saveRecordingWav,confirmNativeWav,createFolderSaver} from "./device-save.js?v=voice-filters-1";
 import {deleteProcessedDevice} from "./processed-device.js?v=save-all-1";
 import {deleteDeviceWavs,hasDeviceCopy} from "./device-delete.js?v=audio-folders-1";
 import {savedRecordings,libraryTotals,sortedRecordings,formatBytes} from "./library-model.js?v=auto-mp3-1";

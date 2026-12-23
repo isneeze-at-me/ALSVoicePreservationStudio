@@ -1,9 +1,10 @@
+import {assessVoiceFilters} from "./voice-filter-assessment.js?v=1";
 import {newLocalId} from "./recording-storage.js?v=save-all-1";
 import {analyzeRecording} from "./recording-analysis.js?v=spectral-edge-5";
-import {recommendProcessing,OPTIONS} from "./processing-options.js?v=auto-noise-1";
+import {recommendProcessing,OPTIONS} from "./processing-options.js?v=voice-filters-1";
 import {assessNoiseReduction} from "./noise-assessment.js?v=1";
 import {inspectionAmbientProfile,ambientSilenceReference} from "./ambient-sample.js?v=spectral-edge-5";
-import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=preserve-pauses-1";
+import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=voice-filters-1";
 import {encodeProcessedMp3,processingChoices} from "./processed-audio.js?v=preserve-pauses-1";
 import {NOISE_REDUCTION_VERSION} from "./noise-reduction.js?v=smooth-noise-4";
 import {playbackEnvelope} from "./playback-meter.js?v=reuse-processed-1";
@@ -22,12 +23,13 @@ export async function ensureProcessed(store,m,onStatus=()=>{}){
  analysis.edgeTrim=await store.lockEdgeTrim(m.id,analysis.edgeTrim);
  const source=await readOriginalSamples(store,m.id);
  analysis.noiseAssessment=await assessNoiseReduction(source.samples,source.sampleRate,analysis,profile);
+ analysis.voiceAssessment=await assessVoiceFilters(source.samples,source.sampleRate,analysis,reference);
  const recommendations=recommendProcessing(analysis),prior=(await store.getRecordingStatuses([m.id]))[m.id]?.processing;
  const choices=processingChoices(prior?.choices||Object.fromEntries(OPTIONS.map(o=>[o.key,recommendations[o.key].on])));
  if(choices.noise&&!profile)throw Error("Repeat the ambient test before applying the selected noise reduction.");
  const token=newLocalId();await store.beginProcessing(m.id,token,choices);
  try{
-  const wav=await renderEnhanced(source.samples,source.sampleRate,choices,{ambientProfile:profile,edgeTrim:analysis.edgeTrim,onStage:onStatus});
+  const wav=await renderEnhanced(source.samples,source.sampleRate,choices,{ambientProfile:profile,edgeTrim:analysis.edgeTrim,voiceAssessment:analysis.voiceAssessment,onStage:onStatus});
   const levels=await playbackEnvelope(wav);
   const mp3=await encodeProcessedMp3(wav,{onProgress:p=>onStatus("Creating 192 kbps MP3… "+Math.round(p*100)+"%")});
   const meta=await store.commitProcessed(m.id,token,{...mp3,levels,inspection:{...analysis,noiseReductionVersion:NOISE_REDUCTION_VERSION,noiseReduction:wav.noiseReduction},pcmWav:{blob:wav.blob,frames:wav.frames,sampleRate:wav.sampleRate}});
