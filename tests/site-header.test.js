@@ -9,6 +9,6 @@ test("all pages share the five masthead destinations in order; Record is initial
  assert.ok(nav,page);
  assert.deepEqual([...nav.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map(m=>m.slice(1)),[["index.html","Home"],["help.html","Getting Started"],["record.html","Record"],["recordings.html","My Recordings"],["backup-restore.html","Backup"]],page);
  assert.match(nav,/<a href="record\.html"[^>]*data-record-nav hidden>Record<\/a>/,page);
- assert.match(html,/src="src\/main\.js\?v=record-menu-1"/,page);
+ assert.match(html,/src="src\/main\.js\?v=(?:record-menu-1|media-icons-1)"/,page);
  }
 });

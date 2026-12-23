@@ -1,3 +1,4 @@
+import {installMediaButtonIcons} from "./media-button-icons.js?v=1";
 import "./record-entry.js?v=record-menu-1";
 import { inspectCapabilities } from "./capabilities.js";
 
@@ -56,3 +57,6 @@ if (size && contrast) {
 
 // Keep the copyright current using the device clock; no network request.
 for (const year of document.querySelectorAll("[data-copyright-year]")) year.textContent = String(new Date().getFullYear());
+
+// The media icon follows the button’s existing label as recording/playback changes.
+installMediaButtonIcons(document.body);

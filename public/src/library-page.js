@@ -147,7 +147,7 @@ function render(){
   const card=document.createElement("article"),p=document.createElement("p"),tag=document.createElement("div"),actions=document.createElement("div");card.className="library-card";p.className="library-meta";p.textContent=new Date(m.createdAt).toLocaleString()+" · "+recordingDuration(m)+" · "+formatBytes(m.bytes)+(m.status==="interrupted"?" · Recovered":"");
   tag.className="recording-status-row";tag.dataset.statusFor=m.id;tag.setAttribute("aria-label","Recording status");renderStatusRow(tag,m);
   actions.className="library-actions";
-  const play=button("Playback",()=>void togglePlayback(player));play.disabled=!m.frames;
+  const play=button("Playback",()=>void togglePlayback(player));play.dataset.mediaControl="playback";play.dataset.mediaIcon="play";play.disabled=!m.frames;
   const player=createCardPlayback(m,play),partBox=document.createElement("div");partBox.className="library-download-parts";partBox.hidden=true;
   const download=document.createElement("a");download.className="button";download.href="#";download.textContent="Save";download.dataset.label="Save";
   download.dataset.saveFor=m.id;updateSave(download,m);

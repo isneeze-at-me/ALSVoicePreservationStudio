@@ -560,3 +560,17 @@ html[data-contrast="high"] .recording-status-pill[data-complete="true"] { backgr
 .library-name-row button { min-height:56px;font:inherit;font-weight:650; }
 .library-name-row [hidden] { display:none; }
 @media(max-width:42rem) { .library-name-row h2,.library-name-row input { flex-basis:100%; } .library-name-row button { flex:1 1 auto; } }
+
+/* Consistent, text-sized media symbols with no extra spoken button label. */
+button[data-media-icon]::before {
+  content:"";display:inline-block;inline-size:1em;block-size:1em;
+  flex:0 0 1em;margin-inline-end:.5em;vertical-align:-.08em;
+  background-color:currentColor;forced-color-adjust:none;
+}
+button[data-media-icon="play"]::before { clip-path:polygon(12% 4%, 96% 50%, 12% 96%); }
+button[data-media-icon="stop"]::before { clip-path:inset(9%); }
+button[data-media-icon="pause"]::before {
+  background:linear-gradient(to right,transparent 8%,currentColor 8% 38%,transparent 38% 62%,currentColor 62% 92%,transparent 92%);
+  clip-path:inset(5% 0);
+}
+button[data-media-icon="record"]::before { clip-path:circle(46%); }
