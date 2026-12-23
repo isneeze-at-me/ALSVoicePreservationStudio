@@ -1,13 +1,14 @@
+import {assessNoiseReduction} from "./noise-assessment.js?v=1";
 import {startAcapelaSync} from "./acapela-auto.js?v=save-all-1";
 import {renderStatusRow} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-next-2";
 import {NOISE_REDUCTION_VERSION} from "./noise-reduction.js?v=smooth-noise-4";
 import {runInlineAmbientTest} from "./inline-ambient-test.js?v=1";
-import {openRecordingStore,newLocalId} from "./recording-storage.js?v=save-all-1";
+import {openRecordingStore,newLocalId} from "./recording-storage.js?v=auto-noise-1";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";
 import {analyzeRecording} from "./recording-analysis.js?v=spectral-edge-5";
-import {OPTIONS,recommendProcessing,explainFilterSelection} from "./processing-options.js?v=plain-summary-1";
+import {OPTIONS,recommendProcessing,explainFilterSelection} from "./processing-options.js?v=auto-noise-1";
 import {playbackTime,playbackEnvelope,playbackPeak,decodedPlaybackEnvelope} from "./playback-meter.js?v=reuse-processed-1";
 import {buildOriginalWav} from "./wav-export.js";
 import {saveProcessedDevice,processedFilename} from "./processed-device.js?v=save-all-1";
@@ -38,7 +39,7 @@ function showAnalysis(a,{reuse=false}={}){
  clearPreview();inspectionResult=a||null;
  const savedChoices=record.deviceCopy?.processing?.choices;
  recommendations=a?recommendProcessing(a):Object.fromEntries(OPTIONS.map(o=>[o.key,{on:Boolean(savedChoices?.[o.key]),reason:"Saved processing selection."}]));
- if(a){if(ambientProfile)recommendations.noise={on:false,reason:"Matching ambient sample available. Enable if background noise is audible."};else recommendations.noise={on:false,reason:"No matching ambient sample. Run the ambient test using the same microphone and sample rate."};}
+ if(a&&!a.noiseAssessment)recommendations.noise={on:false,reason:ambientProfile?"Use Repeat Ambient Test to check whether this filter would help.":"Run the ambient sound test to check for background noise."};
  choices=savedChoices?processingChoices(savedChoices):Object.fromEntries(OPTIONS.map(o=>[o.key,recommendations[o.key].on]));
  if(savedChoices&&(!Object.hasOwn(savedChoices,"edgeTrim")||resetEdgeRecommendation))choices.edgeTrim=recommendations.edgeTrim.on;
  resetEdgeRecommendation=false;
@@ -87,7 +88,8 @@ async function analyzeOnLoad(){
  if(!ambientAvailable){showAmbientRequired();return;}
  if(!record.frames){results.hidden=true;progress.hidden=true;analysisHeading.textContent="Audio File Analysis Unavailable";analysisStatus.hidden=false;analysisStatus.textContent="This recording contains no audio to analyze.";return;}
  clearPreview();const v=version,controller=new AbortController();analysisJob=controller;results.hidden=true;progress.hidden=false;progress.value=0;analysisHeading.textContent="Inspecting Audio File";analysisStatus.textContent="";analysisStatus.hidden=true;
- try{const a=await analyzeRecording(db,record.id,{signal:controller.signal,ambientDb:ambientTrimDb,ambientReference,onProgress:p=>{if(v===version)progress.value=Math.round(p*100);}});if(v!==version||controller.signal.aborted)return;setAmbientReadiness(await db.getAmbientSample(),record);if(v!==version||controller.signal.aborted)return;if(!ambientAvailable){render();showAmbientRequired();return;}a.edgeTrim=await db.lockEdgeTrim(record.id,a.edgeTrim);if(v!==version||controller.signal.aborted)return;showAnalysis(a);analysisHeading.textContent="Audio File Inspection Completed";void generateProcessed();}
+ try{const a=await analyzeRecording(db,record.id,{signal:controller.signal,ambientDb:ambientTrimDb,ambientReference,onProgress:p=>{if(v===version)progress.value=Math.round(p*100);}});if(v!==version||controller.signal.aborted)return;setAmbientReadiness(await db.getAmbientSample(),record);if(v!==version||controller.signal.aborted)return;if(!ambientAvailable){render();showAmbientRequired();return;}a.edgeTrim=await db.lockEdgeTrim(record.id,a.edgeTrim);if(v!==version||controller.signal.aborted)return;
+  if(record.bytes<=MAX_PREVIEW_BYTES){const source=await readOriginalSamples(db,record.id,{signal:controller.signal});a.noiseAssessment=await assessNoiseReduction(source.samples,source.sampleRate,a,ambientProfile,{signal:controller.signal});}if(v!==version||controller.signal.aborted)return;showAnalysis(a);analysisHeading.textContent="Audio File Inspection Completed";void generateProcessed();}
  catch(e){if(v===version){analysisHeading.textContent="Audio File Analysis Unavailable";analysisStatus.hidden=false;analysisStatus.textContent=controller.signal.aborted?"Analysis cancelled.":e.message||"Analysis failed.";}}
  finally{if(v===version&&analysisJob===controller){analysisJob=null;progress.hidden=true;}}
 }
@@ -109,8 +111,7 @@ function showNoiseMeasurement(measurement){
  const entry=optionButtons.get("noise");
  if(!entry||!choices.noise||!measurement)return;
  const value=measurement.audibleNoiseDb??measurement.edgeNoiseDb;
- if(Number.isFinite(value))entry.reason.textContent+=" Measured audible background reduction: "+Math.max(0,value).toFixed(1)+" dB before volume adjustment.";
- if(measurement.refined)entry.reason.textContent+=" Calibrated using the recording’s detected quiet edges.";
+ if(Number.isFinite(value)&&value>=3)entry.reason.textContent+=" The background sound was reduced in the processed version.";
 }
 function updateOptions(){
  const summary=explainFilterSelection(inspectionResult,recommendations,choices);$("analysis-verdict").textContent=summary.heading;$("analysis-advice").textContent=summary.text;
@@ -251,7 +252,7 @@ async function openAmbientTest(event){
  ambientTime.textContent="15s";ambientDbLabel.textContent="— dB";drawDbMeter(ambientSegments,-60,"ambient");
  ambientLive.hidden=false;stopPreview();lockAmbientControls(true);
  const current=()=>v===version&&ambientJob===controller&&!controller.signal.aborted;
- let succeeded=false;
+ let succeeded=false,refreshNoiseAudio=false,checkedExisting=false;
  try{
   const candidate=await runInlineAmbientTest(sourceRecord,{signal:controller.signal,onTick:({seconds,level})=>{
    if(!current())return;ambientTime.textContent=seconds+"s";ambientDbLabel.textContent=Math.round(level)+" dB";drawDbMeter(ambientSegments,level,"ambient");
@@ -265,6 +266,20 @@ async function openAmbientTest(event){
   const sample=await db.getAmbientSample();if(!current())return;
   setAmbientReadiness(sample,record);
   if(!ambientAvailable)throw Error(ambientReason+" Repeat the test.");
+  // While the ambient controls are still locked, check the existing file.
+  // When the user's selection differs from the old recommendation, keep
+  // their manual choice. Otherwise follow the new recommendation.
+  if(!results.hidden&&inspectionResult&&record.bytes<=MAX_PREVIEW_BYTES){
+   const wasRecommended=Boolean(recommendations.noise?.on),wasOn=Boolean(choices.noise);
+   const source=await readOriginalSamples(db,record.id,{signal:controller.signal});
+   const assessment=await assessNoiseReduction(source.samples,source.sampleRate,inspectionResult,ambientProfile,{signal:controller.signal});
+   if(!current())return;
+   inspectionResult.noiseAssessment=assessment;recommendations.noise=recommendProcessing(inspectionResult).noise;
+   if(wasOn===wasRecommended)choices.noise=recommendations.noise.on;
+   refreshNoiseAudio=choices.noise||wasOn!==choices.noise;checkedExisting=true;
+   if(!refreshNoiseAudio&&record.deviceCopy?.processing?.state==="ready")await db.recordNoiseAssessment(record.id,record.deviceCopy.processing.token,assessment);
+   if(!current())return;
+  }
   succeeded=true;ambientAnnouncement.textContent="Ambient test passed.";
  }catch(error){
   if(v===version&&ambientJob===controller){ambientError.textContent=error.message||"Ambient test failed. Try again.";ambientError.hidden=false;ambientAnnouncement.textContent="";}
@@ -273,7 +288,7 @@ async function openAmbientTest(event){
    ambientJob=null;ambientLive.hidden=true;lockAmbientControls(false);
    if(succeeded){
     ambientPanel.hidden=true;ambientRequired.hidden=true;render();
-    if(!results.hidden){updateOptions();if(choices.noise)void generateProcessed();}
+    if(!results.hidden){updateOptions();if(checkedExisting?refreshNoiseAudio:choices.noise)void generateProcessed();}
     else if(await restoreProcessedOnLoad(v,{refreshNoise:false})){if(v===version&&choices.noise)void generateProcessed();}
     else if(v===version)void analyzeOnLoad();
    }

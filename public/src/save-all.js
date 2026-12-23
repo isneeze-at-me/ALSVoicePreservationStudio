@@ -1,6 +1,7 @@
 import {newLocalId} from "./recording-storage.js?v=save-all-1";
 import {analyzeRecording} from "./recording-analysis.js?v=spectral-edge-5";
-import {recommendProcessing,OPTIONS} from "./processing-options.js?v=preserve-pauses-1";
+import {recommendProcessing,OPTIONS} from "./processing-options.js?v=auto-noise-1";
+import {assessNoiseReduction} from "./noise-assessment.js?v=1";
 import {inspectionAmbientProfile,ambientSilenceReference} from "./ambient-sample.js?v=spectral-edge-5";
 import {readOriginalSamples,renderEnhanced,MAX_PREVIEW_BYTES} from "./processing-engine.js?v=preserve-pauses-1";
 import {encodeProcessedMp3,processingChoices} from "./processed-audio.js?v=preserve-pauses-1";
@@ -19,12 +20,13 @@ export async function ensureProcessed(store,m,onStatus=()=>{}){
  const ambientDb=profile&&Number.isFinite(ambient.result?.max)&&!ambient.result?.uncertain?ambient.result.max:undefined;
  const analysis=await analyzeRecording(store,m.id,{ambientDb,ambientReference:reference});
  analysis.edgeTrim=await store.lockEdgeTrim(m.id,analysis.edgeTrim);
+ const source=await readOriginalSamples(store,m.id);
+ analysis.noiseAssessment=await assessNoiseReduction(source.samples,source.sampleRate,analysis,profile);
  const recommendations=recommendProcessing(analysis),prior=(await store.getRecordingStatuses([m.id]))[m.id]?.processing;
  const choices=processingChoices(prior?.choices||Object.fromEntries(OPTIONS.map(o=>[o.key,recommendations[o.key].on])));
  if(choices.noise&&!profile)throw Error("Repeat the ambient test before applying the selected noise reduction.");
  const token=newLocalId();await store.beginProcessing(m.id,token,choices);
  try{
-  const source=await readOriginalSamples(store,m.id);
   const wav=await renderEnhanced(source.samples,source.sampleRate,choices,{ambientProfile:profile,edgeTrim:analysis.edgeTrim,onStage:onStatus});
   const levels=await playbackEnvelope(wav);
   const mp3=await encodeProcessedMp3(wav,{onProgress:p=>onStatus("Creating 192 kbps MP3… "+Math.round(p*100)+"%")});

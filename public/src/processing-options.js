@@ -5,7 +5,7 @@
 export const OPTIONS=[
  {key:"edgeTrim",label:"Trim Beginning and Ending Silence",description:"Keep up to one second of silence at each end without changing pauses within speech."},
  {key:"normalize",label:"Adjust Volume",description:"Bring the recording to a consistent listening level."},
- {key:"noise",label:"Gentle Noise Reduction",description:"Reduce steady background sound while preserving the voice."},
+ {key:"noise",label:"Gentle Noise Reduction",description:"Make background sounds quieter so your voice is easier to hear."},
  {key:"compression",label:"Even Out Volume",description:"Reduce large volume differences without flattening natural expression."}
 ];
 export function recommendProcessing(a){
@@ -17,9 +17,9 @@ export function recommendProcessing(a){
  if(!usable)return {...Object.fromEntries(OPTIONS.map(o=>[o.key,off("Not enough measurable audio. Listen before processing.")])),edgeTrim};
  const gain=Math.min(18,-6-a.peakDb,-20.5-a.activeRmsDb);
  const normalize=a.clippedSamples>0?off("Possible clipping: listen first. Gain cannot repair distortion."):gain>=2&&a.activeRmsDb< -23?on("Recording is quiet and has peak headroom."):a.peakDb> -3||a.activeRmsDb> -18?on("Reduce excessive recording levels."):off("Current levels do not need adjustment.");
- // Quiet audio is not a reliable noise detector for weak speech. Do not
- // recommend removal without a verified noise-only sample.
- const noise=off("Listen for steady background noise; analysis alone cannot reliably separate it from quiet speech.");
+ // Require a matched ambient sample AND a successful trial on the actual file.
+ const checked=a.noiseAssessment;
+ const noise=checked?.recommended===true?on(checked.reason):off(checked?.reason||"Background noise hasn’t been checked against the ambient sound test.");
  // Keep compression opt-in: level spread can reflect natural emphasis.
  const compression=off(a.activePeakSpread>=18?"Large level differences detected. Compare by ear before enabling.":"Preserve natural vocal dynamics.");
  return {edgeTrim,normalize,noise,compression};
@@ -39,7 +39,7 @@ export function explainFilterSelection(a,recommendations,choices){
  const loud=a.peakDb> -3||a.activeRmsDb> -18;
  const volumeReason=loud?"The recording is a little too loud":"The recording is a little quiet";
  explain("normalize",volumeReason+", so Adjust Volume is turned on.",volumeReason+", so I recommend Adjust Volume.");
- explain("noise","Gentle Noise Reduction is turned on to soften background sounds.","I recommend Gentle Noise Reduction to soften background sounds.");
+ explain("noise","I found steady background sound. A quick check suggests Gentle Noise Reduction will help keep the focus on your voice, so it’s turned on.","I recommend Gentle Noise Reduction to soften background sounds.");
  explain("compression","Even Out Volume is turned on to make loud and quiet parts more consistent.","I recommend Even Out Volume to make loud and quiet parts more consistent.");
  if(!sentences.length){
   if(a.zeroPercent===100)sentences.push("I couldn’t hear any sound in this recording, so no filters were chosen. Check the microphone and try listening.");

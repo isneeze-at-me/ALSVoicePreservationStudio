@@ -43,3 +43,20 @@ test("Save auto-inspects, encodes and writes both package formats; edits make Sa
  assert.equal(folders.get("Eleven_Labs").files.size,1);assert.equal(folders.get("Acapela").files.size,1);assert.equal(folders.get("Message_Banking").files.size,1);
  processed.token="changed";assert.equal(await current(),false);
 });
+
+import {ensureProcessed} from "../public/src/save-all.js";
+import {profileFromSelection} from "../public/src/processing-engine.js";
+test("first Save automatically selects noise reduction when the trial improves the actual recording",async()=>{
+ const id="b".repeat(32),rate=32000,frames=rate*5,pcm=new Int16Array(frames);
+ let seed=1;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296*2-1;};
+ const ambient=Float32Array.from({length:rate*2},()=>.014*rand());
+ const profile={...profileFromSelection(ambient,rate,0,2),deviceId:"mic"};
+ for(let i=0;i<frames;i++)pcm[i]=Math.round(32767*(.014*rand()+(i>=rate&&i<rate*4?.14*Math.sin(i*.08):0)));
+ const m={id,title:"Noisy story",sampleRate:rate,microphoneId:"mic",encoding:"pcm-s16le",channels:1,bitDepth:16,frames,bytes:pcm.byteLength,chunkCount:1,status:"completed"};
+ let choices,inspection;
+ const store={get:async()=>m,getAmbientSample:async()=>({profile,audio:new Blob(["ambient"]),capturedAt:1}),
+  getRecordingStatuses:async()=>({}),getProcessedAudio:async()=>null,readChunk:async()=>({recordingId:id,sequence:0,frames,pcm:pcm.buffer}),
+  lockEdgeTrim:async(_,trim)=>trim,beginProcessing:async(_,token,selected)=>{choices=selected;},commitProcessed:async(_,token,artifact)=>{inspection=artifact.inspection;return {token};},failProcessing:async()=>{}};
+ await ensureProcessed(store,m);
+ assert.equal(choices.noise,true);assert.equal(inspection.noiseAssessment.recommended,true);assert.ok(inspection.noiseAssessment.reductionDb>=3);
+});

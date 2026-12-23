@@ -272,6 +272,13 @@ function makeStore(db,clock,crypto){
    if(meta?.state!=="ready"){set(null);return;}
    get("control","processed-audio-"+id,entry=>set(entry?.token===meta.token&&entry.blob?.size===meta.bytes?{...meta,blob:entry.blob,inspection:entry.inspection||null,levels:entry.levels||null}:null));
   })),
+  recordNoiseAssessment:(id,token,assessment)=>run(["control"],"readwrite",({tx,get,set})=>get("control","processing-"+id,meta=>{
+   if(meta?.state!=="ready"||meta.token!==token){set(false);return;}
+   get("control","processed-audio-"+id,entry=>{
+    if(entry?.token!==token||!entry.inspection){set(false);return;}
+    tx.objectStore("control").put({...entry,inspection:{...entry.inspection,noiseAssessment:assessment}});set(true);
+   });
+  })),
   getProcessedWav:id=>run(["control"],"readonly",({get,set})=>get("control","processing-"+id,meta=>{
    if(meta?.state!=="ready"){set(null);return;}
    get("control","processed-audio-"+id,entry=>set(entry?.token===meta.token&&entry.pcmWav?{...entry.pcmWav,token:meta.token}:null));
