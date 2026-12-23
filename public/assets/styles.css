@@ -552,3 +552,11 @@ html[data-contrast="high"] .recording-status-pill[data-complete="true"] { backgr
 .library-tag-suggestions { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.5rem; }
 .library-tag-suggestions button { min-height:48px; padding:.5rem 1rem; max-width:100%; overflow-wrap:anywhere; text-align:left; }
 .library-tag-suggestions[hidden] { display:none; }
+
+/* Filename editing and device folder browsing stay beside the card heading. */
+.library-name-row { display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin-bottom:.4rem; }
+.library-name-row h2 { flex:1 1 12rem;min-width:0;margin:0; }
+.library-name-row input { flex:1 1 12rem;min-width:0;width:auto;font:inherit;min-height:56px; }
+.library-name-row button { min-height:56px;font:inherit;font-weight:650; }
+.library-name-row [hidden] { display:none; }
+@media(max-width:42rem) { .library-name-row h2,.library-name-row input { flex-basis:100%; } .library-name-row button { flex:1 1 auto; } }

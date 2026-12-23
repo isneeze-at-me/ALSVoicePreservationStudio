@@ -4,7 +4,7 @@ test("each library card has dedicated playback and save controls and compact inl
 
 test("Save directly prepares only the original WAV, not a format chooser",()=>{const s=read("src/library-page.js");assert.doesNotMatch(s,/Post-processed MP3|prepareMp3|formats\.append|saveProcessedDevice\(/);assert.match(s,/void prepareDownload\(m,download,partBox\)/);assert.match(s,/await folderSaver.ensureFolder\(\)/);assert.match(s,/await buildOriginalWav\(db,m.id/);assert.match(s,/link\.click\(\)/);});
 
-test("Edit navigates to selected recording post-processing page; approval removed",()=>{const s=read("src/library-page.js"),h=read("post-processing.html"),p=read("src/post-processing-page.js");assert.match(s,/button\("Edit"/);assert.match(s,/post-processing.html#id=/);assert.match(s,/actions.append\(play,download,editAudio,remove\)/);assert.doesNotMatch(h,/id="processing-approve"|Approve Recording/);assert.match(p,/db.updateRecording/);});
+test("Filters navigate to selected recording post-processing page; approval removed",()=>{const s=read("src/library-page.js"),h=read("post-processing.html"),p=read("src/post-processing-page.js");assert.match(s,/button\("Filters"/);assert.match(s,/post-processing.html#id=/);assert.match(s,/actions.append\(play,download,editAudio,remove\)/);assert.doesNotMatch(h,/id="processing-approve"|Approve Recording/);assert.match(p,/db.updateRecording/);});
 
 test("rename is on Edit page and deletion confirmation is compact and card-local",()=>{const s=read("src/library-page.js"),h=read("recordings.html"),p=read("src/post-processing-page.js");assert.doesNotMatch(s,/button\("Rename"/);assert.doesNotMatch(h,/id="library-delete"|id="library-edit"/);assert.match(s,/confirmRow.className="library-download-options library-inline-delete"/);assert.match(s,/deletePanel!==confirmRow/);assert.match(s,/db.deleteRecording\(m.id\)/);assert.match(s,/partBox,confirmRow\)/);assert.match(p,/db.updateRecording\(record.id,\{title\}\)/);});
 
@@ -33,7 +33,7 @@ test("save attempts release the prepared WAV while keeping multipart controls av
 
 test("recording delete confirmation has only Cancel and combined Confirm Delete",()=>{const s=read("src/library-page.js"),d=read("src/device-delete.js");assert.match(s,/confirmRow.append\(warning,keep,confirm\)/);assert.match(s,/await deleteDeviceWavs\(/);assert.match(s,/await deleteProcessedDevice\(mp3Device\);await db.deleteRecording\(m.id\)/);assert.doesNotMatch(s+d,/Delete from My Recordings only/);});
 
-test("Edit stays disabled until a complete verified WAV is saved and refreshes immediately",()=>{
+test("Filters stay disabled until a complete verified WAV is saved and refreshes immediately",()=>{
  const s=read("src/library-page.js");
  assert.match(s,/const saved=recordingStatus\(m\).saved;edit.disabled=!saved/);
  assert.match(s,/tip.textContent="Save file before editing"/);

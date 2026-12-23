@@ -7,12 +7,12 @@ const source=readFileSync(new URL("../public/src/library-page.js",import.meta.ur
 const code=source.slice(source.indexOf("function updateEdit("),source.indexOf("function render(){"));
 const node=()=>({dataset:{},children:[],attributes:{},replaceChildren(...children){this.children=children;},append(...children){this.children.push(...children);},setAttribute(k,v){this.attributes[k]=v;},removeAttribute(k){delete this.attributes[k];}});
 const m={id:"story",title:"Story",chunkCount:2};
-test("Edit tip is visible for unsaved and partial WAVs, removed for a fully verified copy",()=>{
+test("Filters tip is visible for unsaved and partial WAVs, removed for a fully verified copy",()=>{
  const sandbox=vm.createContext({recordingStatus,document:{createTextNode:s=>s,createElement:node}});
  vm.runInContext(code,sandbox);const edit=node();
  sandbox.updateEdit(edit,m);assert.equal(edit.disabled,true);assert.equal(edit.children[1].textContent,"Save file before editing");
  sandbox.updateEdit(edit,{...m,deviceCopy:{chunkCount:2,ranges:[[0,1]]}});assert.equal(edit.disabled,true);
- sandbox.updateEdit(edit,{...m,deviceCopy:{chunkCount:2,ranges:[[0,2]]}});assert.equal(edit.disabled,false);assert.deepEqual(edit.children,["Edit"]);
+ sandbox.updateEdit(edit,{...m,deviceCopy:{chunkCount:2,ranges:[[0,2]]}});assert.equal(edit.disabled,false);assert.deepEqual(edit.children,["Filters"]);
 });
 test("single WAV save acquires folder before preparation and automatically invokes the save",async()=>{
  const events=[],link=node(),partBox=node();

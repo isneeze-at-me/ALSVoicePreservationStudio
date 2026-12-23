@@ -1,3 +1,4 @@
+import {createFilenameEditor,canBrowseSavedLocation,browseSavedLocation} from "./recording-card-controls.js?v=1";
 import {finishRecordingSave} from "./save-all.js?v=save-all-1";
 import {isSaveCurrent} from "./recording-status.js?v=save-all-1";
 import {createCategoryField} from "./category-field.js?v=3";
@@ -20,7 +21,7 @@ let db=null,closed=false,items=[],busy=false,deletePanel=null,deleteButton=null,
 let active=null,playJob=null,playVersion=0,playUrl=null,timer=null,playing=false,started=false,envelope=null,partPlan=[],partIndex=0,offset=0;
 const folderSaver=createFolderSaver(()=>db);
 const nativeRequests=new Set();
-const acapela=startAcapelaSync({getStore:()=>db,status:$("acapela-status"),choose:$("acapela-choose-folder"),chooseFolder:async()=>{await folderSaver.load();return folderSaver.ensureFolder();},canRun:()=>!closed&&!busy});
+const acapela=startAcapelaSync({getStore:()=>db,status:$("acapela-status"),canRun:()=>!closed&&!busy});
 const transcriptionDrafts=new Map();
 const categoryDrafts=new Map();
 const transcriptionProgressById=new Map();
@@ -101,11 +102,12 @@ audio.addEventListener("timeupdate",tick);
 audio.addEventListener("pause",()=>{if(started&&playing&&audio.paused&&!audio.ended)stopPlayback();});
 audio.addEventListener("ended",async()=>{if(!active||!playing||!started)return;const v=playVersion;offset+=partPlan[partIndex].bytes/2/active.m.sampleRate;if(++partIndex>=partPlan.length){stopPlayback();status.textContent="Playback finished.";return;}try{await loadPart(v);}catch(e){if(v===playVersion){stopPlayback();status.textContent=e.message;}}});
 audio.addEventListener("error",()=>{if(active&&playUrl){stopPlayback();status.textContent="Playback failed.";}});
-// Edit must follow a complete verified original, not merely browser storage.
-function updateSave(save,m){if(!save)return;const current=isSaveCurrent(m);save.setAttribute("aria-disabled",String(!m.frames||current));save.title=current?"All files saved. Edit to enable Save again.":"";}
+// Filters require a complete verified WAV. Filename edits are independent.
+function saveIsCurrent(m){const info=folderSaver.info();return Boolean(info.name)&&info.permission!=="denied"&&isSaveCurrent(m);}
+function updateSave(save,m){if(!save)return;const current=saveIsCurrent(m);save.setAttribute("aria-disabled",String(!m.frames||current));save.title=current?"All files saved. Edit to enable Save again.":"";}
 function updateEdit(edit,m){
- const saved=recordingStatus(m).saved;edit.disabled=!saved;edit.replaceChildren(document.createTextNode("Edit"));
- if(!saved){const tip=document.createElement("span");tip.className="library-edit-tip";tip.textContent="Save file before editing";edit.append(tip);edit.title=tip.textContent;edit.setAttribute("aria-label","Edit — save file before editing");}
+ const saved=recordingStatus(m).saved;edit.disabled=!saved;edit.replaceChildren(document.createTextNode("Filters"));
+ if(!saved){const tip=document.createElement("span");tip.className="library-edit-tip";tip.textContent="Save file before editing";edit.append(tip);edit.title=tip.textContent;edit.setAttribute("aria-label","Filters — save file before editing");}
  else{edit.removeAttribute("title");edit.removeAttribute("aria-label");}
 }
 async function prepareDownload(m,link,partBox,selectedRange=null,index){
@@ -137,11 +139,12 @@ async function prepareDownload(m,link,partBox,selectedRange=null,index){
  // native download or file-picker-only browser may need a fresh gesture.
  if(ready&&!closed&&v===downloadVersion&&(folderSaver.supported&&!nativeFallback||navigator.userActivation?.isActive))link.click();
 }
+function updateLocation(button,m){if(!button)return;const available=canBrowseSavedLocation(m.deviceCopy);button.disabled=!available;button.title=available?"Browse the saved recording folder":"Save the recording to browse its file location.";}
 function render(){
  const totals=libraryTotals(items);$("library-total-count").textContent=totals.count;$("library-total-time").textContent=playbackTime(totals.seconds);$("library-saved-time").textContent=playbackTime(totals.savedSeconds);$("library-total-size").textContent=formatBytes(totals.bytes);
  list.replaceChildren();const rows=sortedRecordings(items,$("library-sort").value,$("library-filter").value);
  for(const m of rows){
-  const card=document.createElement("article"),h=document.createElement("h2"),p=document.createElement("p"),tag=document.createElement("div"),actions=document.createElement("div");card.className="library-card";h.textContent=m.title;p.className="library-meta";p.textContent=new Date(m.createdAt).toLocaleString()+" · "+recordingDuration(m)+" · "+formatBytes(m.bytes)+(m.status==="interrupted"?" · Recovered":"");
+  const card=document.createElement("article"),p=document.createElement("p"),tag=document.createElement("div"),actions=document.createElement("div");card.className="library-card";p.className="library-meta";p.textContent=new Date(m.createdAt).toLocaleString()+" · "+recordingDuration(m)+" · "+formatBytes(m.bytes)+(m.status==="interrupted"?" · Recovered":"");
   tag.className="recording-status-row";tag.dataset.statusFor=m.id;tag.setAttribute("aria-label","Recording status");renderStatusRow(tag,m);
   actions.className="library-actions";
   const play=button("Playback",()=>void togglePlayback(player));play.disabled=!m.frames;
@@ -149,12 +152,23 @@ function render(){
   const download=document.createElement("a");download.className="button";download.href="#";download.textContent="Save";download.dataset.label="Save";
   download.dataset.saveFor=m.id;updateSave(download,m);
   download.addEventListener("click",e=>{
-   if(busy||closed||!m.frames||isSaveCurrent(m)){e.preventDefault();return;}
+   if(busy||closed||!m.frames||saveIsCurrent(m)){e.preventDefault();return;}
    if(download.hasAttribute("download")){void saveReady(e);return;}
    e.preventDefault();closeDelete();closeDownloadOptions();activePartBox=partBox;void prepareDownload(m,download,partBox);
   });
-  const editAudio=button("Edit",()=>{if(busy||closed||!recordingStatus(m).saved)return;closePanels();window.location.assign("post-processing.html#id="+encodeURIComponent(m.id));});
+  const editAudio=button("Filters",()=>{if(busy||closed||!recordingStatus(m).saved)return;closePanels();window.location.assign("post-processing.html#id="+encodeURIComponent(m.id));});
   editAudio.dataset.editFor=m.id;updateEdit(editAudio,m);
+  const titleEditor=createFilenameEditor(m,{canEdit:()=>!busy&&!closed&&Boolean(db),onError:e=>{status.textContent=e.message||"File name not saved.";},save:async value=>{
+   busy=true;
+   try{const saved=await db.updateRecording(m.id,{title:value});m.title=saved.title;m.updatedAt=saved.updatedAt;updateSave(download,m);status.textContent="File name saved. Select Save to update the device files.";void refreshBackupStatus(db,$("library-backup-status"));return m.title;}
+   finally{busy=false;void acapela.run();}
+  }});
+  const location=button("Open File Location",async()=>{
+   if(busy||closed)return;
+   try{const result=await browseSavedLocation(m.deviceCopy);if(result==="unavailable")status.textContent="File location browsing is unavailable. Save the recording in Chrome or Edge.";}
+   catch(e){status.textContent="Could not browse the saved folder. Check folder access or use File Explorer.";}
+  });
+  location.dataset.locationFor=m.id;updateLocation(location,m);titleEditor.row.append(location);
   const confirmRow=document.createElement("div");confirmRow.className="library-download-options library-inline-delete";confirmRow.id="delete-options-"+m.id;confirmRow.hidden=true;
   const warning=document.createElement("p");warning.textContent="Permanently delete this recording and any verified audio files saved by the studio? This cannot be undone.";
   const keep=button("Cancel",()=>{closeDelete();remove.focus();});
@@ -174,7 +188,7 @@ function render(){
    try{const saved=await db.updateRecording(m.id,{categories:value});m.categories=saved.categories;m.updatedAt=saved.updatedAt;updateSave(download,m);void refreshBackupStatus(db,$("library-backup-status"));return saved.categories;}
    finally{busy=false;void acapela.run();}
   }});
-  transcription.dataset.transcriptionFor=m.id;const progress=transcriptionProgressById.get(m.id);if(progress)transcription.setProgress(transcriptionProgress(progress),progress.stage);actions.append(play,download,editAudio,remove);card.append(h,p,tag,transcription,categories,actions,player.row,partBox,confirmRow);list.append(card);
+  transcription.dataset.transcriptionFor=m.id;const progress=transcriptionProgressById.get(m.id);if(progress)transcription.setProgress(transcriptionProgress(progress),progress.stage);actions.append(play,download,editAudio,remove);card.append(titleEditor.row,p,tag,transcription,categories,actions,player.row,partBox,confirmRow);list.append(card);
  }
  status.textContent=rows.length?rows.length+" of "+totals.count+" recordings · "+totals.savedCount+" saved to device.":totals.count?"No recordings match this filter.":"No saved recordings yet.";
 }
@@ -200,7 +214,7 @@ async function syncPendingTranscripts(){
  if(closed||!db||document.hidden||busy)return;
  const copies=await db.getRecordingStatuses(items.map(m=>m.id)).catch(()=>null);
  if(!copies||closed||busy)return;
- for(const item of items){item.deviceCopy=copies[item.id];updateSave(list.querySelector('[data-save-for="'+item.id+'"]'),item);const row=list.querySelector('[data-status-for="'+item.id+'"]');if(row)renderStatusRow(row,item);const edit=list.querySelector('[data-edit-for="'+item.id+'"]');if(edit)updateEdit(edit,item);}
+ for(const item of items){item.deviceCopy=copies[item.id];updateSave(list.querySelector('[data-save-for="'+item.id+'"]'),item);const row=list.querySelector('[data-status-for="'+item.id+'"]');if(row)renderStatusRow(row,item);const edit=list.querySelector('[data-edit-for="'+item.id+'"]');if(edit)updateEdit(edit,item);updateLocation(list.querySelector('[data-location-for="'+item.id+'"]'),item);}
  for(const item of items.filter(needsTranscription)){
   try{const latest=await db.get(item.id);if(closed||!latest)continue;
    if(latest.transcriptionState!==item.transcriptionState||latest.transcription!==item.transcription){
@@ -212,4 +226,4 @@ async function syncPendingTranscripts(){
  void queue.run();
 }
 setInterval(()=>void syncPendingTranscripts(),5000);
-document.addEventListener("visibilitychange",()=>{if(document.hidden)void queue.stop();else void queue.run();});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)void queue.stop();else{void queue.run();void folderSaver.load().then(()=>{if(!closed&&!busy)for(const m of items)updateSave(list.querySelector('[data-save-for="'+m.id+'"]'),m);});}});
