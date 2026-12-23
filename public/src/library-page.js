@@ -1,4 +1,4 @@
-import {createCategoryField} from "./category-field.js?v=2";
+import {createCategoryField} from "./category-field.js?v=3";
 import {startAcapelaSync} from "./acapela-auto.js?v=4";
 import {createTranscriptionQueue,transcriptionProgress} from "./whisper-queue.js?v=2";
 import {createTranscriptionField} from "./transcription-field.js?v=whisper-blink-1";
@@ -162,7 +162,7 @@ function render(){
    try{const saved=await db.updateRecording(m.id,{transcription:value});m.transcription=saved.transcription;m.transcriptionState=saved.transcriptionState;void refreshBackupStatus(db,$("library-backup-status"));}
    finally{busy=false;void acapela.run();}
   }});
-  const categories=createCategoryField(m,{drafts:categoryDrafts,save:async value=>{
+  const categories=createCategoryField(m,{drafts:categoryDrafts,getTags:()=>items.flatMap(r=>r.categories||[]),save:async value=>{
    if(busy||closed||!db)throw Error("Please finish the current action and try again.");
    busy=true;
    try{const saved=await db.updateRecording(m.id,{categories:value});m.categories=saved.categories;void refreshBackupStatus(db,$("library-backup-status"));return saved.categories;}
