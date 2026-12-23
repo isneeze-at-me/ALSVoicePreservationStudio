@@ -36,7 +36,7 @@ async function saveReady(event){
   if(!confirmNativeWav(item?.deviceCopy,part,nativeRequests)){event.preventDefault();status.textContent="Saving cancelled. The browser copy is unchanged.";}
   fallbackRecordingId=null;return;
  }
- event.preventDefault();busy=true;const v=downloadVersion;
+ event.preventDefault();busy=true;const v=downloadVersion;setSaveProgress(downloadLink,true);
  function fallback(){if(v!==downloadVersion||closed)return;nativeFallback=true;fallbackRecordingId=part.id;status.textContent="File save could not be verified. Select Save again to use your browser’s normal save option.";}
  try{
   const outcome=await saveRecordingWav({folder:folderSaver,blob:preparedWav,filename:preparedName,store:db,range:part,copy:item?.deviceCopy});
@@ -65,7 +65,7 @@ function meterLevel(card,peak){
 function tick(){if(active&&playing){active.time.textContent=playbackTime(offset+audio.currentTime)+" / "+playbackTime(playbackDuration);meterLevel(active,playbackPeak(envelope,audio.currentTime));}}
 function releaseAudio(){clearInterval(timer);timer=null;started=false;audio.pause();audio.removeAttribute("src");audio.load();if(playUrl)URL.revokeObjectURL(playUrl);playUrl=null;envelope=null;}
 function stopPlayback(){playVersion++;playJob?.abort();playJob=null;playing=false;releaseAudio();if(active){active.play.textContent="Playback";active.row.hidden=true;meterLevel(active,0);}active=null;partPlan=[];partIndex=0;offset=0;playbackDuration=0;playbackKind="original";}
-function clearDownload(){nativeFallback=false;preparedWav=preparedName=preparedRange=null;downloadVersion++;downloadJob?.abort();downloadJob=null;if(downloadLink){downloadLink.removeAttribute("aria-disabled");downloadLink.removeAttribute("download");downloadLink.setAttribute("href","#");downloadLink.textContent=downloadLink.dataset.label||"Save";}if(downloadUrl)URL.revokeObjectURL(downloadUrl);downloadUrl=null;downloadLink=null;}
+function clearDownload(){nativeFallback=false;preparedWav=preparedName=preparedRange=null;downloadVersion++;downloadJob?.abort();downloadJob=null;if(downloadLink){setSaveProgress(downloadLink,false);downloadLink.removeAttribute("download");downloadLink.setAttribute("href","#");}if(downloadUrl)URL.revokeObjectURL(downloadUrl);downloadUrl=null;downloadLink=null;}
 function closeDownloadOptions(){clearDownload();if(activePartBox){activePartBox.hidden=true;activePartBox.replaceChildren();}activePartBox=null;}
 function closeDelete(){if(deletePanel)deletePanel.hidden=true;if(deleteButton)deleteButton.setAttribute("aria-expanded","false");deletePanel=deleteButton=null;}
 function closePanels(){stopPlayback();closeDownloadOptions();closeDelete();}
@@ -104,18 +104,27 @@ audio.addEventListener("ended",async()=>{if(!active||!playing||!started)return;c
 audio.addEventListener("error",()=>{if(active&&playUrl){stopPlayback();status.textContent="Playback failed.";}});
 // Filters require a complete verified WAV. Filename edits are independent.
 function saveIsCurrent(m){const info=folderSaver.info();return Boolean(info.name)&&info.permission!=="denied"&&isSaveCurrent(m);}
-function updateSave(save,m){if(!save)return;const current=saveIsCurrent(m);save.setAttribute("aria-disabled",String(!m.frames||current));save.title=current?"All files saved. Edit to enable Save again.":"";}
+function updateSave(save,m){if(!save||save.getAttribute("aria-busy")==="true")return;const current=saveIsCurrent(m);save.setAttribute("aria-disabled",String(!m.frames||current));save.title=current?"All files saved. Edit to enable Save again.":"";}
 function updateEdit(edit,m){
  const saved=recordingStatus(m).saved;edit.disabled=!saved;edit.replaceChildren(document.createTextNode("Filters"));
  if(!saved){const tip=document.createElement("span");tip.className="library-edit-tip";tip.textContent="Save file before editing";edit.append(tip);edit.title=tip.textContent;edit.setAttribute("aria-label","Filters — save file before editing");}
  else{edit.removeAttribute("title");edit.removeAttribute("aria-label");}
+}
+function setSaveProgress(link,saving){
+ if(!link)return;
+ if(saving){
+  const label=document.createElement("span");label.className="library-saving-label";label.textContent="Saving Files...";
+  link.replaceChildren(label);link.setAttribute("aria-busy","true");link.setAttribute("aria-disabled","true");
+ }else{
+  link.removeAttribute("aria-busy");link.removeAttribute("aria-disabled");link.textContent=link.dataset.label||"Save";
+ }
 }
 async function prepareDownload(m,link,partBox,selectedRange=null,index){
  if(busy||closed||!db)return;
  // Open the directory picker from the original user gesture, before the
  // potentially lengthy PCM-to-WAV preparation. Retain the granted parent.
  clearDownload();downloadLink=link;const v=downloadVersion;downloadJob=new AbortController();const signal=downloadJob.signal;
- busy=true;link.textContent="Preparing…";link.setAttribute("aria-disabled","true");status.textContent="Preparing original WAV…";
+ busy=true;setSaveProgress(link,true);status.textContent="Preparing original WAV…";
  let ready=false;
  try{
   if(folderSaver.supported&&fallbackRecordingId!==m.id){const folder=await folderSaver.ensureFolder();if(v!==downloadVersion||closed)return;if(!folder){status.textContent="Folder access is needed. Select Save again.";clearDownload();return;}}
@@ -130,7 +139,7 @@ async function prepareDownload(m,link,partBox,selectedRange=null,index){
   }
   const wav=await buildOriginalWav(db,m.id,{...plan[0],signal});if(v!==downloadVersion||closed)return;
   preparedWav=wav.blob;preparedRange={id:m.id,startChunk:wav.startChunk,endChunk:wav.endChunk};preparedName=deviceWavFilename(m.title,index);
-  downloadUrl=URL.createObjectURL(wav.blob);link.href=downloadUrl;link.download=preparedName;link.removeAttribute("aria-disabled");nativeFallback=fallbackRecordingId===m.id;
+  downloadUrl=URL.createObjectURL(wav.blob);link.href=downloadUrl;link.download=preparedName;setSaveProgress(link,false);nativeFallback=fallbackRecordingId===m.id;
   link.textContent=index?"Save Part "+index:"Save";
   status.textContent="Audio ready. Select Save if your browser requires another click.";ready=true;
  }catch(e){if(v===downloadVersion){status.textContent=e?.name==="AbortError"?"Saving cancelled. The browser copy is unchanged.":e.message||"Could not prepare the file for saving.";clearDownload();}}
