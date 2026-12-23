@@ -1,9 +1,9 @@
-import {startAcapelaSync} from "./acapela-auto.js?v=2";
+import {startAcapelaSync} from "./acapela-auto.js?v=3";
 import {renderStatusRow} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-next-2";
 import {NOISE_REDUCTION_VERSION} from "./noise-reduction.js?v=smooth-noise-4";
 import {runInlineAmbientTest} from "./inline-ambient-test.js?v=1";
-import {openRecordingStore,newLocalId} from "./recording-storage.js?v=acapela-1";
+import {openRecordingStore,newLocalId} from "./recording-storage.js?v=acapela-pcm-1";
 import {recordingDuration} from "./recovery.js";
 import {formatBytes} from "./library-model.js";
 import {analyzeRecording,analysisAdvice} from "./recording-analysis.js?v=spectral-edge-5";
@@ -168,7 +168,16 @@ async function generateProcessed(){
   const levels=await playbackEnvelope(w,{signal:controller.signal});
   const artifact=await encodeProcessedMp3(w,{signal:controller.signal,onProgress:p=>{if(current())renderStatus.textContent="Creating 192 kbps MP3… "+Math.round(p*100)+"%";}});
   if(!current())return;
-  const meta=await store.commitProcessed(sourceRecord.id,token,{...artifact,inspection:inspection?{...inspection,edgeTrim:crop,noiseReductionVersion:NOISE_REDUCTION_VERSION,noiseReduction:w.noiseReduction}:null,levels});if(!current())return;
+  const payload={...artifact,inspection:inspection?{...inspection,edgeTrim:crop,noiseReductionVersion:NOISE_REDUCTION_VERSION,noiseReduction:w.noiseReduction}:null,levels};
+  let meta;
+  try{meta=await store.commitProcessed(sourceRecord.id,token,{...payload,pcmWav:{blob:w.blob,frames:w.frames,sampleRate:w.sampleRate}});}
+  catch(e){
+   // If the extra lossless cache exceeds storage, keep the normal MP3
+   // processing workflow intact. Acapela can decode the committed MP3.
+   if(e?.name!=="QuotaExceededError"||!current())throw e;
+   meta=await store.commitProcessed(sourceRecord.id,token,payload);
+  }
+  if(!current())return;
   if(!meta)throw Error("Processing selections changed in another tab. Reopen this recording.");
   // Play the actual MP3. The meter follows the processed PCM envelope.
   enhancedWav=artifact;enhancedLevels=levels;showNoiseMeasurement(w.noiseReduction);setProcessing(meta);renderStatus.textContent="Processed MP3 ready (192 kbps).";

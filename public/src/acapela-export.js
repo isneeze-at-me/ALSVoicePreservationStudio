@@ -1,9 +1,11 @@
-import {buildOriginalWav,wavFilename} from "./wav-export.js?v=acapela-1";
+import {wavHeader,wavFilename} from "./wav-export.js?v=acapela-1";
 import {zipStore,sha256} from "./zip-store.js?v=acapela-1";
 import {md5Blob} from "./md5.js?v=1";
+import {encodePreview} from "./processing-engine.js?v=preserve-pauses-1";
 import {writeVerifiedFile} from "./device-save.js?v=audio-folders-1";
 export const ACAPELA_FILENAME="ALSVoicePreservationStudio.zip";
 const ZIP32_LIMIT=0xffffffff;
+const EXPORT_VERSION="processed-mono-wav-1";
 function guid(id){return id.replace(/^(........)(....)(....)(....)(............)$/,"$1-$2-$3-$4-$5");}
 function timeSpan(frames,rate){const s=Math.floor(frames/rate);return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(v=>String(v).padStart(2,"0")).join(":");}
 export async function acapelaSnapshot(store){
@@ -11,10 +13,37 @@ export async function acapelaSnapshot(store){
  const records=(await store.list()).filter(m=>["completed","interrupted"].includes(m.status)&&m.frames>0).sort((a,b)=>a.id.localeCompare(b.id));
  if(records.some(m=>!m.transcription?.trim()||m.transcriptionState==="pending"))return {state:"waiting",records};
  const statuses=await store.getRecordingStatuses(records.map(m=>m.id));
- const fingerprint=await sha256(new Blob([JSON.stringify(records.map(m=>[m,statuses[m.id]?.processing?.token??null]))]));
- return {state:records.length?"ready":"empty",records,fingerprint};
+ if(records.some(m=>statuses[m.id]?.processing?.state!=="ready"||!statuses[m.id]?.processing?.token))return {state:"waiting",records};
+ const fingerprint=await sha256(new Blob([JSON.stringify([EXPORT_VERSION,records.map(m=>[m,statuses[m.id]?.processing?.token??null])])]));
+ return {state:records.length?"ready":"empty",records:records.map(m=>({...m,processingToken:statuses[m.id]?.processing?.token})),fingerprint};
 }
-export async function buildAcapelaZip(store,records,{signal}={}){
+async function decodeMp3(blob,rate){
+ const Offline=globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext;
+ if(!Offline)throw Error("This browser cannot convert existing processed MP3 recordings to WAV.");
+ return new Offline(1,1,rate).decodeAudioData(await blob.arrayBuffer());
+}
+export async function processedMonoWav(store,record,{signal,decode=decodeMp3}={}){
+ const check=()=>{if(signal?.aborted)throw Error("Export cancelled.");};check();
+ const pcm=await store.getProcessedWav(record.id);check();
+ if(pcm){
+  if(pcm.token!==record.processingToken)throw Error("Processing changed. Waiting for the current audio.");
+  const header=new Uint8Array(wavHeader(pcm.sampleRate,pcm.frames*2)),actual=new Uint8Array(await pcm.blob.slice(0,44).arrayBuffer());
+  if(pcm.frames<1||pcm.blob.size!==44+pcm.frames*2||actual.length!==44||actual.some((v,i)=>v!==header[i]))throw Error("Invalid processed mono WAV.");
+  return pcm;
+ }
+ // Older recordings only stored their processed MP3. Decode the committed
+ // derivative, not the original, and export standard 16-bit mono PCM.
+ const mp3=await store.getProcessedAudio(record.id);check();
+ if(!mp3||mp3.token!==record.processingToken)throw Error("Current processed audio is unavailable. Reprocess this recording.");
+ const audio=await decode(mp3.blob,mp3.sampleRate);check();
+ if(audio.sampleRate!==mp3.sampleRate||!audio.numberOfChannels||!audio.length)throw Error("Unable to decode processed audio.");
+ const frames=Math.min(audio.length,mp3.frames),samples=new Float32Array(frames);
+ for(let ch=0;ch<audio.numberOfChannels;ch++){
+  const data=audio.getChannelData(ch);for(let i=0;i<frames;i++)samples[i]+=data[i]/audio.numberOfChannels;
+ }
+ check();return {blob:encodePreview(samples,audio.sampleRate),frames,sampleRate:audio.sampleRate};
+}
+export async function buildAcapelaZip(store,records,{signal,decode}={}){
  const entries=[],messages=[],names=new Set();
  for(const m of records){
   if(signal?.aborted)throw Error("Export cancelled.");
@@ -22,10 +51,10 @@ export async function buildAcapelaZip(store,records,{signal}={}){
   let filename=wavFilename(m.title,m.id);
   if(names.has(filename.toLowerCase()))filename="Recording_"+m.id+".wav";
   names.add(filename.toLowerCase());
-  const {blob}=await buildOriginalWav(store,m.id,{signal,maxData:ZIP32_LIMIT-36});
+  const {blob,frames,sampleRate}=await processedMonoWav(store,m,{signal,decode});
   messages.push({Id:guid(m.id),FileName:filename,FileContentMd5:await md5Blob(blob,{signal}),Label:m.transcription,
    TranscribeFileWhenUploaded:false,Transcription:{Text:m.transcription,Source:"user",Verified:m.transcriptionState==="manual"},Tags:[],
-   Length:timeSpan(m.frames,m.sampleRate),LastModified:new Date(m.updatedAt).toISOString(),CreatedTime:new Date(m.createdAt).toISOString(),
+   Length:timeSpan(frames,sampleRate),LastModified:new Date(m.updatedAt).toISOString(),CreatedTime:new Date(m.createdAt).toISOString(),
    LanguageModelId:"8EB8B3B3-3BFB-4B5B-8311-41A83FE82CB7"});
   entries.push({path:filename,blob});
  }

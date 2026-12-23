@@ -1,3 +1,4 @@
+import {wavHeader} from "../public/src/wav-export.js";
 /** Run in a real browser on localhost. Synthetic data only; isolated DB.
  * See docs/RECORDING-STORAGE.md for instructions. */
 import {openRecordingStore,newLocalId,LEASE_MS} from "../public/src/recording-storage.js";
@@ -47,7 +48,9 @@ export async function runStorageIntegration(){
   }finally{c.close();}
   await b.beginProcessing(recId,t3,{noise:true});
   const updated={...artifact,blob:new Blob(["replacement"],{type:"audio/mpeg"}),inspection:{peakDb:-12,wave:[.25]},levels:{peaks:new Float32Array([.25]),windowFrames:2400,sampleRate:48000}};
-  await b.commitProcessed(recId,t3,updated);
+  const pcmWav={blob:new Blob([wavHeader(48000,4),new Int16Array([10,20])],{type:"audio/wav"}),frames:2,sampleRate:48000};
+  await b.commitProcessed(recId,t3,{...updated,pcmWav});
+  const wav=await b.getProcessedWav(recId);check(wav.token===t3&&wav.frames===2&&wav.blob.size===48,"Exact processed PCM saved with current token");
   const cached=await b.getProcessedAudio(recId);check(await cached.blob.text()==="replacement","MP3 replaced");check(cached.inspection.peakDb===-12&&cached.levels.peaks[0]===.25,"Inspection and meter cache persisted");
   check((await b.lockEdgeTrim(recId)).endFrame===3,"Crop survived MP3 replacement without crop in the inspection");
   const legacy={sourceFrames:4,sampleRate:44100,startFrame:1,endFrame:3},oldToken=newLocalId();
@@ -56,7 +59,7 @@ export async function runStorageIntegration(){
   await b.beginProcessing(id,newLocalId(),{compression:true});
   check(await b.lockEdgeTrim(id)===null,"Old crop cannot be reused");
   check((await b.lockEdgeTrim(id,{...legacy,version:5,startFrame:0,endFrame:4,leadingSilenceFrames:0,trailingSilenceFrames:0})).startFrame===0,"Corrected crop replaces obsolete inspection crop");
-  await b.deleteRecording(recId);check(await b.getProcessedAudio(recId)===null,"Derived audio deleted with recording");
+  await b.deleteRecording(recId);check(await b.getProcessedAudio(recId)===null,"Derived audio deleted with recording");check(await b.getProcessedWav(recId)===null,"Processed WAV deleted with recording");
   await rejects(()=>b.lockEdgeTrim(recId,trim),"invalid");
   return "Storage integration passed";
  }finally{a.close();b.close();await new Promise((resolve,reject)=>{const q=indexedDB.deleteDatabase(name);q.onsuccess=resolve;q.onerror=()=>reject(q.error);q.onblocked=()=>reject(Error("Test database blocked"));});}
