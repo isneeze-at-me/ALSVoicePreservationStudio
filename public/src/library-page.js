@@ -1,3 +1,4 @@
+import {libraryPlaybackPlan,loadLibraryPlaybackPart} from "./library-playback.js?v=1";
 import {createFilenameEditor,canBrowseSavedLocation,browseSavedLocation} from "./recording-card-controls.js?v=1";
 import {finishRecordingSave} from "./save-all.js?v=voice-filters-1";
 import {isSaveCurrent} from "./recording-status.js?v=save-all-1";
@@ -11,14 +12,14 @@ import {openRecordingStore,needsTranscription} from "./recording-storage.js?v=sa
 import {refreshBackupStatus} from "./backup-history.js";
 import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,deviceWavFilename,WAV_MAX_DATA} from "./wav-export.js?v=clean-wav-name-1";
-import {playbackEnvelope,playbackPeak,playbackTime} from "./playback-meter.js?v=2";
+import {playbackPeak,playbackTime} from "./playback-meter.js?v=2";
 import {canVerifySave,saveRecordingWav,confirmNativeWav,createFolderSaver} from "./device-save.js?v=voice-filters-1";
 import {deleteProcessedDevice} from "./processed-device.js?v=save-all-1";
 import {deleteDeviceWavs,hasDeviceCopy} from "./device-delete.js?v=audio-folders-1";
 import {savedRecordings,libraryTotals,sortedRecordings,formatBytes} from "./library-model.js?v=auto-mp3-1";
 const $=id=>document.getElementById(id),status=$("library-status"),list=$("library-list"),audio=$("library-audio");
 let db=null,closed=false,items=[],busy=false,deletePanel=null,deleteButton=null,loadVersion=0;
-let active=null,playJob=null,playVersion=0,playUrl=null,timer=null,playing=false,started=false,envelope=null,partPlan=[],partIndex=0,offset=0;
+let active=null,playJob=null,playVersion=0,playUrl=null,timer=null,playing=false,started=false,envelope=null,partPlan=[],partIndex=0,offset=0,playbackDuration=0,playbackKind="original";
 const folderSaver=createFolderSaver(()=>db);
 const nativeRequests=new Set();
 const acapela=startAcapelaSync({getStore:()=>db,status:$("acapela-status"),canRun:()=>!closed&&!busy});
@@ -61,9 +62,9 @@ const button=(label,action)=>{const b=document.createElement("button");b.type="b
 function meterLevel(card,peak){
  drawDbMeter(card.meter,meterPeakDb(peak));
 }
-function tick(){if(active&&playing){active.time.textContent=playbackTime(offset+audio.currentTime)+" / "+recordingDuration(active.m);meterLevel(active,playbackPeak(envelope,audio.currentTime));}}
+function tick(){if(active&&playing){active.time.textContent=playbackTime(offset+audio.currentTime)+" / "+playbackTime(playbackDuration);meterLevel(active,playbackPeak(envelope,audio.currentTime));}}
 function releaseAudio(){clearInterval(timer);timer=null;started=false;audio.pause();audio.removeAttribute("src");audio.load();if(playUrl)URL.revokeObjectURL(playUrl);playUrl=null;envelope=null;}
-function stopPlayback(){playVersion++;playJob?.abort();playJob=null;playing=false;releaseAudio();if(active){active.play.textContent="Playback";active.row.hidden=true;meterLevel(active,0);}active=null;partPlan=[];partIndex=0;offset=0;}
+function stopPlayback(){playVersion++;playJob?.abort();playJob=null;playing=false;releaseAudio();if(active){active.play.textContent="Playback";active.row.hidden=true;meterLevel(active,0);}active=null;partPlan=[];partIndex=0;offset=0;playbackDuration=0;playbackKind="original";}
 function clearDownload(){nativeFallback=false;preparedWav=preparedName=preparedRange=null;downloadVersion++;downloadJob?.abort();downloadJob=null;if(downloadLink){downloadLink.removeAttribute("aria-disabled");downloadLink.removeAttribute("download");downloadLink.setAttribute("href","#");downloadLink.textContent=downloadLink.dataset.label||"Save";}if(downloadUrl)URL.revokeObjectURL(downloadUrl);downloadUrl=null;downloadLink=null;}
 function closeDownloadOptions(){clearDownload();if(activePartBox){activePartBox.hidden=true;activePartBox.replaceChildren();}activePartBox=null;}
 function closeDelete(){if(deletePanel)deletePanel.hidden=true;if(deleteButton)deleteButton.setAttribute("aria-expanded","false");deletePanel=deleteButton=null;}
@@ -79,10 +80,9 @@ function createCardPlayback(m,play){
 async function ranges(m,signal){return m.bytes<=WAV_MAX_DATA?[{startChunk:0,endChunk:m.chunkCount,bytes:m.bytes}]:planWavParts(db,m.id,{signal});}
 async function loadPart(version){
  const card=active,signal=playJob.signal,p=partPlan[partIndex];
- const wav=await buildOriginalWav(db,card.m.id,{...p,signal});
- const levels=await playbackEnvelope(wav,{signal});
+ const {blob,envelope:levels}=await loadLibraryPlaybackPart(db,card.m,p,{signal});
  if(version!==playVersion||closed)return;
- releaseAudio();envelope=levels;playUrl=URL.createObjectURL(wav.blob);audio.src=playUrl;
+ releaseAudio();envelope=levels;playUrl=URL.createObjectURL(blob);audio.src=playUrl;
  try{await audio.play();if(version!==playVersion)return;started=true;timer=setInterval(tick,50);tick();}
  catch(e){if(version!==playVersion)return;playing=false;card.play.textContent="Playback";status.textContent="Audio is ready. Select Playback again to start.";}
 }
@@ -95,12 +95,12 @@ async function togglePlayback(card){
  }
  stopPlayback();active=card;playing=true;card.play.textContent="Stop Playback";card.row.hidden=false;card.time.textContent="00:00 / "+recordingDuration(card.m);status.textContent="Preparing recording…";
  const v=playVersion;playJob=new AbortController();
- try{partPlan=await ranges(card.m,playJob.signal);if(v!==playVersion)return;await loadPart(v);if(v===playVersion&&started)status.textContent="Playing "+card.m.title+".";}
+ try{const plan=await libraryPlaybackPlan(db,card.m,{signal:playJob.signal});if(v!==playVersion||closed)return;partPlan=plan.parts;playbackDuration=plan.seconds;playbackKind=plan.kind;card.time.textContent="00:00 / "+playbackTime(playbackDuration);await loadPart(v);if(v===playVersion&&started)status.textContent="Playing "+(playbackKind==="processed"?"processed recording: ":"original recording: ")+card.m.title+"."; }
  catch(e){if(v===playVersion){stopPlayback();status.textContent=e.message||"Playback failed.";}}
 }
 audio.addEventListener("timeupdate",tick);
 audio.addEventListener("pause",()=>{if(started&&playing&&audio.paused&&!audio.ended)stopPlayback();});
-audio.addEventListener("ended",async()=>{if(!active||!playing||!started)return;const v=playVersion;offset+=partPlan[partIndex].bytes/2/active.m.sampleRate;if(++partIndex>=partPlan.length){stopPlayback();status.textContent="Playback finished.";return;}try{await loadPart(v);}catch(e){if(v===playVersion){stopPlayback();status.textContent=e.message;}}});
+audio.addEventListener("ended",async()=>{if(!active||!playing||!started)return;const v=playVersion;offset+=partPlan[partIndex].seconds;if(++partIndex>=partPlan.length){stopPlayback();status.textContent="Playback finished.";return;}try{await loadPart(v);}catch(e){if(v===playVersion){stopPlayback();status.textContent=e.message;}}});
 audio.addEventListener("error",()=>{if(active&&playUrl){stopPlayback();status.textContent="Playback failed.";}});
 // Filters require a complete verified WAV. Filename edits are independent.
 function saveIsCurrent(m){const info=folderSaver.info();return Boolean(info.name)&&info.permission!=="denied"&&isSaveCurrent(m);}
