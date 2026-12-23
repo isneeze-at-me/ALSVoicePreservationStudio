@@ -1,4 +1,4 @@
-import {startAcapelaSync} from "./acapela-auto.js?v=1";
+import {startAcapelaSync} from "./acapela-auto.js?v=2";
 import {createTranscriptionQueue,transcriptionProgress} from "./whisper-queue.js?v=2";
 import {createTranscriptionField} from "./transcription-field.js?v=whisper-blink-1";
 import {renderStatusRow,recordingStatus} from "./recording-status.js?v=auto-mp3-1";

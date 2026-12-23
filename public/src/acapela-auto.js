@@ -1,7 +1,8 @@
-import {syncAcapelaPackage} from "./acapela-export.js?v=1";
+import {syncAcapelaPackage} from "./acapela-export.js?v=2";
 export function startAcapelaSync({getStore,status,choose,chooseFolder,canRun=()=>true}){
  let running=false,controller=null,blockedUntil=0,hasError=false;
- const text=message=>{if(status&&status.textContent!==message)status.textContent=message;};
+ const text=message=>{if(status){if(status.textContent!==message)status.textContent=message;status.hidden=!message;}};
+ text("");
  const supported=typeof globalThis.showDirectoryPicker==="function";
  if(!supported){text("Automatic Acapela ZIP saving requires a browser with folder access, such as Chrome or Edge.");if(choose)choose.hidden=true;return {run:()=>{},stop:()=>{}};}
  const channel=typeof BroadcastChannel==="function"?new BroadcastChannel("alsvoice-transcription-v1"):null;
@@ -12,10 +13,10 @@ export function startAcapelaSync({getStore,status,choose,chooseFolder,canRun=()=
   const store=getStore();if(!store)return;
   running=true;controller=new AbortController();const signal=controller.signal;
   try{
-   const work=async()=>{if(signal.aborted)return;const result=await syncAcapelaPackage(store,{signal,onStatus:text});if(choose)choose.hidden=result!=="permission";hasError=false;};
+   const work=async()=>{if(signal.aborted)return;const result=await syncAcapelaPackage(store,{signal,onStatus:text});if(choose)choose.hidden=result!=="permission";if(hasError)text("");hasError=false;};
    if(navigator.locks)await navigator.locks.request("alsvoice-acapela-export",{ifAvailable:true},lock=>lock?work():undefined);
    else await work();
-  }catch(e){if(!signal.aborted&&!hasError){text("Acapela ZIP could not be updated: "+(e.message||"Check device storage and folder access."));hasError=true;}if(choose)choose.hidden=false;}
+  }catch(e){if(!signal.aborted){text("Acapela ZIP could not be updated: "+(e.message||"Check device storage and folder access."));hasError=true;}if(choose)choose.hidden=false;}
   finally{controller=null;running=false;}
  }
  if(choose)choose.addEventListener("click",async()=>{try{

@@ -1,4 +1,4 @@
-import {startAcapelaSync} from "./acapela-auto.js?v=1";
+import {startAcapelaSync} from "./acapela-auto.js?v=2";
 import {renderStatusRow} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=ambient-next-2";
 import {NOISE_REDUCTION_VERSION} from "./noise-reduction.js?v=smooth-noise-4";

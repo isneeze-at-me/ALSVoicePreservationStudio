@@ -36,9 +36,9 @@ const missing=e=>e?.name==="NotFoundError";
 export async function syncAcapelaPackage(store,{signal,onStatus=()=>{}}={}){
  const snapshot=await acapelaSnapshot(store);
  if(snapshot.state==="recording")return "recording";
- if(snapshot.state==="waiting"){onStatus("Acapela ZIP: waiting for all transcriptions. Review any empty transcription fields. The previous ZIP is retained until the update is ready.");return "waiting";}
+ if(snapshot.state==="waiting")return "waiting";
  const root=await store.getSaveFolder();
- if(!root||await root.queryPermission({mode:"readwrite"})!=="granted"){onStatus("Acapela ZIP: choose a save folder to enable automatic updates.");return "permission";}
+ if(!root||await root.queryPermission({mode:"readwrite"})!=="granted")return "permission";
  const prior=await store.getAcapelaExport();
  if(snapshot.state==="empty"){
   if(prior?.root&&await root.isSameEntry(prior.root)){
@@ -48,13 +48,14 @@ export async function syncAcapelaPackage(store,{signal,onStatus=()=>{}}={}){
    }catch(e){if(!missing(e))throw e;}
    await store.clearAcapelaExport();
   }
-  onStatus("Acapela ZIP: no recordings to export.");return "empty";
+  return "empty";
  }
  const folder=await root.getDirectoryHandle("Acapela",{create:true});
  if(prior?.fingerprint===snapshot.fingerprint&&await root.isSameEntry(prior.root)){
-  try{const file=await (await folder.getFileHandle(ACAPELA_FILENAME)).getFile();if(file.size===prior.size&&file.lastModified===prior.lastModified){onStatus("Acapela ZIP is up to date.");return "current";}}catch(e){if(!missing(e))throw e;}
+  try{const file=await (await folder.getFileHandle(ACAPELA_FILENAME)).getFile();if(file.size===prior.size&&file.lastModified===prior.lastModified){return "current";}}catch(e){if(!missing(e))throw e;}
  }
- onStatus("Creating Acapela ZIP…");
+ onStatus("Saving Acapela ZIP…");
+ try{
  const blob=await buildAcapelaZip(store,snapshot.records,{signal});
  const latest=await acapelaSnapshot(store),currentRoot=await store.getSaveFolder();
  if(signal?.aborted||latest.state!=="ready"||latest.fingerprint!==snapshot.fingerprint||!currentRoot||!await root.isSameEntry(currentRoot))return "changed";
@@ -62,5 +63,6 @@ export async function syncAcapelaPackage(store,{signal,onStatus=()=>{}}={}){
  await writeVerifiedFile(handle,blob);
  const saved=await handle.getFile();
  await store.setAcapelaExport({fingerprint:snapshot.fingerprint,root,size:saved.size,lastModified:saved.lastModified});
- onStatus("Acapela ZIP saved: Acapela/"+ACAPELA_FILENAME);return "saved";
+ return "saved";
+ }finally{onStatus("");}
 }

@@ -42,3 +42,14 @@ test("automatic Acapela ZIP waits, overwrites same file on edit, skips unchanged
  f.setActive(true);assert.equal(await syncAcapelaPackage(f.store),"recording");assert.equal(f.writes,2);
  f.setActive(false);f.setRows([]);assert.equal(await syncAcapelaPackage(f.store),"empty");assert.equal(f.files.size,0);
 });
+
+test("Acapela status is visible only while saving and clears when finished",async()=>{
+ const f=fixture(),messages=[],onStatus=message=>messages.push(message);
+ assert.equal(await syncAcapelaPackage(f.store,{onStatus}),"saved");
+ assert.deepEqual(messages,["Saving Acapela ZIP…",""]);
+ messages.length=0;
+ assert.equal(await syncAcapelaPackage(f.store,{onStatus}),"current");
+ f.setRows([row(id,"")]);
+ assert.equal(await syncAcapelaPackage(f.store,{onStatus}),"waiting");
+ assert.deepEqual(messages,[]);
+});

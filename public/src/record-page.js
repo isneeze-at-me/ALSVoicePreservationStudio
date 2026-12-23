@@ -1,4 +1,4 @@
-import {startAcapelaSync} from "./acapela-auto.js?v=1";
+import {startAcapelaSync} from "./acapela-auto.js?v=2";
 import {createTranscriptionQueue,transcriptionProgress} from "./whisper-queue.js?v=2";
 import {deviceRecordingTitle,defaultRecordingTitle} from "./wav-export.js?v=clean-wav-name-1";
 import {drawDbMeter,meterPeakDb} from "./db-meter.js?v=1";
