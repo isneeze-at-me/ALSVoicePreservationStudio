@@ -22,8 +22,13 @@ export async function planBackup(db,{signal,appearance,onProgress=()=>{}}={}){
  if(voice){const meta=json(voice);if(meta.size>JSON_LIMIT)throw Error("Voice metadata exceeds the restore limit.");calibration.push({path:"calibration/voice.json",blob:meta});}
  calibration.push({path:"settings.json",blob:json(appearanceSettings(appearance))});
  if(!records.length&&!ambient&&!voice)throw Error("There are no recordings or microphone tests to back up.");
- const volumes=[[]];let used=0,totalParts=0;
- function add(item,size){if(used+size>AUDIO_BUDGET||volumes.at(-1).length>=PARTS_PER_VOLUME){volumes.push([]);used=0;}volumes.at(-1).push(item);used+=size;if(++totalParts>10000)throw Error("Too many audio or recording entries for one backup set.");}
+ const volumes=[[]];let used=0,metadataUsed=16384,totalParts=0;
+ // Reserve room for the full recording metadata (including transcription),
+ // part paths, hashes, and pretty-printed manifest structure.
+ function add(item,size){const metadataSize=json(item.m).size+2048;
+  if(metadataSize+16384>JSON_LIMIT)throw Error("Recording metadata exceeds the restore limit.");
+  if(used+size>AUDIO_BUDGET||metadataUsed+metadataSize>JSON_LIMIT||volumes.at(-1).length>=PARTS_PER_VOLUME){volumes.push([]);used=0;metadataUsed=16384;}
+  volumes.at(-1).push(item);used+=size;metadataUsed+=metadataSize;if(++totalParts>10000)throw Error("Too many audio or recording entries for one backup set.");}
  for(const m of records){
   check(signal);
   if(!/^[a-f0-9]{32}$/.test(m.id)||!["completed","interrupted"].includes(m.status))throw Error("Unexpected recording metadata.");

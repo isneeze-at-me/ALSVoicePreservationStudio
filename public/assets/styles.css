@@ -530,3 +530,14 @@ html[data-contrast="high"] .recording-status-pill[data-complete="true"] { backgr
 /* Keep instructions readable inside the deactivated Edit button. */
 .library-actions > button:disabled:has(.library-edit-tip) { opacity:1; color:var(--muted); background:var(--notice); cursor:not-allowed; }
 .library-edit-tip { display:block; font-size:.85em; font-weight:500; line-height:1.25; margin-top:.25rem; }
+
+.library-transcription { margin:.85rem 0; min-width:0; }
+.library-transcription > label { display:block; font-weight:650; margin-bottom:.35rem; }
+.library-transcription-preview { width:100%; min-height:60px; padding:.75rem; text-align:left; font:inherit; font-weight:400; color:var(--ink); background:var(--notice); border:1px solid var(--line); border-radius:.5rem; }
+.library-transcription-preview span { white-space:pre-wrap; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; }
+.library-transcription-preview:hover { border-color:var(--accent); }
+.library-transcription-editor textarea { display:block; width:100%; min-height:120px; resize:vertical; padding:.75rem; font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:.5rem; }
+.library-transcription-controls { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.5rem; }
+.library-transcription-controls button { flex:1; min-height:60px; }
+.library-transcription-status { margin:.4rem 0 0; color:var(--muted); }
+.library-transcription-status:empty { display:none; }

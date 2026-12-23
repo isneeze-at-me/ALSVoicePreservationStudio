@@ -1,6 +1,7 @@
+import {createTranscriptionField} from "./transcription-field.js?v=1";
 import {renderStatusRow,recordingStatus} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb,METER_SEGMENTS} from "./db-meter.js?v=1";
-import {openRecordingStore} from "./recording-storage.js?v=reuse-processed-1";
+import {openRecordingStore} from "./recording-storage.js?v=transcription-1";
 import {refreshBackupStatus} from "./backup-history.js";
 import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,deviceWavFilename,WAV_MAX_DATA} from "./wav-export.js?v=clean-wav-name-1";
@@ -14,6 +15,7 @@ let db=null,closed=false,items=[],busy=false,deletePanel=null,deleteButton=null,
 let active=null,playJob=null,playVersion=0,playUrl=null,timer=null,playing=false,started=false,envelope=null,partPlan=[],partIndex=0,offset=0;
 const folderSaver=createFolderSaver(()=>db);
 const nativeRequests=new Set();
+const transcriptionDrafts=new Map();
 async function saveReady(event){
  if(busy||closed||!preparedWav){event.preventDefault();return;}
  const part=preparedRange,item=items.find(m=>m.id===part.id);
@@ -142,11 +144,17 @@ function render(){
   const confirmRow=document.createElement("div");confirmRow.className="library-download-options library-inline-delete";confirmRow.id="delete-options-"+m.id;confirmRow.hidden=true;
   const warning=document.createElement("p");warning.textContent="Permanently delete this recording and any verified audio files saved by the studio? This cannot be undone.";
   const keep=button("Cancel",()=>{closeDelete();remove.focus();});
-  const confirm=button("Confirm Delete",()=>{if(busy||closed||deletePanel!==confirmRow||confirmRow.hidden)return;void mutate(async()=>{const copies=await db.getRecordingStatuses([m.id]);await deleteDeviceWavs({store:db,record:m,copy:copies[m.id],folderSaver});let mp3Device;const removeProcessed=async()=>{mp3Device=await db.getProcessedDevice(m.id);await deleteProcessedDevice(mp3Device);await db.deleteRecording(m.id);};if(navigator.locks)await navigator.locks.request("alsvoice-processed-device-"+m.id,removeProcessed);else await removeProcessed();return hasDeviceCopy(copies[m.id])||mp3Device?"Recording and its verified device audio files deleted.":"Recording deleted from My Recordings. Any unverified device files must be deleted separately.";});});
+  const confirm=button("Confirm Delete",()=>{if(busy||closed||deletePanel!==confirmRow||confirmRow.hidden)return;void mutate(async()=>{const copies=await db.getRecordingStatuses([m.id]);await deleteDeviceWavs({store:db,record:m,copy:copies[m.id],folderSaver});let mp3Device;const removeProcessed=async()=>{mp3Device=await db.getProcessedDevice(m.id);await deleteProcessedDevice(mp3Device);await db.deleteRecording(m.id);transcriptionDrafts.delete(m.id);};if(navigator.locks)await navigator.locks.request("alsvoice-processed-device-"+m.id,removeProcessed);else await removeProcessed();return hasDeviceCopy(copies[m.id])||mp3Device?"Recording and its verified device audio files deleted.":"Recording deleted from My Recordings. Any unverified device files must be deleted separately.";});});
   confirmRow.append(warning,keep,confirm);
   const remove=button("Delete",()=>{if(busy||closed)return;const wasOpen=deletePanel===confirmRow&&!confirmRow.hidden;closeDelete();closeDownloadOptions();if(wasOpen)return;stopPlayback();deletePanel=confirmRow;deleteButton=remove;confirmRow.hidden=false;remove.setAttribute("aria-expanded","true");});
   remove.setAttribute("aria-controls",confirmRow.id);remove.setAttribute("aria-expanded","false");
-  actions.append(play,download,editAudio,remove);card.append(h,p,tag,actions,player.row,partBox,confirmRow);list.append(card);
+  const transcription=createTranscriptionField(m,{drafts:transcriptionDrafts,save:async value=>{
+   if(busy||closed||!db)throw Error("Please finish the current action and try again.");
+   busy=true;
+   try{const saved=await db.updateRecording(m.id,{transcription:value});m.transcription=saved.transcription;void refreshBackupStatus(db,$("library-backup-status"));}
+   finally{busy=false;}
+  }});
+  actions.append(play,download,editAudio,remove);card.append(h,p,tag,transcription,actions,player.row,partBox,confirmRow);list.append(card);
  }
  status.textContent=rows.length?rows.length+" of "+totals.count+" recordings · "+totals.savedCount+" saved to device.":totals.count?"No recordings match this filter.":"No saved recordings yet.";
 }

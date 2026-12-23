@@ -13,6 +13,7 @@ export const DATABASE_NAME="alsvoice-recordings";
 export const SCHEMA_VERSION=2;
 export const LEASE_MS=30000;
 export const MAX_CHUNK_BYTES=1024*1024;
+export const MAX_TRANSCRIPTION_LENGTH=100000;
 const LOCK="capture",RESTORE="restore-stage",RESTORE_MS=5*60*1000;
 const validId=x=>typeof x==="string"&&/^[a-f0-9]{32}$/.test(x);
 const fail=(code,message)=>Object.assign(new Error(message),{code});
@@ -27,7 +28,7 @@ export function recordingManifest({id,title="Untitled recording",sampleRate,gain
  return {id,title:title.trim(),schemaVersion:1,createdAt:now,updatedAt:now,
   sampleRate,channels:1,bitDepth:16,encoding:"pcm-s16le",gainDb,
   microphoneId:typeof microphoneId==="string"&&microphoneId.length<=1024?microphoneId:null,
-  status:"recording",chunkCount:0,frames:0,bytes:0,approved:false,exportedAt:null};
+  status:"recording",chunkCount:0,frames:0,bytes:0,approved:false,exportedAt:null,transcription:""};
 }
 export function validateChunk(buffer,sequence){
  if(!(buffer instanceof ArrayBuffer)||!Number.isSafeInteger(sequence)||sequence<0||
@@ -44,9 +45,10 @@ export function nextManifest(manifest,sequence,buffer,now){
  * updatedAt (finalization time), PCM counters, format and original samples. */
 export function editRecordingManifest(m,patch){
  if(!m||!["completed","interrupted"].includes(m.status))throw fail("invalid","Only saved recordings can be changed.");
- if(!patch||Object.keys(patch).some(k=>k!=="title"))throw fail("invalid","Invalid library edit.");
+ if(!patch||Object.keys(patch).some(k=>k!=="title"&&k!=="transcription"))throw fail("invalid","Invalid library edit.");
  const next={...m};
  if(Object.hasOwn(patch,"title")){if(typeof patch.title!=="string"||!patch.title.trim()||patch.title.length>160)throw fail("invalid","Enter a recording name of up to 160 characters.");next.title=deviceRecordingTitle(patch.title);}
+ if(Object.hasOwn(patch,"transcription")){if(typeof patch.transcription!=="string"||patch.transcription.length>MAX_TRANSCRIPTION_LENGTH)throw fail("invalid","Transcription must be text of up to "+MAX_TRANSCRIPTION_LENGTH+" characters.");next.transcription=patch.transcription;}
  return next;
 }
 /** Explicit field whitelist: never persist voice-test audio or unexpected payloads. */
