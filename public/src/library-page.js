@@ -1,8 +1,8 @@
-import {createTranscriptionQueue,transcriptionProgress} from "./whisper-queue.js?v=1";
-import {createTranscriptionField} from "./transcription-field.js?v=whisper-1";
+import {createTranscriptionQueue,transcriptionProgress} from "./whisper-queue.js?v=2";
+import {createTranscriptionField} from "./transcription-field.js?v=whisper-backfill-1";
 import {renderStatusRow,recordingStatus} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb,METER_SEGMENTS} from "./db-meter.js?v=1";
-import {openRecordingStore} from "./recording-storage.js?v=whisper-1";
+import {openRecordingStore,needsTranscription} from "./recording-storage.js?v=whisper-backfill-1";
 import {refreshBackupStatus} from "./backup-history.js";
 import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,deviceWavFilename,WAV_MAX_DATA} from "./wav-export.js?v=clean-wav-name-1";
@@ -181,7 +181,7 @@ window.addEventListener("pagehide",()=>{closed=true;loadVersion++;closePanels();
  // preserving playback and any open transcription editor.
 async function syncPendingTranscripts(){
  if(closed||!db||document.hidden)return;
- for(const item of items.filter(m=>m.transcriptionState==="pending")){
+ for(const item of items.filter(needsTranscription)){
   try{const latest=await db.get(item.id);if(closed||!latest)continue;
    if(latest.transcriptionState!==item.transcriptionState||latest.transcription!==item.transcription){
     Object.assign(item,{transcription:latest.transcription,transcriptionState:latest.transcriptionState});fieldFor(item.id)?.updateTranscription(latest);

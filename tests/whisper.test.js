@@ -18,7 +18,7 @@ test("PCM window streaming overlaps and resamples 48k mono without clipping",asy
  assert.equal(mergeTranscription("I need to rest","to rest now."),"I need to rest now.");
 });
 function fixture(){
- const record={id:"r",frames:3,chunkCount:1,sampleRate:48000,transcriptionState:"pending",transcription:""};
+ const record={id:"r",status:"completed",frames:3,chunkCount:1,sampleRate:48000,transcriptionState:"pending",transcription:""};
  let capturing=false,lease=false,terminated=0,started=false,complete=0,resolveAudio;
  const store={list:async()=>[record],claimTranscription:async()=>{if(capturing||lease)return null;lease=true;return {record,owner:"owner"};},readChunk:async()=>({recordingId:"r",sequence:0,frames:3,pcm:new Int16Array(3).buffer}),releaseTranscription:async()=>{lease=false;},transcriptionLease:async()=>lease,finishTranscription:async(_id,_owner,text)=>{complete++;return {...record,transcription:text,transcriptionState:"complete"};}};
  const queue=createTranscriptionQueue({getStore:()=>store,storage:null,canRun:()=>!capturing,makeWorker:()=>{const listeners=new Map();return{addEventListener:(n,f)=>listeners.set(n,f),removeEventListener:n=>listeners.delete(n),terminate:()=>terminated++,postMessage(data){if(data.type==="initialize")queueMicrotask(()=>listeners.get("message")?.({data:{type:"result",candidate:data.candidates[0]}}));else{started=true;resolveAudio=()=>listeners.get("message")?.({data:{type:"result",text:"Test words"}});}}};}});
@@ -27,7 +27,23 @@ function fixture(){
 test("capture preempts Whisper; pending job resumes only after capture ends",async()=>{
  const f=fixture();f.setCapture(true);await f.queue.run();assert.equal(f.started,false);
  f.setCapture(false);void f.queue.run();await new Promise(r=>setImmediate(r));assert.equal(f.started,true);
- await f.queue.pauseForCapture();assert.equal(f.terminated,2);assert.equal(f.complete,0);assert.equal(f.lease,false);
+ await f.queue.pauseForCapture();assert.equal(f.terminated,1);assert.equal(f.complete,0);assert.equal(f.lease,false);
  f.setCapture(true);await f.queue.run();assert.equal(f.complete,0);
  f.setCapture(false);const result=f.queue.resume();await new Promise(r=>setImmediate(r));f.resolve();await result;assert.equal(f.complete,1);
+});
+
+test("backfill finds legacy saved and recovered empty transcriptions, reuses model, skips finished/manual/failed jobs",async()=>{
+ const row=(id,overrides={})=>({id,frames:3,chunkCount:1,sampleRate:48000,status:"completed",transcription:"",...overrides});
+ const records=[row("legacy"),row("pending",{transcriptionState:"pending"}),row("recovered",{status:"interrupted",transcription:undefined}),row("written",{transcription:"Existing text"}),row("manual",{transcriptionState:"manual"}),row("silent",{transcriptionState:"complete"}),row("failed",{transcriptionState:"failed"}),row("active",{status:"recording"}),row("empty",{frames:0})];
+ const claims=[],saved=[];let initialized=0,terminated=0;
+ const queue=createTranscriptionQueue({storage:null,getStore:()=>store,
+  makeWorker:()=>{const listeners=new Map();return {
+   addEventListener:(n,f)=>listeners.set(n,f),removeEventListener:n=>listeners.delete(n),terminate:()=>terminated++,
+   postMessage(data){if(data.type==="initialize")initialized++;queueMicrotask(()=>listeners.get("message")?.({data:{type:"result",...(data.type==="initialize"?{candidate:data.candidates[0]}:{text:"Recognized text"})}}));}
+  };},onRecord:m=>saved.push(m.id)});
+ const store={list:async()=>records,claimTranscription:async id=>{claims.push(id);return {owner:id,record:{...records.find(m=>m.id===id),transcriptionState:"pending"}};},
+  readChunk:async(id,sequence)=>({recordingId:id,sequence,frames:3,pcm:new Int16Array(3).buffer}),releaseTranscription:async()=>{},
+  finishTranscription:async(id,owner,text)=>{const m=records.find(r=>r.id===id);Object.assign(m,{transcription:text,transcriptionState:"complete"});return m;}};
+ await queue.run();assert.deepEqual(claims,["legacy","pending","recovered"]);assert.deepEqual(saved,claims);assert.equal(initialized,1);assert.equal(terminated,1);
+ await queue.run();assert.equal(initialized,1);assert.equal(claims.length,3);
 });

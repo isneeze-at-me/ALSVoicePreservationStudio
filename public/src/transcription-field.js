@@ -1,4 +1,4 @@
-import {MAX_TRANSCRIPTION_LENGTH} from "./recording-storage.js?v=whisper-1";
+import {MAX_TRANSCRIPTION_LENGTH,needsTranscription} from "./recording-storage.js?v=whisper-backfill-1";
 
 // Text is always rendered as text, never HTML. A draft is local to the page;
 // the committed value is the same recording metadata field Whisper uses.
@@ -19,7 +19,7 @@ export function createTranscriptionField(record,{save,retry,drafts=new Map(),doc
  controls.append(saveButton,cancel);editor.append(input,controls);root.append(label,preview,editor,status);
  const retryButton=doc.createElement("button");retryButton.type="button";retryButton.textContent="Retry transcription";retryButton.hidden=true;
  if(retry){root.append(retryButton);retryButton.addEventListener("click",async()=>{try{await retry();}catch{status.textContent="Could not retry. Please try again.";}});}
- let phase=record.transcriptionState;
+ let phase=needsTranscription(record)?"pending":record.transcriptionState;
  function showStatus(){retryButton.hidden=phase!=="failed";status.textContent=phase==="pending"?"Waiting for local transcription…":phase==="failed"?"Automatic transcription unavailable. Retry or enter text manually.":phase==="complete"&&!committed?"No speech recognized. You can enter text manually.":"";}
  let committed=typeof record.transcription==="string"?record.transcription:"",saving=false;
  function showPreview(){
@@ -42,7 +42,7 @@ export function createTranscriptionField(record,{save,retry,drafts=new Map(),doc
   }catch(e){status.textContent=e.message||"Transcription could not be saved. Try again.";}
   finally{saving=false;saveButton.disabled=false;cancel.disabled=false;input.readOnly=false;}
  });
- root.updateTranscription=updated=>{committed=updated.transcription||"";phase=updated.transcriptionState;if(!drafts.has(record.id))showPreview();if(!saving)showStatus();};
+ root.updateTranscription=updated=>{committed=updated.transcription||"";phase=needsTranscription(updated)?"pending":updated.transcriptionState;if(!drafts.has(record.id))showPreview();if(!saving)showStatus();};
  root.setProgress=message=>{if(!saving&&phase==="pending"&&message)status.textContent=message;};
  if(drafts.has(record.id))open(false);else showPreview();showStatus();
  return root;

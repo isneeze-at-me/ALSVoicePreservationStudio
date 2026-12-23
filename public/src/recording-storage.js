@@ -14,6 +14,13 @@ export const SCHEMA_VERSION=2;
 export const LEASE_MS=30000;
 export const MAX_CHUNK_BYTES=1024*1024;
 export const MAX_TRANSCRIPTION_LENGTH=100000;
+// Legacy recordings have no transcriptionState. Include only saved audio
+// with no text; never requeue manually cleared, failed, or completed jobs.
+export function needsTranscription(m){
+ return Boolean(m&&["completed","interrupted"].includes(m.status)&&m.frames>0&&
+  (m.transcription==null||m.transcription==="")&&
+  (m.transcriptionState==null||m.transcriptionState==="pending"));
+}
 const LOCK="capture",RESTORE="restore-stage",TRANSCRIPTION="transcription-work",RESTORE_MS=5*60*1000;
 const validId=x=>typeof x==="string"&&/^[a-f0-9]{32}$/.test(x);
 const fail=(code,message)=>Object.assign(new Error(message),{code});
@@ -298,8 +305,10 @@ function makeStore(db,clock,crypto){
    get("control",TRANSCRIPTION,lease=>{
     const now=clock();if(leaseIsLive(lease,now)){set(null);return;}
     get("recordings",id,m=>{
-     if(!m||m.status!=="completed"||!m.frames||m.transcriptionState!=="pending"||m.transcription){set(null);return;}
-     const owner=newLocalId(crypto);tx.objectStore("control").put({id:TRANSCRIPTION,recordingId:id,owner,expiresAt:now+LEASE_MS});set({owner,record:m});
+     if(!needsTranscription(m)){set(null);return;}
+     const record={...m,transcriptionState:"pending"};
+     tx.objectStore("recordings").put(record);
+     const owner=newLocalId(crypto);tx.objectStore("control").put({id:TRANSCRIPTION,recordingId:id,owner,expiresAt:now+LEASE_MS});set({owner,record});
     });
    });
   })),
@@ -324,7 +333,7 @@ function makeStore(db,clock,crypto){
    }));
   })),
   retryTranscription:id=>run(["recordings"],"readwrite",({tx,get,set})=>get("recordings",id,m=>{
-   if(!m||m.status!=="completed"||!m.frames||m.transcriptionState!=="failed"||m.transcription){set(null);return;}
+   if(!m||!["completed","interrupted"].includes(m.status)||!m.frames||m.transcriptionState!=="failed"||m.transcription){set(null);return;}
    const updated={...m,transcriptionState:"pending"};tx.objectStore("recordings").put(updated);set(updated);
   })),
   /** Explicit confirmed deletion only. Metadata and all audio chunks are
