@@ -39,7 +39,7 @@ test("all direct audio media buttons are marked, including tests, filters and re
  };
  for(const [page,ids] of Object.entries(pages)){
   const html=read(page);for(const id of ids)assert.match(html,new RegExp('<button[^>]*id="'+id+'"[^>]*data-media-control="[^"]+"[^>]*data-media-icon="[^"]+"'));
-  assert.match(html,/main\.js\?v=media-icons-1/);assert.match(html,/styles\.css\?v=(?:media-icons-1|filters-back-1)/);
+  assert.match(html,/main\.js\?v=record-menu-2/);assert.match(html,/styles\.css\?v=(?:media-icons-1|filters-back-1)/);
  }
  assert.match(read("src/library-page.js"),/play.dataset.mediaControl="playback"/);
  assert.match(read("src/main.js"),/installMediaButtonIcons\(document.body\)/);

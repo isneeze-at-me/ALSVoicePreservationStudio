@@ -1,5 +1,5 @@
 import {installMediaButtonIcons} from "./media-button-icons.js?v=1";
-import "./record-entry.js?v=record-menu-1";
+import "./record-entry.js?v=record-menu-2";
 import { inspectCapabilities } from "./capabilities.js";
 
 // Only initialize controls present on the current page; no microphone or network access.

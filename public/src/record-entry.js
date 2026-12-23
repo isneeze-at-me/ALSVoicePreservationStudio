@@ -6,12 +6,12 @@ const link=document.getElementById("home-record"),status=document.getElementById
 const navLinks=[...document.querySelectorAll("[data-record-nav]")];
 let generation=0,permission=null;
 function disable(message){
- for(const nav of navLinks)nav.hidden=true;
+ for(const nav of navLinks){nav.setAttribute("aria-disabled","true");nav.title=message;}
  if(link){link.removeAttribute("href");link.setAttribute("aria-disabled","true");}
  if(status)status.textContent=message;
 }
 function enable(){
- for(const nav of navLinks)nav.hidden=false;
+ for(const nav of navLinks){nav.setAttribute("aria-disabled","false");nav.removeAttribute("title");}
  if(link){link.href="record.html";link.setAttribute("aria-disabled","false");}
  if(status)status.textContent="Save your voice.";
 }
@@ -26,7 +26,7 @@ async function refresh(){
   enable();
  }catch{if(v===generation)disable("Local storage unavailable. Check Getting Started.");}finally{db?.close();}
 }
-link?.addEventListener("click",event=>{if(link.getAttribute("aria-disabled")==="true")event.preventDefault();});
+for(const control of [...navLinks,link].filter(Boolean))control.addEventListener("click",event=>{if(control.getAttribute("aria-disabled")==="true")event.preventDefault();});
 window.addEventListener("pageshow",changed);
 window.addEventListener("focus",changed);
 window.addEventListener("recording-readiness-change",changed);
