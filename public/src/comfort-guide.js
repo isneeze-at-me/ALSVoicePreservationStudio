@@ -1,9 +1,9 @@
 import {drawDbMeter} from "./db-meter.js?v=ambient-green-39";
 import {saveLatestAmbient,hasUsableAmbientSample} from "./ambient-sample.js?v=ambient-match-1";
-import {readCalibrationTests,ambientLimitFor,saveLatestVoice,testsReady} from "./calibration-tests.js?v=mic-repair-1";
+import {readCalibrationTests,ambientLimitFor,saveLatestVoice,testsReady} from "./calibration-tests.js?v=storage-validation-1";
 import {boostedPreview} from "./preview-gain.js?v=mic-repair-1";
 import {capturePreview} from "./test-playback.js?v=mic-repair-1";
-import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus,voiceFailureAdvice} from "./voice-gain.js?v=mic-repair-1";
+import {calibrateGain,clearGain,saveGain,clearAmbientGain,saveAmbientGain,loadAmbientGain,adjustedVoiceLevels,boostPercent,voiceRangeStatus,voiceFailureAdvice} from "./voice-gain.js?v=storage-validation-1";
 import {noisePower,buildProfile} from "./noise-reduction.js?v=mic-repair-1";
 import {clearNoiseProfile,saveNoiseProfile} from "./noise-preference.js?v=mic-repair-1";
 import {frameStats,summarize,advice,dbfs,ambientResult,AMBIENT_LIMIT,TEST_SECONDS,AMBIENT_SECONDS,VOICE_SECONDS,VOICE_LOW,VOICE_HIGH,VOICE_CLIP,voiceResult,ambientZone,voiceZone} from "./audio-quality.js?v=ambient-green-39";
@@ -16,7 +16,7 @@ const doneButton=$("quality-done");
 const segments=Array.from($(ambient?"ambient-segments":"voice-segments").children);
 function segmentedMeter(level){drawDbMeter(segments,level,ambient?"ambient":"voice");}
 const status=$("quality-status"), startButton=$("quality-start"), stopButton=$("quality-stop"), repeat=$("quality-repeat");
-let restartRequired=false,ambientSaving=false,ambientSaved=false,previewDiscarded=false;
+let restartRequired=false,ambientSaving=false,ambientSaved=false,voiceSaved=false,previewDiscarded=false;
 let ambientCandidate=null;
 let active=null, previewJob=null, previewUrl=null, previewTimeout=null, previewGeneration=0, decodingContext=null;
 const playButton=$("quality-play"), player=$("quality-audio"), playbackStatus=$("playback-status");
@@ -25,7 +25,7 @@ function clearPreview(){
  $("quality-next").removeAttribute("aria-disabled");
  if(embedded)$("quality-next").disabled=true;
  if(ambient){$("quality-override").disabled=true;$("quality-override").hidden=true;$("quality-override").removeAttribute("aria-disabled");}
- previewGeneration++;ambientSaving=false;ambientSaved=false;
+ previewGeneration++;ambientSaving=false;ambientSaved=false;voiceSaved=false;
  if(decodingContext){void decodingContext.close().catch(()=>{});decodingContext=null;}
  clearTimeout(previewTimeout);previewTimeout=null;
  const capture=previewJob;previewJob=null;capture?.discard();
@@ -51,6 +51,7 @@ function showVoiceFailureAdvice(calibration){
  restartRequired=failed;
  $("voice-retest-ambient").hidden=!failed;
  $("quality-next").hidden=failed;
+ if(!failed&&!voiceSaved)$("quality-next").setAttribute("aria-disabled","true");
  repeat.hidden=failed;
  if(failed)$("voice-skip").hidden=true;else void refreshVoiceSkip();
  if(failed){
@@ -60,7 +61,7 @@ function showVoiceFailureAdvice(calibration){
 async function persistVoiceCalibration(job,calibration,result,generation){
  if(calibration?.status!=="good"){ambientSaving=false;return;}
  ambientSaving=true;
- try{const saved=await saveLatestVoice({deviceId:job.deviceId,sampleRate:job.sampleRate,capturedAt:job.capturedAt,ambientCapturedAt:job.ambientCapturedAt,calibration:{...calibration},result});if(previewGeneration===generation)$("voice-save-status").textContent=saved?"Latest voice calibration saved.":"Voice calibration could not be matched to the latest ambient test. Repeat both tests.";}
+ try{const saved=await saveLatestVoice({deviceId:job.deviceId,sampleRate:job.sampleRate,capturedAt:job.capturedAt,ambientCapturedAt:job.ambientCapturedAt,calibration:{...calibration},result});if(saved)window.dispatchEvent(new Event("recording-readiness-change"));if(previewGeneration===generation){voiceSaved=saved;if(saved)$("quality-next").removeAttribute("aria-disabled");$("voice-save-status").textContent=saved?"Latest voice calibration saved.":"Voice calibration could not be matched to the latest ambient test. Repeat both tests.";}}
  catch{if(previewGeneration===generation)$("voice-save-status").textContent="Voice calibration could not be saved. Repeat the test.";}
  finally{if(previewGeneration===generation){ambientSaving=false;void refreshVoiceSkip();}}
 }
@@ -70,6 +71,7 @@ async function commitAmbient(candidate,overridden,generation){
  try{
   const result={...candidate.result,overridden};
   const saved=await saveLatestAmbient(candidate.audio,candidate.profile,candidate.capturedAt,{result,confirmedRecordingId:candidate.confirmedRecordingId});
+  if(saved)window.dispatchEvent(new Event("recording-readiness-change"));
   if(previewGeneration!==generation)return false;
   ambientSaved=saved;
   $("ambient-save-status").textContent=saved?"":"A newer ambient sample is already saved.";
@@ -351,6 +353,7 @@ document.addEventListener("click",event=>{
  if(previewDiscarded&&link?.id==="quality-next"){event.preventDefault();return;}
  if(ambient&&link&&["quality-next","quality-override"].includes(link.id)&&!ambientSaved&&!ambientSaving){event.preventDefault();$("ambient-save-status").textContent="No usable ambient recording was saved. Repeat the test before continuing.";return;}
  if(ambientSaving&&link&&["quality-next","quality-override"].includes(link.id)){event.preventDefault();$(ambient?"ambient-save-status":"voice-save-status").textContent="Saving the test. Please try Next again shortly.";return;}
+ if(!ambient&&link?.id==="quality-next"&&!voiceSaved){event.preventDefault();$("voice-save-status").textContent="No voice calibration was saved. Repeat the test before continuing.";return;}
  if(!link||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||link.hasAttribute("download")||(link.target&&link.target!=="_self"))return;
  const destination=new URL(link.href,location.href);
  if(destination.origin!==location.origin||destination.pathname!==location.pathname||destination.search!==location.search)leaveTest("Test stopped.");
@@ -455,3 +458,4 @@ async function restoreAmbientResult(){
  }catch{/* Keep the record button available if saved data cannot be restored. */}
 }
 // Show the normal instructions and bottom Next button on return, rather than opening old results automatically.
+

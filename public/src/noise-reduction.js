@@ -3,7 +3,8 @@
  * but comparable for equal FFT size and sample rate. Original PCM is untouched.
  */
 export const FFT_SIZE=2048;
-export const MIN_GAIN=10**(-6/20);
+export const NOISE_REDUCTION_VERSION=4;
+export const MIN_GAIN=10**(-18/20);
 const HOP=FFT_SIZE/2;
 const window=Float64Array.from({length:FFT_SIZE},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/FFT_SIZE));
 function fft(re,im,inverse=false){
@@ -24,9 +25,15 @@ function spectrum(samples,offset=0){
  for(let i=0;i<FFT_SIZE;i++)re[i]=(samples[offset+i]||0)*window[i];
  fft(re,im);return {re,im};
 }
-export function noisePower(samples){
- if(samples.length!==FFT_SIZE)throw Error("Unexpected calibration frame size");
- const {re,im}=spectrum(samples);
+export function noisePower(samples,{short=false}={}){
+ if(samples.length!==FFT_SIZE&&(!short||samples.length<1||samples.length>FFT_SIZE))throw Error("Unexpected calibration frame size");
+ let re,im;
+ if(samples.length===FFT_SIZE)({re,im}=spectrum(samples));
+ else {
+  re=new Float64Array(FFT_SIZE);im=new Float64Array(FFT_SIZE);
+  for(let i=0;i<samples.length;i++)re[i]=samples[i]*(.5-.5*Math.cos(2*Math.PI*i/samples.length));
+  fft(re,im);
+ }
  return Float32Array.from({length:HOP+1},(_,i)=>re[i]**2+im[i]**2);
 }
 export function buildProfile(frames,start,end,sampleRate,deviceId){
@@ -42,8 +49,11 @@ export function validProfile(p){
 }
 export function gentleGain(signalPower,backgroundPower){
  if(!(signalPower>0)||!(backgroundPower>0))return 1;
- // Conservative subtraction: preserve at least half amplitude in every bin.
- return Math.max(MIN_GAIN,Math.sqrt(Math.max(0,1-.5*backgroundPower/signalPower)));
+ // A bounded power-ratio curve allows strong speech components to pass.
+ const ratio=signalPower/backgroundPower;
+ if(ratio>=1000)return 1;
+ // Soft Wiener-like transition instead of abrupt spectral subtraction.
+ return Math.max(MIN_GAIN,ratio*ratio/(ratio*ratio+9));
 }
 /** Process a mono Float32Array offline; caller must explicitly opt in and
  * verify that the actual capture device and sample rate match the profile.
@@ -52,12 +62,52 @@ export function gentleGain(signalPower,backgroundPower){
 export function enhanceMono(samples,{enabled=false,profile=null,sampleRate,deviceId=null}={}){
  if(!enabled||!validProfile(profile)||!deviceId||profile.deviceId!==deviceId||profile.sampleRate!==sampleRate)return new Float32Array(samples);
  const output=new Float32Array(samples.length),weights=new Float32Array(samples.length);
- const prior=new Float64Array(HOP+1).fill(1);
+ const prior=new Float64Array(HOP+1).fill(1),power=new Float64Array(HOP+1),history=new Float64Array(HOP+1),targets=new Float64Array(HOP+1),caps=new Float64Array(HOP+1);
+ // Keep smoothing times and bandwidth comparable at different sample rates.
+ const historyMix=Math.exp(-HOP/(sampleRate*.075)),closeMix=Math.exp(-HOP/(sampleRate*.050)),openMix=Math.exp(-HOP/(sampleRate*.012));
+ const radius=Math.max(1,Math.min(10,Math.round(90*FFT_SIZE/sampleRate)));
+ // When the ambient spectrum is dominated by sub-80 Hz rumble, a
+ // calibrated low-frequency ceiling also handles its large fluctuations.
+ // Do not apply this ceiling to the speech bands or a clean calibration.
+ let low=0,total=0;
+ for(let k=0;k<=HOP;k++){const p=profile.power[k]*(k===0||k===HOP?1:2);total+=p;if(k*sampleRate/FFT_SIZE<80)low+=p;}
+ const rumble=total>0&&low/total>=.65;
+ const ceiling=Float64Array.from({length:HOP+1},(_,k)=>rumble?MIN_GAIN+(1-MIN_GAIN)*Math.max(0,Math.min(1,(k*sampleRate/FFT_SIZE-35)/45)):1);
  for(let offset=-HOP;offset<samples.length;offset+=HOP){
   const {re,im}=spectrum(samples,offset);
   for(let k=0;k<=HOP;k++){
-   const gain=gentleGain(re[k]**2+im[k]**2,profile.power[k]);
-   const smooth=.35*prior[k]+.65*gain;prior[k]=smooth;
+   power[k]=re[k]**2+im[k]**2;
+   history[k]=offset===-HOP?profile.power[k]:historyMix*history[k]+(1-historyMix)*power[k];
+  }
+  // Smooth spectral power across neighboring bins before calculating gain.
+  // Broadband random fluctuations no longer flicker independent bins open.
+  for(let k=0;k<=HOP;k++){
+   let p=0,n=0,instant=0;
+   for(let j=Math.max(0,k-radius);j<=Math.min(HOP,k+radius);j++){
+    const w=radius+1-Math.abs(j-k);p+=history[j]*w;n+=profile.power[j]*w;instant+=power[j]*w;
+   }
+   const individual=gentleGain(history[k],profile.power[k]),local=gentleGain(p,n);
+   // Strong local evidence is allowed to open promptly for consonants and
+   // speech onsets; isolated noise-bin spikes are not.
+   const onset=n>0&&instant>8*n?gentleGain(instant,n):0;
+   const hz=k*sampleRate/FFT_SIZE,individualRatio=history[k]/Math.max(1e-12,profile.power[k]);
+   // Preserve a sustained low fundamental that stands out in its own bin,
+   // even when the neighboring bins contain strong calibrated rumble.
+   const lowVoice=hz>=60&&hz<160&&individualRatio>12?individual:0;
+   targets[k]=Math.max(onset,lowVoice,.2*individual+.8*local);
+   const ratio=Math.max(p/Math.max(1e-12,n),lowVoice?individualRatio:0);
+   const release=k*sampleRate/FFT_SIZE>=35?Math.max(0,Math.min(1,(ratio-20)/40)):0;
+   caps[k]=ceiling[k]+(1-ceiling[k])*release;
+  }
+  for(let k=0;k<=HOP;k++){
+   // A short frequency-domain gain average suppresses residual isolated
+   // tonal holes/peaks (musical noise), without modifying the source bins.
+   let sum=2*targets[k],weight=2;
+   if(k>0){sum+=targets[k-1];weight++;}if(k<HOP){sum+=targets[k+1];weight++;}
+   const hz=k*sampleRate/FFT_SIZE;
+   const lowVoice=hz>=60&&hz<160&&history[k]>12*profile.power[k]?targets[k]:0;
+   const gain=Math.min(caps[k],Math.max(lowVoice,sum/weight)),mix=gain>prior[k]?openMix:closeMix;
+   const smooth=Math.min(caps[k],mix*prior[k]+(1-mix)*gain);prior[k]=smooth;
    re[k]*=smooth;im[k]*=smooth;
    if(k>0&&k<HOP){re[FFT_SIZE-k]*=smooth;im[FFT_SIZE-k]*=smooth;}
   }

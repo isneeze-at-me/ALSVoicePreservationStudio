@@ -1,4 +1,4 @@
-import {testsReady} from "./calibration-tests.js?v=2";
+import {testsReady} from "./calibration-tests.js?v=storage-validation-1";
 /** Never request microphone access on Home. Unknown permission is not granted.
  * Browsers without the microphone Permissions API must use an explicit check
  * in Getting Started; a previous grant cannot prove current permission. */
@@ -12,3 +12,4 @@ export async function recordingReadiness(db,nav=globalThis.navigator){
  if(permission?.state!=="granted")return {ready:false,reason:"Confirm microphone permission in Getting Started.",permission};
  return {ready:true,deviceId:tests.voice.deviceId,permission};
 }
+

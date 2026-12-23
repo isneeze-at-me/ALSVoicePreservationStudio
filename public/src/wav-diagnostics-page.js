@@ -30,5 +30,6 @@ audio.addEventListener("pause",()=>{play.textContent="Play Test Audio";});
 audio.addEventListener("ended",()=>{if(ready){report("playback","pass","Browser played the complete WAV.");play.textContent="Play Test Audio";}});
 audio.addEventListener("error",()=>{if(ready)report("playback","fail","WAV playback failed.");});
 download.addEventListener("click",()=>{if(ready){requested=true;confirm.disabled=false;report("download","manual","Open the saved WAV file and confirm it plays.");}});
-confirm.addEventListener("click",()=>{if(ready&&requested)report("download","pass","User confirmed downloaded WAV opens and plays.");});
+confirm.addEventListener("click",()=>{if(ready&&requested)report("download","pass","User confirmed saved WAV opens and plays.");});
 window.addEventListener("pagehide",()=>{active?.abort();clear();});
+

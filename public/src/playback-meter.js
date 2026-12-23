@@ -28,3 +28,17 @@ export function playbackTime(seconds){
  const h=Math.floor(n/3600),m=Math.floor(n/60)%60,s=n%60;
  return (h?h+":":"")+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
 }
+
+
+/** Older processed derivatives have no saved PCM envelope. Decode the
+ * existing MP3 only for playback metering; never inspect the original or encode.
+ */
+export async function decodedPlaybackEnvelope(blob,{signal,Offline=globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext}={}){
+ if(!Offline||signal?.aborted)return null;
+ const context=new Offline(1,1,44100);
+ const decoded=await context.decodeAudioData(await blob.arrayBuffer());
+ if(signal?.aborted)return null;
+ const rate=decoded.sampleRate,windowFrames=Math.max(1,Math.round(rate/20)),peaks=new Float32Array(Math.ceil(decoded.length/windowFrames));
+ for(let c=0;c<decoded.numberOfChannels;c++){const samples=decoded.getChannelData(c);for(let i=0;i<samples.length;i++){const k=Math.floor(i/windowFrames);peaks[k]=Math.max(peaks[k],Math.abs(samples[i]));}}
+ return {peaks,windowFrames,sampleRate:rate};
+}

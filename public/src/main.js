@@ -1,3 +1,5 @@
+import {installMediaButtonIcons} from "./media-button-icons.js?v=1";
+import "./record-entry.js?v=record-menu-2";
 import { inspectCapabilities } from "./capabilities.js";
 
 // Only initialize controls present on the current page; no microphone or network access.
@@ -52,3 +54,9 @@ if (size && contrast) {
   contrast.addEventListener("change",save);
   document.querySelector("#reset").addEventListener("click",()=>{size.value="standard";contrast.value="standard";save();});
 }
+
+// Keep the copyright current using the device clock; no network request.
+for (const year of document.querySelectorAll("[data-copyright-year]")) year.textContent = String(new Date().getFullYear());
+
+// The media icon follows the button’s existing label as recording/playback changes.
+installMediaButtonIcons(document.body);
