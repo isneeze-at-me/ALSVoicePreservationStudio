@@ -13,7 +13,7 @@ test("transcription updates are validated and leave audio, naming, and finalizat
  assert.equal(original.transcription,"");
  const text="Hello <friend>!\nHow are you?";
  const updated=editRecordingManifest(original,{transcription:text});
- assert.deepEqual(updated,{...original,transcription:text});
+ assert.deepEqual(updated,{...original,transcription:text,transcriptionState:"manual"});
  assert.equal(editRecordingManifest(updated,{title:"New title"}).transcription,text);
  assert.equal(editRecordingManifest(updated,{transcription:""}).transcription,"");
  assert.throws(()=>editRecordingManifest(original,{transcription:123}));

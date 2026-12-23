@@ -12,6 +12,9 @@ RewriteRule (^|/)(\\.git|\\.github|node_modules|docs|tests)(/|$) - [F,L,NC]
 </IfModule>
 <IfModule mod_headers.c>
 Header always set Content-Security-Policy "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self'; media-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+<Files "whisper-worker.js">
+Header always set Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; connect-src https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+</Files>
 Header always set Permissions-Policy "microphone=(self), camera=(), geolocation=()"
 Header always set X-Content-Type-Options "nosniff"
 Header always set X-Frame-Options "DENY"

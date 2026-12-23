@@ -2,7 +2,7 @@ import {validProfile} from "./noise-reduction.js";
 import {readStudioZip} from "./zip-read.js?v=security-1";
 import {sha256,JSON_LIMIT,ZIP_MAX_ENTRIES} from "./zip-store.js?v=security-1";
 import {wavHeader,WAV_MAX_DATA} from "./wav-export.js";
-import {recordingManifest,MAX_CHUNK_BYTES,MAX_TRANSCRIPTION_LENGTH,voiceCalibrationRecord} from "./recording-storage.js?v=transcription-1";
+import {recordingManifest,MAX_CHUNK_BYTES,MAX_TRANSCRIPTION_LENGTH,voiceCalibrationRecord} from "./recording-storage.js?v=whisper-1";
 import {appearanceSettings} from "./backup.js";
 const ensure=(ok,msg="Invalid backup metadata.")=>{if(!ok)throw Error(msg);};
 const check=signal=>{if(signal?.aborted)throw Error("Restore cancelled.");};
@@ -33,7 +33,8 @@ function voiceHistory(v){
 function metadata(m){
  ensure(object(m)&&typeof m.id==="string"&&idPattern.test(m.id)&&typeof m.title==="string"&&m.title.trim()===m.title&&["completed","interrupted"].includes(m.status)&&m.schemaVersion===1&&m.channels===1&&m.bitDepth===16&&m.encoding==="pcm-s16le"&&integer(m.frames,0,Number.MAX_SAFE_INTEGER/2)&&m.bytes===m.frames*2&&integer(m.chunkCount,0,m.frames)&&((m.frames===0)===(m.chunkCount===0))&&typeof m.approved==="boolean"&&(!m.approved||m.frames>0)&&Number.isFinite(m.updatedAt)&&Number.isFinite(m.createdAt)&&Number.isFinite(m.gainDb)&&(m.microphoneId===null||m.microphoneId===undefined||device(m.microphoneId)));
  ensure(m.transcription===undefined||(typeof m.transcription==="string"&&m.transcription.length<=MAX_TRANSCRIPTION_LENGTH),"Invalid recording transcription.");
- return {...recordingManifest({id:m.id,title:m.title,sampleRate:m.sampleRate,gainDb:m.gainDb,microphoneId:m.microphoneId,now:m.createdAt}),transcription:m.transcription??"",status:m.status,updatedAt:m.updatedAt,approved:m.approved,frames:m.frames,bytes:m.bytes,chunkCount:m.chunkCount};
+ const phase=["pending","failed","complete","manual"].includes(m.transcriptionState)?m.transcriptionState:undefined;
+ return {...recordingManifest({id:m.id,title:m.title,sampleRate:m.sampleRate,gainDb:m.gainDb,microphoneId:m.microphoneId,now:m.createdAt}),transcription:m.transcription??"",...(phase?{transcriptionState:m.transcription&&phase!=="complete"?"manual":phase}:{}),status:m.status,updatedAt:m.updatedAt,approved:m.approved,frames:m.frames,bytes:m.bytes,chunkCount:m.chunkCount};
 }
 async function wavData(blob,m,frames){
  ensure(blob instanceof Blob&&integer(frames,1,WAV_MAX_DATA/2)&&blob.size===44+frames*2,"Invalid WAV length.");

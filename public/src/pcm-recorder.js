@@ -70,7 +70,7 @@ export function createPCMRecorder({environment=globalThis,store=null,requireAmbi
    if(!failed){try{onProgress({manifest:committed,...stats});}catch{}port.postMessage({type:"ack",sequence:m.sequence});}
   }).catch(e=>{writeFailed=true;interrupt(e?.name==="QuotaExceededError"?"Local storage is full. Saved audio can be recovered.":"Audio could not be saved. Previously committed audio is retained.");}).finally(()=>{queued--;});
  }
- async function start({title="Untitled recording",deviceId}={}){
+ async function start({title="Untitled recording",deviceId,beforeCapture}={}){
   if(disposed||state!=="idle")throw failure("Create a new recorder for each session.");
   const env=environment,Audio=env.AudioContext||env.webkitAudioContext;
   if(!env.isSecureContext||!Audio||!env.AudioWorkletNode||!env.navigator?.mediaDevices?.getUserMedia)throw failure("PCM recording is not supported by this browser.");
@@ -110,6 +110,7 @@ export function createPCMRecorder({environment=globalThis,store=null,requireAmbi
    let gainDb=0;
    if(requireAmbient){const tests=await db.getCalibrationTests();if(!current())throw failure("Recording setup cancelled.");if(!testsReady(tests,known,rate)){throw Object.assign(failure("Complete both microphone tests in Getting Started."),{code:"ambient-required"});}gainDb=tests.voice.calibration.gainDb;}else try{gainDb=loadGain(env.sessionStorage,known,rate);}catch{}
    // No gain applied to original PCM. Store calibration for separate derivative.
+   if(beforeCapture){await beforeCapture;if(!current())throw failure("Recording setup cancelled.");}
    const created=await db.begin({title,sampleRate:rate,gainDb,microphoneId:known});
    session=created;committed=created.manifest;
    if(!current())throw failure("Recording setup cancelled; empty or committed draft recoverable.");

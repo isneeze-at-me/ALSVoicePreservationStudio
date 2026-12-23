@@ -14,7 +14,7 @@ export const SCHEMA_VERSION=2;
 export const LEASE_MS=30000;
 export const MAX_CHUNK_BYTES=1024*1024;
 export const MAX_TRANSCRIPTION_LENGTH=100000;
-const LOCK="capture",RESTORE="restore-stage",RESTORE_MS=5*60*1000;
+const LOCK="capture",RESTORE="restore-stage",TRANSCRIPTION="transcription-work",RESTORE_MS=5*60*1000;
 const validId=x=>typeof x==="string"&&/^[a-f0-9]{32}$/.test(x);
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 export function newLocalId(crypto=globalThis.crypto){
@@ -48,7 +48,7 @@ export function editRecordingManifest(m,patch){
  if(!patch||Object.keys(patch).some(k=>k!=="title"&&k!=="transcription"))throw fail("invalid","Invalid library edit.");
  const next={...m};
  if(Object.hasOwn(patch,"title")){if(typeof patch.title!=="string"||!patch.title.trim()||patch.title.length>160)throw fail("invalid","Enter a recording name of up to 160 characters.");next.title=deviceRecordingTitle(patch.title);}
- if(Object.hasOwn(patch,"transcription")){if(typeof patch.transcription!=="string"||patch.transcription.length>MAX_TRANSCRIPTION_LENGTH)throw fail("invalid","Transcription must be text of up to "+MAX_TRANSCRIPTION_LENGTH+" characters.");next.transcription=patch.transcription;}
+ if(Object.hasOwn(patch,"transcription")){if(typeof patch.transcription!=="string"||patch.transcription.length>MAX_TRANSCRIPTION_LENGTH)throw fail("invalid","Transcription must be text of up to "+MAX_TRANSCRIPTION_LENGTH+" characters.");next.transcription=patch.transcription;next.transcriptionState="manual";}
  return next;
 }
 /** Explicit field whitelist: never persist voice-test audio or unexpected payloads. */
@@ -293,6 +293,40 @@ function makeStore(db,clock,crypto){
    if(lock?.recordingId===id)throw fail("busy","This recording is still active.");
    get("recordings",id,m=>{const updated=editRecordingManifest(m,patch);tx.objectStore("recordings").put(updated);set(updated);});
   })),
+  claimTranscription:id=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
+   if(lock){set(null);return;}
+   get("control",TRANSCRIPTION,lease=>{
+    const now=clock();if(leaseIsLive(lease,now)){set(null);return;}
+    get("recordings",id,m=>{
+     if(!m||m.status!=="completed"||!m.frames||m.transcriptionState!=="pending"||m.transcription){set(null);return;}
+     const owner=newLocalId(crypto);tx.objectStore("control").put({id:TRANSCRIPTION,recordingId:id,owner,expiresAt:now+LEASE_MS});set({owner,record:m});
+    });
+   });
+  })),
+  renewTranscription:(id,owner)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("control",TRANSCRIPTION,lease=>{
+   if(!lease||lease.owner!==owner||lease.recordingId!==id||!leaseIsLive(lease,clock())){set(false);return;}
+   get("control",LOCK,lock=>get("recordings",id,m=>{
+    if(lock||!m||m.transcriptionState!=="pending"){set(false);return;}
+    tx.objectStore("control").put({...lease,expiresAt:clock()+LEASE_MS});set(true);
+   }));
+  })),
+  releaseTranscription:owner=>run(["control"],"readwrite",({tx,get,set})=>get("control",TRANSCRIPTION,lease=>{
+   if(lease?.owner===owner)tx.objectStore("control").delete(TRANSCRIPTION);set(true);
+  })),
+  transcriptionLease:()=>run(["control"],"readonly",({get,set})=>get("control",TRANSCRIPTION,lease=>set(leaseIsLive(lease,clock())?lease:null))),
+  finishTranscription:(id,owner,text,failed=false)=>run(["recordings","control"],"readwrite",({tx,get,set})=>get("control",TRANSCRIPTION,lease=>{
+   if(lease?.owner!==owner||lease.recordingId!==id||!leaseIsLive(lease,clock())){set(null);return;}
+   get("control",LOCK,lock=>get("recordings",id,m=>{
+    if(lock||!m||m.transcriptionState!=="pending"||m.transcription){set(null);return;}
+    if(typeof text!=="string"||text.length>MAX_TRANSCRIPTION_LENGTH)throw fail("invalid","Transcription exceeds the supported text length.");
+    const updated={...m,transcription:failed?"":text,transcriptionState:failed?"failed":"complete"};
+    tx.objectStore("recordings").put(updated);set(updated);
+   }));
+  })),
+  retryTranscription:id=>run(["recordings"],"readwrite",({tx,get,set})=>get("recordings",id,m=>{
+   if(!m||m.status!=="completed"||!m.frames||m.transcriptionState!=="failed"||m.transcription){set(null);return;}
+   const updated={...m,transcriptionState:"pending"};tx.objectStore("recordings").put(updated);set(updated);
+  })),
   /** Explicit confirmed deletion only. Metadata and all audio chunks are
    * removed in one transaction; failure rolls back the entire deletion. */
   deleteRecording:id=>run(write,"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
@@ -311,10 +345,11 @@ function makeStore(db,clock,crypto){
    return run(["recordings","control"],"readwrite",({tx,get,set})=>get("control",LOCK,lock=>{
     if(lock)throw fail(leaseIsLive(lock,now)?"busy":"recovery-required","Another recording must finish or be recovered first.");
     get("control",RESTORE,j=>{if(j&&j.expiresAt>now)throw fail("busy","Restore is in progress.");
+     get("control",TRANSCRIPTION,t=>{if(leaseIsLive(t,now))throw fail("transcription-busy","Local transcription is pausing. Please select Start again.");
      tx.objectStore("recordings").add(manifest);
      tx.objectStore("control").add({id:LOCK,recordingId:id,owner,expiresAt:now+LEASE_MS});
      set({manifest,owner});
-    });
+    });});
    }));
   },
   /** Append exactly one sequential mono PCM chunk; caller must await commit.
@@ -338,7 +373,7 @@ function makeStore(db,clock,crypto){
   finish:(id,owner)=>run(["recordings","control"],"readwrite",({tx,get,set})=>{
    const now=clock();owned(get,id,owner,now,()=>get("recordings",id,manifest=>{
     if(!manifest||manifest.status!=="recording")throw fail("invalid","Recording not found.");
-    const updated={...manifest,status:"completed",updatedAt:now};
+    const updated={...manifest,status:"completed",updatedAt:now,...(manifest.frames?{transcriptionState:"pending"}:{})};
     tx.objectStore("recordings").put(updated);tx.objectStore("control").delete(LOCK);set(updated);
    }));
   }),

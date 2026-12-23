@@ -1,7 +1,8 @@
-import {createTranscriptionField} from "./transcription-field.js?v=1";
+import {createTranscriptionQueue,transcriptionProgress} from "./whisper-queue.js?v=1";
+import {createTranscriptionField} from "./transcription-field.js?v=whisper-1";
 import {renderStatusRow,recordingStatus} from "./recording-status.js?v=auto-mp3-1";
 import {drawDbMeter,meterPeakDb,METER_SEGMENTS} from "./db-meter.js?v=1";
-import {openRecordingStore} from "./recording-storage.js?v=transcription-1";
+import {openRecordingStore} from "./recording-storage.js?v=whisper-1";
 import {refreshBackupStatus} from "./backup-history.js";
 import {recordingDuration} from "./recovery.js";
 import {planWavParts,buildOriginalWav,deviceWavFilename,WAV_MAX_DATA} from "./wav-export.js?v=clean-wav-name-1";
@@ -16,6 +17,8 @@ let active=null,playJob=null,playVersion=0,playUrl=null,timer=null,playing=false
 const folderSaver=createFolderSaver(()=>db);
 const nativeRequests=new Set();
 const transcriptionDrafts=new Map();
+const fieldFor=id=>list.querySelector('[data-transcription-for="'+id+'"]');
+const queue=createTranscriptionQueue({getStore:()=>db,canRun:()=>!closed&&document.visibilityState!=="hidden",onProgress:(id,p)=>{if(!closed)fieldFor(id)?.setProgress(transcriptionProgress(p));},onRecord:m=>{if(closed)return;const item=items.find(r=>r.id===m.id);if(item)Object.assign(item,{transcription:m.transcription,transcriptionState:m.transcriptionState});fieldFor(m.id)?.updateTranscription(m);void refreshBackupStatus(db,$("library-backup-status"));}});
 async function saveReady(event){
  if(busy||closed||!preparedWav){event.preventDefault();return;}
  const part=preparedRange,item=items.find(m=>m.id===part.id);
@@ -148,20 +151,20 @@ function render(){
   confirmRow.append(warning,keep,confirm);
   const remove=button("Delete",()=>{if(busy||closed)return;const wasOpen=deletePanel===confirmRow&&!confirmRow.hidden;closeDelete();closeDownloadOptions();if(wasOpen)return;stopPlayback();deletePanel=confirmRow;deleteButton=remove;confirmRow.hidden=false;remove.setAttribute("aria-expanded","true");});
   remove.setAttribute("aria-controls",confirmRow.id);remove.setAttribute("aria-expanded","false");
-  const transcription=createTranscriptionField(m,{drafts:transcriptionDrafts,save:async value=>{
+  const transcription=createTranscriptionField(m,{drafts:transcriptionDrafts,retry:async()=>{const updated=await db.retryTranscription(m.id);if(updated){m.transcriptionState=updated.transcriptionState;transcription.updateTranscription(updated);void queue.run();}},save:async value=>{
    if(busy||closed||!db)throw Error("Please finish the current action and try again.");
    busy=true;
-   try{const saved=await db.updateRecording(m.id,{transcription:value});m.transcription=saved.transcription;void refreshBackupStatus(db,$("library-backup-status"));}
+   try{const saved=await db.updateRecording(m.id,{transcription:value});m.transcription=saved.transcription;m.transcriptionState=saved.transcriptionState;void refreshBackupStatus(db,$("library-backup-status"));}
    finally{busy=false;}
   }});
-  actions.append(play,download,editAudio,remove);card.append(h,p,tag,transcription,actions,player.row,partBox,confirmRow);list.append(card);
+  transcription.dataset.transcriptionFor=m.id;actions.append(play,download,editAudio,remove);card.append(h,p,tag,transcription,actions,player.row,partBox,confirmRow);list.append(card);
  }
  status.textContent=rows.length?rows.length+" of "+totals.count+" recordings · "+totals.savedCount+" saved to device.":totals.count?"No recordings match this filter.":"No saved recordings yet.";
 }
-async function refresh(){const rows=await db.list();const copies=await db.getRecordingStatuses(rows.map(m=>m.id));if(closed)return;items=savedRecordings(rows).map(m=>({...m,deviceCopy:copies[m.id]}));render();void refreshBackupStatus(db,$("library-backup-status"));}
+async function refresh(){const rows=await db.list();const copies=await db.getRecordingStatuses(rows.map(m=>m.id));if(closed)return;items=savedRecordings(rows).map(m=>({...m,deviceCopy:copies[m.id]}));render();void refreshBackupStatus(db,$("library-backup-status"));void queue.run();}
 async function load(){
  const version=++loadVersion;
- try{const connection=await openRecordingStore({onVersionChange:()=>{closePanels();db=null;status.textContent="Storage changed. Reload this page.";}});if(closed||version!==loadVersion){connection.close();return;}db?.close();db=connection;await folderSaver.load();await refresh();}catch(e){if(!closed&&version===loadVersion)status.textContent=e.message||"Cannot open local storage.";}
+ try{const connection=await openRecordingStore({onVersionChange:()=>{void queue.stop();closePanels();db=null;status.textContent="Storage changed. Reload this page.";}});if(closed||version!==loadVersion){connection.close();return;}db?.close();db=connection;await folderSaver.load();await refresh();}catch(e){if(!closed&&version===loadVersion)status.textContent=e.message||"Cannot open local storage.";}
 }
 async function mutate(action){
  if(busy||closed||!db)return;busy=true;
@@ -170,6 +173,23 @@ async function mutate(action){
  finally{busy=false;}
 }
 for(const id of ["library-sort","library-filter"])$(id).addEventListener("change",()=>{if(!busy){closePanels();render();}});
-window.addEventListener("pagehide",()=>{closed=true;loadVersion++;closePanels();db?.close();db=null;});window.addEventListener("pageshow",e=>{if(e.persisted){closed=false;busy=false;void load();}});void load();
+window.addEventListener("pagehide",()=>{closed=true;loadVersion++;closePanels();const connection=db;db=null;void queue.stop().finally(()=>connection?.close());});window.addEventListener("pageshow",e=>{if(e.persisted){closed=false;busy=false;void load();}});void load();
 
 
+
+// A different tab may finish a queued recording. Update only the field,
+ // preserving playback and any open transcription editor.
+async function syncPendingTranscripts(){
+ if(closed||!db||document.hidden)return;
+ for(const item of items.filter(m=>m.transcriptionState==="pending")){
+  try{const latest=await db.get(item.id);if(closed||!latest)continue;
+   if(latest.transcriptionState!==item.transcriptionState||latest.transcription!==item.transcription){
+    Object.assign(item,{transcription:latest.transcription,transcriptionState:latest.transcriptionState});fieldFor(item.id)?.updateTranscription(latest);
+    void refreshBackupStatus(db,$("library-backup-status"));
+   }
+  }catch{}
+ }
+ void queue.run();
+}
+setInterval(()=>void syncPendingTranscripts(),5000);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)void queue.stop();else void queue.run();});
